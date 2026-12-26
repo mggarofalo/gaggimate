@@ -474,9 +474,24 @@ bool AsyncWebServer::handleHttp(Conn &c) {
         return false; // wait for full body
     std::string body = c.inbuf.substr(bodyStart, contentLen);
 
+    // Split path/query
+    std::string path = target, query;
+    size_t q = target.find('?');
+    if (q != std::string::npos) {
+        path = target.substr(0, q);
+        query = target.substr(q + 1);
+    }
+
+    AsyncWebServerRequest req(c.fd, this);
+    req._url = String(path.c_str());
+    req._headers = headers;
+    req._method = method == "POST" ? HTTP_POST : method == "PUT" ? HTTP_PUT : method == "DELETE" ? HTTP_DELETE : HTTP_GET;
+
     // WebSocket upgrade?
     if (_ws && headers.count("upgrade") && headers["upgrade"].find("websocket") != std::string::npos &&
         headers.count("sec-websocket-key")) {
+        if (!passesMiddlewares(req))
+            return true; // a middleware answered; close
         std::string accept = headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
         Sha1 sha;
         sha.update((const uint8_t *)accept.data(), accept.size());
@@ -495,14 +510,6 @@ bool AsyncWebServer::handleHttp(Conn &c) {
         return false; // keep the connection open as a websocket
     }
 
-    // Split path/query
-    std::string path = target, query;
-    size_t q = target.find('?');
-    if (q != std::string::npos) {
-        path = target.substr(0, q);
-        query = target.substr(q + 1);
-    }
-
     if (method == "OPTIONS") { // CORS preflight from the companion app
         const std::string head = "HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\n"
                                  "Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n"
@@ -511,10 +518,7 @@ bool AsyncWebServer::handleHttp(Conn &c) {
         return true;
     }
 
-    AsyncWebServerRequest req(c.fd, this);
-    req._url = String(path.c_str());
     req._body = body;
-    req._method = method == "POST" ? HTTP_POST : method == "PUT" ? HTTP_PUT : method == "DELETE" ? HTTP_DELETE : HTTP_GET;
     auto parseArgs = [&](const std::string &s) {
         size_t i = 0;
         while (i < s.size()) {
@@ -538,8 +542,19 @@ bool AsyncWebServer::handleHttp(Conn &c) {
             parseMultipart(body, ctype.substr(bp + 9), req._args);
     }
 
-    dispatch(c, req);
+    if (passesMiddlewares(req))
+        dispatch(c, req);
     return true; // Connection: close
+}
+
+bool AsyncWebServer::passesMiddlewares(AsyncWebServerRequest &req) {
+    for (auto &middleware : _middlewares) {
+        bool passed = false;
+        middleware(&req, [&passed] { passed = true; });
+        if (!passed)
+            return false;
+    }
+    return true;
 }
 
 void AsyncWebServer::dispatch(Conn &c, AsyncWebServerRequest &req) {

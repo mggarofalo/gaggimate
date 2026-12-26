@@ -7,6 +7,7 @@
 #include "FS.h"
 #include "Print.h"
 #include "WString.h"
+#include <cctype>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -81,6 +82,11 @@ class AsyncWebServerRequest {
         return it == _args.end() ? String() : String(it->second.c_str());
     }
     String arg(const String &name) const { return arg(name.c_str()); }
+    bool hasHeader(const char *name) const { return _headers.count(lowerName(name)) > 0; }
+    String header(const char *name) const {
+        auto it = _headers.find(lowerName(name));
+        return it == _headers.end() ? String() : String(it->second.c_str());
+    }
 
     AsyncWebServerResponse *beginResponse(int code, const String &contentType, const uint8_t *content, size_t len);
     AsyncWebServerResponse *beginResponse(const String &contentType, size_t len, AwsResponseFiller callback);
@@ -95,15 +101,26 @@ class AsyncWebServerRequest {
     String _url;
     int _method = HTTP_GET;
     std::map<std::string, std::string> _args;
+    std::map<std::string, std::string> _headers; // keys lowercased
     std::string _body;
     int _fd;
     AsyncWebServer *_server;
+
+  private:
+    static std::string lowerName(const char *name) {
+        std::string lower(name);
+        for (auto &ch : lower)
+            ch = (char)tolower((unsigned char)ch);
+        return lower;
+    }
 };
 
 using ArRequestHandlerFunction = std::function<void(AsyncWebServerRequest *)>;
 using ArRequestFilterFunction = std::function<bool(AsyncWebServerRequest *)>;
 using ArUploadHandlerFunction = std::function<void(AsyncWebServerRequest *, const String &, size_t, uint8_t *, size_t, bool)>;
 using ArBodyHandlerFunction = std::function<void(AsyncWebServerRequest *, uint8_t *, size_t, size_t, size_t)>;
+using ArMiddlewareNext = std::function<void(void)>;
+using ArMiddlewareCallback = std::function<void(AsyncWebServerRequest *, ArMiddlewareNext)>;
 
 // Matches the real library's queued-message payload type.
 using AsyncWebSocketSharedBuffer = std::shared_ptr<std::vector<uint8_t>>;
@@ -192,6 +209,8 @@ class AsyncWebServer {
     }
     void onNotFound(ArRequestHandlerFunction handler) { _notFound = std::move(handler); }
     void addHandler(AsyncWebSocket *ws) { _ws = ws; }
+    // Runs before every route and before a WebSocket upgrade, as on the device; not calling next() ends the request.
+    void addMiddleware(ArMiddlewareCallback middleware) { _middlewares.push_back(std::move(middleware)); }
     AsyncStaticWebHandler &serveStatic(const char *uri, FS &fs, const char *path);
 
     void begin();
@@ -213,6 +232,7 @@ class AsyncWebServer {
     std::vector<StaticRoute> _static;
     std::vector<AsyncStaticWebHandler> _staticHandlers;
     ArRequestHandlerFunction _notFound;
+    std::vector<ArMiddlewareCallback> _middlewares;
     AsyncWebSocket *_ws = nullptr;
 
     struct Conn {
@@ -228,6 +248,7 @@ class AsyncWebServer {
     bool handleHttp(Conn &c); // returns true if a full request was handled
     void handleWsFrames(Conn &c);
     void dispatch(Conn &c, AsyncWebServerRequest &req);
+    bool passesMiddlewares(AsyncWebServerRequest &req);
 };
 
 // Pump every running AsyncWebServer once (call from the simulator main loop).
