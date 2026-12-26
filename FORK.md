@@ -30,7 +30,7 @@ The same checks locally:
 ```shell
 scripts/ota_testbench.sh                  # OTA suites, with the chaos server
 pio test -e native -i "test_ota_*"        # every other suite
-(cd web && npm ci && npm run lint:check && node --test test/)
+(cd web && npm ci && npm run lint:check && node --test "test/*.test.js")
 pio run -e controller && pio run -e display && pio run -e display-sim
 ```
 
