@@ -353,6 +353,16 @@ static void writeMachineHardware(JsonObject object, const gm::MachineHardwareSet
     object["steamLevelDebounceChecks"] = value.steam_level_debounce_checks;
 }
 
+// Stored secrets never leave the device: a read shows this placeholder where one is set, and a write that sends the
+// placeholder back (a form saved without retyping the secret) keeps the stored value.
+static const char SECRET_UNCHANGED[] = "---unchanged---";
+
+static String maskSecret(const String &secret) { return secret.isEmpty() ? String() : String(SECRET_UNCHANGED); }
+
+static bool isNewSecret(AsyncWebServerRequest *request, const char *name) {
+    return request->hasArg(name) && request->arg(name) != SECRET_UNCHANGED;
+}
+
 static bool parseBoolArg(const String &value) {
     return !(value.isEmpty() || value == "0" || value.equalsIgnoreCase("false") || value.equalsIgnoreCase("off"));
 }
@@ -568,9 +578,9 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
                 settings->setAllowedOrigin(request->arg("allowedOrigin"));
             if (request->hasArg("mdnsName"))
                 settings->setMdnsName(request->arg("mdnsName"));
-            if (request->hasArg("wifiPassword") && request->arg("wifiPassword") != "---unchanged---")
+            if (isNewSecret(request, "wifiPassword"))
                 settings->setWifiPassword(request->arg("wifiPassword"));
-            if (request->hasArg("apPassword") && request->arg("apPassword").length() >= WIFI_AP_PASSWORD_MIN_LENGTH)
+            if (isNewSecret(request, "apPassword") && request->arg("apPassword").length() >= WIFI_AP_PASSWORD_MIN_LENGTH)
                 settings->setWifiApPassword(request->arg("apPassword"));
             if (request->hasArg("setupStep"))
                 settings->setSetupStep(request->arg("setupStep"));
@@ -614,7 +624,7 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
                 settings->setHomeAssistant(parseBoolArg(request->arg("homeAssistant")));
             if (request->hasArg("haUser"))
                 settings->setHomeAssistantUser(request->arg("haUser"));
-            if (request->hasArg("haPassword"))
+            if (isNewSecret(request, "haPassword"))
                 settings->setHomeAssistantPassword(request->arg("haPassword"));
             if (request->hasArg("haIP"))
                 settings->setHomeAssistantIP(request->arg("haIP"));
@@ -776,7 +786,7 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
     doc["homekit"] = settings.isHomekit();
     doc["homeAssistant"] = settings.isHomeAssistant();
     doc["haUser"] = settings.getHomeAssistantUser();
-    doc["haPassword"] = settings.getHomeAssistantPassword();
+    doc["haPassword"] = maskSecret(settings.getHomeAssistantPassword());
     doc["haIP"] = settings.getHomeAssistantIP();
     doc["haPort"] = settings.getHomeAssistantPort();
     doc["haTopic"] = settings.getHomeAssistantTopic();
@@ -787,8 +797,8 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
     doc["pumpModelCoeffs"] = settings.getPumpModelCoeffs();
     doc["pumpSlipCoeffs"] = settings.getPumpSlipCoeffs();
     doc["wifiSsid"] = settings.getWifiSsid();
-    doc["wifiPassword"] = apMode ? "---unchanged---" : settings.getWifiPassword();
-    doc["apPassword"] = settings.getWifiApPassword();
+    doc["wifiPassword"] = maskSecret(settings.getWifiPassword());
+    doc["apPassword"] = maskSecret(settings.getWifiApPassword());
     doc["mdnsName"] = settings.getMdnsName();
     doc["allowedOrigin"] = settings.getAllowedOrigin();
     doc["temperatureOffset"] = String(settings.getTemperatureOffset());
