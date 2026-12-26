@@ -58,7 +58,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint:check
-      - run: node --test test/
+      - run: node --test "test/*.test.js"
 
   static-analysis:
     name: cppcheck (libraries)
@@ -93,9 +93,6 @@ jobs:
   build:
     name: Build ${{ matrix.env }}
     runs-on: ubuntu-latest
-    # Non-blocking: display-sim does not compile on unmodified upstream (WebUIPlugin.cpp calls esp_reset_reason,
-    # which sim/platform does not provide, since d52b55e1). Remove this line once upstream fixes it.
-    continue-on-error: ${{ matrix.env == 'display-sim' }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,4 +126,7 @@ jobs:
         if: matrix.env == 'display-sim'
         run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - name: Build
+        # Non-blocking for display-sim: it does not compile on unmodified upstream (WebUIPlugin.cpp calls
+        # esp_reset_reason, which sim/platform does not provide, since d52b55e1). Remove once upstream fixes it.
+        continue-on-error: ${{ matrix.env == 'display-sim' }}
         run: pio run -e ${{ matrix.env }}
