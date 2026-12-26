@@ -8,6 +8,7 @@
 #include <display/core/Controller.h>
 #include <display/core/MachineProfileStore.h>
 #include <display/core/MachineProfiles.h>
+#include <display/core/OriginPolicy.h>
 #include <display/core/ProfileImage.h>
 #include <display/core/ProfileManager.h>
 #include <display/models/profile.h>
@@ -157,7 +158,28 @@ void WebUIPlugin::serveWebAsset(AsyncWebServerRequest *request) {
     request->send(response);
 }
 
+bool WebUIPlugin::isOriginAllowed(AsyncWebServerRequest *request) const {
+    const String origin = request->header("Origin");
+    if (origin.isEmpty())
+        return true;
+    const Settings &settings = controller->getSettings();
+    const std::string name = settings.getMdnsName().c_str();
+    // localhost: the phone app's web view and the desktop simulator.
+    return origin_policy::isAllowed(origin.c_str(),
+                                    {name, name + ".local", WiFi.localIP().toString().c_str(), WIFI_AP_IP.toString().c_str(),
+                                     "localhost", settings.getAllowedOrigin().c_str()});
+}
+
 void WebUIPlugin::setupServer() {
+    // Before every route and the WebSocket upgrade: a page on another site must not drive the machine.
+    server.addMiddleware([this](AsyncWebServerRequest *request, ArMiddlewareNext next) {
+        if (!isOriginAllowed(request)) {
+            ESP_LOGW("WebUIPlugin", "Refused %s from origin %s", request->url().c_str(), request->header("Origin").c_str());
+            request->send(403, "text/plain", "Origin not allowed");
+            return;
+        }
+        next();
+    });
     server.on("/connecttest.txt", [](AsyncWebServerRequest *request) {
         request->redirect("http://logout.net");
     }); // windows 11 captive portal workaround
@@ -538,6 +560,8 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
                 settings->setPumpSlipCoeffs(request->arg("pumpSlipCoeffs"));
             if (request->hasArg("wifiSsid"))
                 settings->setWifiSsid(request->arg("wifiSsid"));
+            if (request->hasArg("allowedOrigin"))
+                settings->setAllowedOrigin(request->arg("allowedOrigin"));
             if (request->hasArg("mdnsName"))
                 settings->setMdnsName(request->arg("mdnsName"));
             if (request->hasArg("wifiPassword") && request->arg("wifiPassword") != "---unchanged---")
@@ -762,6 +786,7 @@ void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
     doc["wifiPassword"] = apMode ? "---unchanged---" : settings.getWifiPassword();
     doc["apPassword"] = settings.getWifiApPassword();
     doc["mdnsName"] = settings.getMdnsName();
+    doc["allowedOrigin"] = settings.getAllowedOrigin();
     doc["temperatureOffset"] = String(settings.getTemperatureOffset());
     doc["pressureOffset"] = String(settings.getPressureOffset());
     doc["pressureScaling"] = String(settings.getPressureScaling());
@@ -1001,7 +1026,8 @@ void WebUIPlugin::updateOTAProgress(uint8_t phase, int progress) {
 static String profileImageTempPath(const String &id) { return String(profile_image::DIR) + "/" + id + ".tmp"; }
 
 void WebUIPlugin::handleProfileImageBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
-    if (request->method() != HTTP_POST)
+    // Body chunks arrive before the server's middleware runs, so the upload checks the origin itself.
+    if (request->method() != HTTP_POST || !isOriginAllowed(request))
         return;
     const String id = request->arg("id");
     if (index == 0) {
