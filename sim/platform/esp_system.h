@@ -14,6 +14,9 @@ static inline uint32_t esp_get_free_heap_size(void) { return 4u * 1024u * 1024u;
 static inline uint32_t esp_get_minimum_free_heap_size(void) { return 2u * 1024u * 1024u; }
 static inline void esp_restart(void) { exit(0); }
 
+typedef enum { ESP_RST_UNKNOWN = 0, ESP_RST_POWERON = 1 } esp_reset_reason_t;
+static inline esp_reset_reason_t esp_reset_reason(void) { return ESP_RST_POWERON; }
+
 #ifdef __cplusplus
 }
 #endif
