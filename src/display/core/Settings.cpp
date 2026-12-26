@@ -171,11 +171,17 @@ void Settings::batchUpdate(const SettingsCallback &callback) {
 
 bool Settings::save(bool noDelay) { return !noDelay || doSave(); }
 
-void Settings::setTargetSteamTemp(const int target_steam_temp) { targetSteamTemp.set(target_steam_temp); }
+void Settings::setTargetSteamTemp(const int target_steam_temp) {
+    targetSteamTemp.set(static_cast<int>(temperature_limits::clampTarget(static_cast<float>(target_steam_temp))));
+}
 
-void Settings::setTargetWaterTemp(const int target_water_temp) { targetWaterTemp.set(target_water_temp); }
+void Settings::setTargetWaterTemp(const int target_water_temp) {
+    targetWaterTemp.set(static_cast<int>(temperature_limits::clampTarget(static_cast<float>(target_water_temp))));
+}
 
-void Settings::setTemperatureOffset(const int temperature_offset) { temperatureOffset.set(temperature_offset); }
+void Settings::setTemperatureOffset(const int temperature_offset) {
+    temperatureOffset.set(temperature_limits::clampOffset(temperature_offset));
+}
 
 void Settings::setPressureOffset(const float pressure_offset) { pressureOffset.set(pressure_offset); }
 

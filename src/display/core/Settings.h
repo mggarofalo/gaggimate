@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cmath>
 #include <display/core/Property.h>
+#include <display/core/TemperatureLimits.h>
 #include <display/core/constants.h>
 #include <display/core/utils.h>
 #include <esp_err.h>
@@ -212,9 +213,10 @@ class Settings {
     }
 
     // Getters and setters
-    int getTargetSteamTemp() const { return targetSteamTemp.get(); }
-    int getTargetWaterTemp() const { return targetWaterTemp.get(); }
-    int getTemperatureOffset() const { return temperatureOffset.get(); }
+    // Clamped on the way out too: a value stored by older firmware may be outside the range.
+    int getTargetSteamTemp() const { return static_cast<int>(temperature_limits::clampTarget(targetSteamTemp.get())); }
+    int getTargetWaterTemp() const { return static_cast<int>(temperature_limits::clampTarget(targetWaterTemp.get())); }
+    int getTemperatureOffset() const { return temperature_limits::clampOffset(temperatureOffset.get()); }
     float getPressureOffset() const { return pressureOffset.get(); }
     float getPressureScaling() const { return pressureScaling.get(); }
     float getScaleFactor1() const { return scaleFactor1.get(); }
