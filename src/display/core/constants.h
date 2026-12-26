@@ -18,6 +18,7 @@ constexpr double BREW_MAX_VOLUMETRIC = 250.0;
 constexpr int DEFAULT_STANDBY_TIMEOUT_MS = 900000;
 constexpr int MIN_TEMP = 0;
 constexpr int MAX_TEMP = 160;
+constexpr int MAX_TEMPERATURE_OFFSET = 30; // either way
 constexpr int DEFAULT_TEMPERATURE_OFFSET = 0;
 constexpr float DEFAULT_PRESSURE_OFFSET = 0.0f;
 constexpr float DEFAULT_PRESSURE_SCALING = 16.0f;
