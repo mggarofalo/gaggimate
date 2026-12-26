@@ -8,6 +8,7 @@
 #include <cmath>
 #include <ctime>
 #include <display/config.h>
+#include <display/core/TemperatureLimits.h>
 #include <display/core/constants.h>
 #include <display/core/process/BrewProcess.h>
 #include <display/core/process/GrindProcess.h>
@@ -1005,26 +1006,26 @@ void Controller::setTargetGrindVolume(double volume) {
 
 void Controller::raiseTemp() {
     float temp = getTargetTemp();
-    temp = constrain(temp + 1.0f, MIN_TEMP, MAX_TEMP);
+    temp = temperature_limits::clampTarget(temp + 1.0f);
     setTargetTemp(temp);
 }
 
 void Controller::lowerTemp() {
     float temp = getTargetTemp();
-    temp = constrain(temp - 1.0f, MIN_TEMP, MAX_TEMP);
+    temp = temperature_limits::clampTarget(temp - 1.0f);
     setTargetTemp(temp);
 }
 
 void Controller::raiseSteamTemp() {
     float temp = getTargetSteamTemp();
-    temp = constrain(temp + 1.0f, MIN_TEMP, MAX_TEMP);
+    temp = temperature_limits::clampTarget(temp + 1.0f);
     settings.setTargetSteamTemp(static_cast<int>(temp));
     pluginManager->trigger("boiler:targetSteamTemperature:change", "value", temp);
 }
 
 void Controller::lowerSteamTemp() {
     float temp = getTargetSteamTemp();
-    temp = constrain(temp - 1.0f, MIN_TEMP, MAX_TEMP);
+    temp = temperature_limits::clampTarget(temp - 1.0f);
     settings.setTargetSteamTemp(static_cast<int>(temp));
     pluginManager->trigger("boiler:targetSteamTemperature:change", "value", temp);
 }
