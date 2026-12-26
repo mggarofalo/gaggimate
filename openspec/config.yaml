@@ -1,0 +1,47 @@
+schema: spec-driven
+
+context: |
+  A downstream fork of jniebuhr/gaggimate (espresso machine firmware) for one
+  machine, rebased onto upstream release tags. FORK.md is the authority on
+  branches, CI, releases and version tags; AGENTS.md on how to work here.
+
+  Two boards. The display (ESP32-S3: touch screen, Wi-Fi, web UI and API,
+  profiles, settings) decides what the machine should do. The controller
+  (in the machine, on mains: heater, pump, valves, sensors) decides how.
+  They talk over Bluetooth or UART with a versioned protocol
+  (PROTOCOL_VERSION in lib/NanoPbComm/src/Protocol.h).
+
+  Flashing cost differs. The display updates from this fork's releases
+  through the normal update flow and is easy to recover over USB. A
+  controller image that fails means opening the machine. Neither board has
+  rollback.
+
+  A protocol version change means both boards must be flashed together.
+
+  Specs here cover only behaviour the fork has changed or added. Upstream
+  behaviour is not specified; do not write specs for it.
+
+  Every fork edit to an upstream file is a rebase conflict waiting to
+  happen: put new behaviour in new files and keep upstream edits to call
+  sites.
+
+rules:
+  proposal:
+    - Say which board the change runs on (display, controller, both, or off-device) and state what is out of scope.
+    - Say whether PROTOCOL_VERSION changes; if it does, mark the change **BREAKING** and say how both boards get flashed together.
+    - For a controller change, say how it is tested without the machine (native tests, bench board) before it is flashed.
+    - Say whether the change is a candidate to send upstream.
+  specs:
+    - Use a flat layout, `specs/<capability>/spec.md`, named for a durable behaviour (e.g. `boiler-temperature-limits`), never for a layer, PR or task.
+    - Specify only what the fork changes or adds; refer to upstream behaviour, don't restate it.
+  design:
+    - List every upstream file the change edits and why a new file could not hold it.
+  tasks:
+    - Put refactoring tasks (behaviour unchanged, tests still green) before tasks that change behaviour.
+    - Put tests in the same task as the behaviour they cover; logic goes in a header with no Arduino types so `pio test -e native` covers it.
+    - Add any new path or edited upstream file to "What differs from upstream" in FORK.md.
+
+operations:
+  archive:
+    guidance:
+      - Archive on the change's branch as the last commit before the PR merges, after every task is done. Keep it a commit of its own, apart from code commits that may be sent upstream.
