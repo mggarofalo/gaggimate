@@ -889,9 +889,9 @@ float Controller::getTargetTemp() const {
         Process *proc = currentProcess.get();
         if (proc != nullptr && proc->isActive() && proc->getType() == MODE_BREW) {
             auto brewProcess = static_cast<BrewProcess *>(proc);
-            return brewProcess->getTemperature();
+            return temperature_limits::clampTarget(brewProcess->getTemperature());
         }
-        return profileManager->getSelectedProfile().temperature;
+        return temperature_limits::clampTarget(profileManager->getSelectedProfile().temperature);
     }
     case MODE_WATER:
         return settings.getTargetWaterTemp();
@@ -910,6 +910,7 @@ float Controller::getTargetSteamTemp() const {
 }
 
 void Controller::setTargetTemp(float temperature) {
+    temperature = temperature_limits::clampTarget(temperature);
     pluginManager->trigger("boiler:targetTemperature:change", "value", temperature);
     switch (mode) {
     case MODE_BREW:
@@ -1094,10 +1095,7 @@ void Controller::updateControl() {
     Process *proc = currentProcess.get();
     bool active = isActiveLocked();
 
-    float targetTemp = getTargetTemp();
-    if (targetTemp > .0f) {
-        targetTemp = targetTemp + static_cast<float>(settings.getTemperatureOffset());
-    }
+    const float targetTemp = temperature_limits::boilerSetpoint(getTargetTemp(), settings.getTemperatureOffset());
 
     bool altRelayActive = false;
     if (active && proc->isAltRelayActive()) {
