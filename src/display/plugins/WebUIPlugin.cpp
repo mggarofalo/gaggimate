@@ -406,6 +406,10 @@ void WebUIPlugin::handleMachineProfiles(AsyncWebServerRequest *request) {
 }
 
 void WebUIPlugin::handleSettings(AsyncWebServerRequest *request) const {
+    if (request->method() != HTTP_GET && request->method() != HTTP_POST) {
+        request->send(405, "application/json", "{\"error\":\"Use GET to read settings and POST to change them\"}");
+        return;
+    }
     const uint32_t previousHardwareHash = machineHardwareHash(controller->getSettings().getMachineHardware());
     // Dual-boiler fields are only exposed when the POST validator will accept them back.
     const bool hardwareSupported =
