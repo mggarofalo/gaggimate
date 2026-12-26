@@ -199,12 +199,23 @@ void WebSocketHandler::handleWebSocketData(AsyncWebSocket *server, AsyncWebSocke
     auto *info = static_cast<AwsFrameInfo *>(arg);
     const uint32_t cid = client->id();
 
+    // A frame's declared length bounds everything buffered for it, so one check caps the receive buffer. The largest
+    // real message is a profile save, a few kilobytes.
+    constexpr uint64_t MAX_MESSAGE_BYTES = 64 * 1024;
+    if (info->len > MAX_MESSAGE_BYTES) {
+        if (info->index == 0) {
+            ESP_LOGW("WebSocketHandler", "Closing client %lu: %llu byte message is over the limit",
+                     static_cast<unsigned long>(cid), static_cast<unsigned long long>(info->len));
+            rxBuffers.erase(cid);
+            client->close(1009, "Message too big");
+        }
+        return;
+    }
+
     if (info->index == 0) {
         auto &buf = rxBuffers[cid];
         buf.clear();
-        if (info->len <= 64 * 1024) {
-            buf.reserve(info->len);
-        }
+        buf.reserve(info->len);
     }
 
     auto &buf = rxBuffers[cid];
