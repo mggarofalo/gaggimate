@@ -1,0 +1,92 @@
+# This fork
+
+`mggarofalo/gaggimate` is a downstream fork of [jniebuhr/gaggimate](https://github.com/jniebuhr/gaggimate) for one machine. It builds its own display and controller firmware and serves them through the firmware's normal update flow. The licence is unchanged (CC BY-NC-SA 4.0).
+
+## Branches
+
+- `master` is a copy of upstream's `master`. Nothing is committed to it here.
+- `downstream` is the line this machine runs, and the default branch. It is `master` (or an upstream release tag) plus the fork's own commits.
+- Work happens on short branches with a pull request against `downstream`. Never open one against upstream by accident: `gh pr create --repo mggarofalo/gaggimate --base downstream`.
+
+Remotes: `origin` is this fork, `upstream` is jniebuhr/gaggimate.
+
+## What differs from upstream
+
+Keep this list short. Every entry is something a rebase can break.
+
+- `platformio.ini`: `-DGM_RELEASE_REPO` points the display's update check at this fork's releases.
+- `.github/workflows/fork-ci.yml`: CI for `downstream`.
+- `.github/workflows/build.yml`, `build-nightly.yml`, `pr-flash.yml`: one `if: github.repository == 'jniebuhr/gaggimate'` guard each, on the parts that need upstream's update server, signing key or gh-pages.
+- `FORK.md`.
+
+New work should add files and touch as few upstream lines as possible. Keep each change a small commit that could be sent upstream by itself. If a change is useful to everyone, send it upstream and drop it here when it lands.
+
+## CI
+
+`fork-ci.yml` runs on every push and pull request to `downstream`: all native unit suites, the web lint and tests, cppcheck over the libraries, and builds of `controller`, `display` and the desktop simulator. Upstream's `check.yml` (cppcheck over `src/`) and `ota-testbench.yml` also run. A red run after a rebase means the rebase broke something.
+
+The same checks locally:
+
+```shell
+scripts/ota_testbench.sh                  # OTA suites, with the chaos server
+pio test -e native -i "test_ota_*"        # every other suite
+(cd web && npm ci && npm run lint:check && node --test test/)
+pio run -e controller && pio run -e display && pio run -e display-sim
+```
+
+## Taking an upstream release
+
+```shell
+git fetch upstream --tags
+git push origin upstream/master:master            # master stays a copy of upstream
+git switch downstream
+git rebase v1.11.0                                # the upstream release tag
+# resolve conflicts, then run the checks above
+git push --force-with-lease origin downstream
+```
+
+Rebase onto release tags, not onto `master`, unless you want upstream's unreleased work.
+
+Before flashing anything after a rebase, compare `PROTOCOL_VERSION` in `lib/NanoPbComm/src/Protocol.h` with the version the machine runs. **If it changed, both boards must be updated together.** A display and controller on different protocol versions connect, show a mismatch on the standby screen and allow only a firmware update. Update both from the same release in one go, and do not close the machine until the mismatch screen is gone.
+
+`build.yml` deletes the `nightly` and `db` tags before it reads the version, and fails if either is missing. Both came over when the fork was made; leave them in place.
+
+## Cutting a release
+
+A release is a `v*` tag on `downstream`. `build.yml` builds the three firmware targets and attaches them to a GitHub release for the tag. The display finds it through `releases/latest` and downloads `display-firmware.bin` and `board-firmware.bin` from it.
+
+```shell
+git switch downstream && git pull
+git tag v1.10.0-fork1      # see "Version tags" below
+git push origin v1.10.0-fork1
+```
+
+Then, in the web UI, check for updates. The update channel must be **stable**: the fork publishes no nightly release, so the nightly channel never finds anything.
+
+The first fork build has to be flashed to the display over USB, because a display running upstream firmware checks upstream's releases. After that, updates come from here.
+
+There is no rollback. A display image that fails to boot means opening the machine. Try a new build in the simulator first (`pio run -e display-sim -t run`) when the simulator builds; at upstream `37ae7f67` it does not compile, and CI marks that job non-blocking.
+
+## Version tags
+
+Tag a fork release `v<upstream version>-fork<n>`: `v1.10.0-fork1`, `v1.10.0-fork2`, and after rebasing onto upstream 1.10.1, `v1.10.1-fork1`.
+
+The display compares `major.minor.patch` as numbers. When those are equal, a version with a suffix after `-` sorts **above** the plain version, and two suffixes compare piece by piece with digit runs as numbers (`lib/OTA/src/semver_extensions.cpp`, `compare_prerelease` in `semver.c`). This is the reverse of standard semver, and upstream's nightly channel depends on it (`v1.10.0-23-gabc1234` must be newer than `v1.10.0`). So:
+
+| Offered | Installed | Update? |
+| --- | --- | --- |
+| `1.10.0-fork1` | `1.10.0` (upstream) | yes |
+| `1.10.0-fork2` | `1.10.0-fork1` | yes |
+| `1.10.0-fork10` | `1.10.0-fork9` | yes |
+| `1.10.1-fork1` | `1.10.0-fork9` | yes |
+| `1.10.0-fork1` | `1.10.0-23-g37ae7f67` (untagged build) | yes |
+| `1.10.0-fork1` | `1.10.0-fork1-3-gabc1234` (build past the tag) | no |
+| `1.10.0-fork2` | `1.10.0-fork1-3-gabc1234` | yes |
+
+A later upstream release (`1.10.1`, `1.11.0`) sorts above every fork release of an older base, so it is easy to see when the fork is behind.
+
+Rules for the suffix:
+
+- No dots. The parser splits on `.` and drops everything after the third number's piece, so `-fork.2` equals `-fork.1`.
+- Not the letters `tag`. The updater rewrites every `tag` in the release URL to `download`.
+- A fourth number is ignored: `v1.10.0.1` equals `v1.10.0`.
