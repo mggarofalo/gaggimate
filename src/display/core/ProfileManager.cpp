@@ -1,5 +1,6 @@
 #include "ProfileManager.h"
 #include <ArduinoJson.h>
+#include <display/core/ProfileId.h>
 #include <display/core/ProfileImage.h>
 #include <display/core/system_profiles.h>
 #include <display/util/FsUtil.h>
@@ -177,6 +178,8 @@ std::vector<String> ProfileManager::listProfiles() {
 }
 
 bool ProfileManager::loadProfile(const String &uuid, Profile &outProfile) {
+    if (!profile_id::isValid(uuid.c_str()))
+        return false;
     File file = _fs->open(profilePath(uuid), "r");
     if (!file)
         return false;
@@ -204,6 +207,11 @@ bool ProfileManager::saveProfile(Profile &profile) {
     if (profile.id == nullptr || profile.id.isEmpty()) {
         profile.id = generateShortID();
         isNew = true;
+    }
+
+    if (!profile_id::isValid(profile.id.c_str())) {
+        ESP_LOGW("ProfileManager", "Refusing to save a profile with an invalid id");
+        return false;
     }
 
     if (isSystemProfile(profile.id))
@@ -241,6 +249,8 @@ bool ProfileManager::saveProfile(Profile &profile) {
 }
 
 bool ProfileManager::deleteProfile(const String &uuid) {
+    if (!profile_id::isValid(uuid.c_str()))
+        return false;
     if (isSystemProfile(uuid)) {
         ESP_LOGW("ProfileManager", "Refusing to delete system profile %s", uuid.c_str());
         return false;
@@ -259,7 +269,9 @@ bool ProfileManager::deleteProfile(const String &uuid) {
     return _fs->remove(profilePath(uuid));
 }
 
-bool ProfileManager::profileExists(const String &uuid) { return _fs->exists(profilePath(uuid)); }
+bool ProfileManager::profileExists(const String &uuid) {
+    return profile_id::isValid(uuid.c_str()) && _fs->exists(profilePath(uuid));
+}
 
 bool ProfileManager::hasProfileImage(const String &uuid) {
     return profile_image::isValidId(uuid) && _fs->exists(profile_image::path(uuid));
