@@ -45,6 +45,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
 - **WebUI**: open <http://localhost:8080/> while it runs (port 80 is remapped to
   8080 so it needs no root). Live status streams over the WebSocket just like on
   the device.
+  Start with `GAGGIMATE_SIM_PORT=8090` to serve on another port when 8080 is taken.
 - **Screenshot mode** (renders briefly, writes a BMP, exits — handy for
   validation/CI):
 
