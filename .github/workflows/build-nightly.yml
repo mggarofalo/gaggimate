@@ -8,6 +8,8 @@ permissions:
 name: Build Nightly
 jobs:
   ota-testbench:
+    # Upstream only: publishes the nightly release and gh-pages, and needs the update-server secrets.
+    if: github.repository == 'jniebuhr/gaggimate'
     uses: ./.github/workflows/ota-testbench.yml
   build:
     needs: ota-testbench
