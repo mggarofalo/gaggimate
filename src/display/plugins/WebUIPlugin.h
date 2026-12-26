@@ -42,6 +42,7 @@ class WebUIPlugin : public Plugin {
 
   private:
     void setupServer();
+    bool isOriginAllowed(AsyncWebServerRequest *request) const;
     void start();
     void stop();
 

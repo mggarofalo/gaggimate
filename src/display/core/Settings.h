@@ -242,6 +242,7 @@ class Settings {
     String getWifiPassword() const { return wifiPassword.get(); }
     String getWifiApPassword() const { return wifiApPassword.get(); }
     String getMdnsName() const { return mdnsName.get(); }
+    String getAllowedOrigin() const { return allowedOrigin.get(); }
     bool isHomekit() const { return homekit.get(); }
     bool isVolumetricTarget() const { return volumetricTarget.get(); }
     String getOTAChannel() const { return otaChannel.get(); }
@@ -408,6 +409,7 @@ class Settings {
     void setWifiPassword(const String &wifiPassword);
     void setWifiApPassword(const String &wifiApPassword);
     void setMdnsName(const String &mdnsName);
+    void setAllowedOrigin(const String &allowedOrigin);
     void setHomekit(bool homekit);
     void setVolumetricTarget(bool volumetric_target);
     void setOTAChannel(const String &otaChannel);
@@ -546,6 +548,8 @@ class Settings {
     Property<String> wifiPassword{registry, "wp", ""};
     Property<String> wifiApPassword{registry, "wap", ""}; // empty until generated on first start
     Property<String> mdnsName{registry, "mn", DEFAULT_MDNS_NAME};
+    // One more host whose pages may use the web API, e.g. the name a reverse proxy serves the web UI under.
+    Property<String> allowedOrigin{registry, "ao", ""};
     Property<String> savedScale{registry, "ssc", ""};
     Property<String> savedScaleName{registry, "sscn", ""}; // advertised BLE name, shown while the scale is out of range
     Property<bool> homekit{registry, "hk", false};
