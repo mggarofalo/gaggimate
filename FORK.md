@@ -65,7 +65,7 @@ Then, in the web UI, check for updates. The update channel must be **stable**: t
 
 The first fork build has to be flashed to the display over USB, because a display running upstream firmware checks upstream's releases. After that, updates come from here.
 
-There is no rollback. A display image that fails to boot means opening the machine. Try a new build in the simulator first (`pio run -e display-sim -t run`) when the simulator builds; at upstream `37ae7f67` it does not compile, and CI marks that job non-blocking.
+There is no rollback. A display image that fails to boot means opening the machine. Try a new build in the simulator first (`pio run -e display-sim -t run`).
 
 ## Version tags
 

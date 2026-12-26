@@ -126,7 +126,4 @@ jobs:
         if: matrix.env == 'display-sim'
         run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - name: Build
-        # Non-blocking for display-sim: it does not compile on unmodified upstream (WebUIPlugin.cpp calls
-        # esp_reset_reason, which sim/platform does not provide, since d52b55e1). Remove once upstream fixes it.
-        continue-on-error: ${{ matrix.env == 'display-sim' }}
         run: pio run -e ${{ matrix.env }}
