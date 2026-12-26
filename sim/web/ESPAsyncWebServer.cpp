@@ -301,6 +301,8 @@ void AsyncWebServer::begin() {
     if (_listenFd >= 0)
         return;
     uint16_t port = _port < 1024 ? 8080 : _port; // avoid needing root for :80
+    if (const char *override = getenv("GAGGIMATE_SIM_PORT"))
+        port = (uint16_t)atoi(override);
     _listenFd = socket(AF_INET, SOCK_STREAM, 0);
     int yes = 1;
     setsockopt(_listenFd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
