@@ -161,6 +161,10 @@ void sendWsFrame(int fd, uint8_t opcode, const uint8_t *data, size_t len) {
 } // namespace
 
 // ---- WebSocket client/socket ----------------------------------------------
+void AsyncWebSocketClient::close(uint16_t code, const char *) {
+    const uint8_t body[2] = {(uint8_t)(code >> 8), (uint8_t)(code & 0xff)};
+    sendWsFrame(_fd, 0x8, body, 2);
+}
 void AsyncWebSocketClient::text(AsyncWebSocketSharedBuffer buffer) {
     if (buffer) {
         sendWsFrame(_fd, WS_TEXT, buffer->data(), buffer->size());

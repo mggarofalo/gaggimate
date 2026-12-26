@@ -131,6 +131,7 @@ class AsyncWebSocketClient {
     uint32_t id() const { return _id; }
     int fd() const { return _fd; }
     void setCloseClientOnQueueFull(bool) {}
+    void close(uint16_t code = 0, const char *message = nullptr); // sends the close frame; the peer then drops the socket
     void text(AsyncWebSocketSharedBuffer buffer);
     void text(const String &message);
 
