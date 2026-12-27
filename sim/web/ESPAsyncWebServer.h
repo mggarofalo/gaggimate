@@ -88,6 +88,14 @@ class AsyncWebServerRequest {
         return it == _headers.end() ? String() : String(it->second.c_str());
     }
 
+    // Request attributes, as in the real library: a note a middleware or handler leaves on the request for a later one.
+    void setAttribute(const char *name, long value) { _attributes[name] = value; }
+    bool hasAttribute(const char *name) const { return _attributes.count(name) > 0; }
+    long getAttribute(const char *name, long defaultValue) const {
+        auto it = _attributes.find(name);
+        return it == _attributes.end() ? defaultValue : it->second;
+    }
+
     AsyncWebServerResponse *beginResponse(int code, const String &contentType, const uint8_t *content, size_t len);
     AsyncWebServerResponse *beginResponse(const String &contentType, size_t len, AwsResponseFiller callback);
     AsyncResponseStream *beginResponseStream(const String &contentType);
@@ -107,6 +115,7 @@ class AsyncWebServerRequest {
     AsyncWebServer *_server;
 
   private:
+    std::map<std::string, long> _attributes;
     static std::string lowerName(const char *name) {
         std::string lower(name);
         for (auto &ch : lower)
@@ -249,6 +258,7 @@ class AsyncWebServer {
     bool handleHttp(Conn &c); // returns true if a full request was handled
     void handleWsFrames(Conn &c);
     void dispatch(Conn &c, AsyncWebServerRequest &req);
+    Route *findRoute(AsyncWebServerRequest &req);
     bool passesMiddlewares(AsyncWebServerRequest &req);
 };
 
