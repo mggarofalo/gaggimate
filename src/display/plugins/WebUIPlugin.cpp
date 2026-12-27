@@ -8,7 +8,7 @@
 #include <display/core/Controller.h>
 #include <display/core/MachineProfileStore.h>
 #include <display/core/MachineProfiles.h>
-#include <display/core/OriginPolicy.h>
+#include <display/core/RequestOrigin.h>
 #include <display/core/ProfileImage.h>
 #include <display/core/ProfileManager.h>
 #include <display/models/profile.h>
@@ -160,15 +160,7 @@ void WebUIPlugin::serveWebAsset(AsyncWebServerRequest *request) {
 }
 
 bool WebUIPlugin::isOriginAllowed(AsyncWebServerRequest *request) const {
-    const String origin = request->header("Origin");
-    if (origin.isEmpty())
-        return true;
-    const Settings &settings = controller->getSettings();
-    const std::string name = settings.getMdnsName().c_str();
-    // localhost: the phone app's web view and the desktop simulator.
-    return origin_policy::isAllowed(origin.c_str(),
-                                    {name, name + ".local", WiFi.localIP().toString().c_str(), WIFI_AP_IP.toString().c_str(),
-                                     "localhost", settings.getAllowedOrigin().c_str()});
+    return requestOriginAllowed(request, controller->getSettings());
 }
 
 void WebUIPlugin::setupServer() {
