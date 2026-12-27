@@ -5,6 +5,7 @@
 #include <cmath>
 #include <display/core/Controller.h>
 #include <display/core/ProfileManager.h>
+#include <display/core/ShotId.h>
 #include <display/core/process/BrewProcess.h>
 #include <display/core/utils.h>
 #include <display/models/shot_log_format.h>
@@ -597,14 +598,18 @@ void ShotHistoryPlugin::handleRequest(JsonDocument &request, JsonDocument &respo
     response["tp"] = String("res:") + type.substring(4);
     response["rid"] = request["rid"].as<String>();
 
+    // The id names files and an index entry, so nothing below runs on one that is not a plain number
+    uint32_t shotId = 0;
+    const bool takesId = type == "req:history:delete" || type == "req:history:notes:get" || type == "req:history:notes:save";
+    if (takesId && !shot_id::parse(request["id"].as<String>().c_str(), shotId)) {
+        response["error"] = "Invalid shot id";
+        return;
+    }
+
     if (type == "req:history:delete") {
         auto id = request["id"].as<String>();
-        String paddedId = id;
-        while (paddedId.length() < 6) {
-            paddedId = "0" + paddedId;
-        }
         // A log that is already gone still clears its index entry, or the shot could never be removed
-        const String slogPath = "/h/" + paddedId + ".slog";
+        const String slogPath = "/h/" + padId(String(shotId)) + ".slog";
         if (fs->exists(slogPath) && !fs->remove(slogPath)) {
             response["error"] = "Delete failed";
         } else {
