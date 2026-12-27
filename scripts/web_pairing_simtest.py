@@ -4,7 +4,7 @@
 Starts the simulator as scripts/client_auth_simtest.py does, opens the web UI it serves in Chrome, and checks what
 openspec/specs/client-pairing/spec.md says about the web UI: a browser that was never paired behaves as before,
 pairing from the QR code's address, pairing by typing, every request signed (the display's count of unsigned
-requests stays at zero), the WebSocket, a display restart, the switch on, a second origin, and a revoked browser.
+requests stays at zero), the WebSocket, a display restart, the switch on, a second origin, setup access-point mode, and a revoked browser.
 
 The browser reaches the simulator as http://gaggimate.local:<port>, so the page is on a plain http address that
 is not a secure context, as on the real machine: there is no crypto.subtle there.
@@ -31,6 +31,7 @@ import client_auth_simtest as sim
 from client_auth_simtest import check, section
 
 HOST = "gaggimate.local"  # the display's default mDNS name, which its Origin check allows
+AP_ADDRESS = "4.4.4.1"  # the setup access point's address; mapped to the simulator like HOST
 STORAGE_KEY = "gaggimate.client"
 IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
           "Version/18.5 Mobile/15E148 Safari/604.1")
@@ -391,6 +392,40 @@ def stale_code(device, desk, shots):
     check(desk.refused_since(mark) == [], "and it still works", desk.refused_since(mark))
 
 
+def setup_access_point(device, browser, port, shots):
+    section("Setup access-point mode: the web UI asks to pair on the access point's address")
+    device.stop()
+    device.start("--ap")
+    tab = Tab(browser, f"http://{AP_ADDRESS}:{port}", viewport={"width": 390, "height": 844}, user_agent=IPHONE)
+    mark = tab.mark()
+    tab.open("/")
+    title = tab.dialog_title(20)
+    check(title == "This machine requires pairing", "a browser that joins the access point is told the machine requires pairing", title)
+    check(tab.page.locator("nav, aside").count() > 0, "the page itself still loads")
+    check(tab.refused_since(mark) != [] and tab.signed_since(mark) == [], "its unsigned requests are refused", tab.refused_since(mark)[:4])
+    check(tab.live_socket() is None, "it has no WebSocket", tab.sockets)
+    tab.shot(shots, "9-access-point-requires-pairing")
+
+    state = device.pairing("open")
+    mark = tab.mark()
+    tab.open("/#" + fragment_of(state))
+    check(clients(device).get(state["cid"]) == "Safari on iPhone", "pairing from the QR code's address works there", clients(device))
+    socket = tab.wait_for_socket()
+    check(socket is not None and "gm=v1." in socket["url"], "its WebSocket opens, signed", socket)
+    check(tab.dialog_title() is None, "the dialog is gone")
+    check(tab.unsigned_since(mark) == [] and tab.refused_since(mark) == [], "every request is signed and none is refused",
+          (tab.unsigned_since(mark), tab.refused_since(mark)))
+    tab.open("/settings")
+    with tab.page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method == "GET") as loaded:
+        tab.page.reload()
+    check(loaded.value.status == 200, "the settings page, where the Wi-Fi is set, loads its settings", loaded.value.status)
+    tab.shot(shots, "10-access-point-paired")
+    device.pairing(f"revoke {state['cid']}")
+    tab.context.close()
+    device.stop()
+    device.start()
+
+
 def revoked(device, desk, desk_cid, phone, phone_cid, shots):
     section("A revoked browser is told to pair again")
     desk.open("/")
@@ -457,7 +492,7 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(
                 channel="chrome", headless=not args.headed,
-                args=[f"--host-resolver-rules=MAP {HOST} 127.0.0.1"])
+                args=[f"--host-resolver-rules=MAP {HOST} 127.0.0.1, MAP {AP_ADDRESS} 127.0.0.1"])
             desktop = {"viewport": {"width": 1280, "height": 900}}
             stranger = Tab(browser, base, **desktop)
             phone = Tab(browser, base, viewport={"width": 390, "height": 844}, user_agent=IPHONE)
@@ -472,6 +507,7 @@ def main():
             switch_on(device, desk, stranger, shots)
             second_origin(device, desk, args.port, shots)
             stale_code(device, desk, shots)
+            setup_access_point(device, browser, args.port, shots)
             revoked(device, desk, desk_cid, phone, phone_cid, shots)
             browser.close()
     finally:

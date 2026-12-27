@@ -573,19 +573,43 @@ def restart(device, bridge):
     check(device.pairing()["unsigned"] == 0, "the unsigned count starts again from zero")
 
 
-def access_point_mode(device):
+def access_point_mode(device, bridge):
     section("Setup access-point mode")
     device.stop()
     device.start("--ap")
     check(device.auth()["required"] is True, "the switch is on")
-    check(device.request("GET", "/api/settings")[0] == 200, "unsigned GET /api/settings is handled in access-point mode")
+    bridge.boot = device.auth()["boot"]
+    status, body = bridge.request("GET", "/api/settings")
+    check(status == 200 and json.loads(body).get("deviceIp") == "4.4.4.1",
+          "a paired client's signed request is handled, and the display reports the access point's address", status)
+    status, body = device.request("GET", "/api/settings")
+    check((status, body) == (401, b"unpaired"), "unsigned GET /api/settings is refused as on Wi-Fi", (status, body))
+    status, body = device.request("POST", "/api/settings", FORM, "wifiSsid=x")
+    check((status, body) == (401, b"unpaired"), "unsigned POST /api/settings is refused", (status, body))
+    check(device.request("GET", "/")[0] == 200, "the web UI is still served")
+    check(device.request("GET", "/generate_204")[0] == 302, "a captive-portal probe is still redirected")
     status, sock = device.websocket("/ws")
-    check(status == 101, "unsigned WebSocket upgrade is accepted in access-point mode", status)
+    check(status == 401, "unsigned WebSocket upgrade is refused", status)
     if sock:
         sock.close()
+    status, sock = device.websocket("/ws?gm=" + bridge.token("GET", "/ws"))
+    check(status == 101, "a paired client's signed WebSocket upgrade is accepted", status)
+    if sock:
+        check(sock.ask("ap-1") == "answered", "and its messages are acted on")
+        sock.close()
+    setup, _ = pair(device, "Setup phone")
+    check(setup.request("GET", "/api/settings")[0] == 200, "a client paired on the access point signs successfully")
+    device.pairing(f"revoke {setup.cid}")
+    device.pairing("require off")
+    before = device.pairing()["unsigned"]
+    check(device.request("GET", "/api/settings")[0] == 200, "with the switch off, an unsigned request is handled")
+    check(device.pairing()["unsigned"] == before + 1, "and counted")
+    status, body = device.request("GET", "/api/status", {"X-GM-Auth": "nonsense"})
+    check((status, body) == (401, b"malformed"), "a bad token is still refused with the switch off", (status, body))
+    device.pairing("require on")
     device.stop()
     device.start()
-    check(device.request("GET", "/api/settings")[0] == 401, "back on Wi-Fi, the same request is refused")
+    check(device.request("GET", "/api/settings")[0] == 401, "back on Wi-Fi, an unsigned request is refused")
 
 
 def back_off(device):
@@ -731,7 +755,7 @@ def main():
         grinder_routes(device, client)
         bridge, _ = revoke_and_pair_again(device, client)
         restart(device, bridge)
-        access_point_mode(device)
+        access_point_mode(device, bridge)
         back_off(device)
         if args.shots:
             panel(device, args.shots.resolve())
