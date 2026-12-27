@@ -211,10 +211,15 @@ struct Window {
     bool redeem(const std::string &cidText, const std::string &cn, const std::string &name, const std::string &proofHex,
                 uint64_t now, const client_auth::Hmac &hmac, client_auth::Key &clientKey) {
         uint64_t slot = 0;
-        if (!isOpen(now) || !client_auth::parseDecimal(cidText, 1, client_auth::MAX_CLIENTS, slot) ||
-            static_cast<int>(slot) != cid || !isNonce(cn) || !isName(name))
-            return false;
-        if (!client_auth::constantTimeEquals(proof(code, cid, cn, name, hmac), proofHex))
+        if (!client_auth::parseDecimal(cidText, 1, client_auth::MAX_CLIENTS, slot) || !isNonce(cn) || !isName(name))
+            return false; // the fields themselves are wrong: says nothing about this window
+        // The proof is computed whether or not a window is open for that slot (against a code of zeros when not), so
+        // the time an answer takes does not show that a pairing is in progress or for which slot.
+        static const Code noCode{};
+        const bool expected = isOpen(now) && static_cast<int>(slot) == cid;
+        const bool matches =
+            client_auth::constantTimeEquals(proof(expected ? code : noCode, static_cast<int>(slot), cn, name, hmac), proofHex);
+        if (!expected || !matches)
             return false;
         clientKey = key(code, cid, cn, hmac);
         close();

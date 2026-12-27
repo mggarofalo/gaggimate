@@ -4,9 +4,9 @@
 
 ## 2. Rules
 
-- [ ] 2.1 `ClientAuth.h`: one reason and the same work for an empty slot and a wrong MAC; report the slot a token was signed with; `wipe` and `Wiped`; which sockets may stay (`socketMayStay`); tests
-- [ ] 2.2 `PairingCode.h`: `redeem` computes the proof whether or not a window is open; tests
-- [ ] 2.3 A vector and a path note for `+`; regenerate `test/client_auth_vectors.json`
+- [x] 2.1 `ClientAuth.h`: one reason and the same work for an empty slot and a wrong MAC; report the slot a token was signed with; `wipe` and `Wiped`; which sockets may stay (`socketMayStay`); tests
+- [x] 2.2 `PairingCode.h`: `redeem` computes the proof whether or not a window is open; tests
+- [x] 2.3 A vector and a path note for `+`; regenerate `test/client_auth_vectors.json`
 
 ## 3. Firmware
 

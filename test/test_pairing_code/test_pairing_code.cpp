@@ -202,6 +202,32 @@ void test_window_closed_by_default_and_on_close() {
     TEST_ASSERT_FALSE(p.redeem("3", p.rightProof(), 1));
 }
 
+// One proof computation per well-formed request, whether or not a window is open and whichever slot is named, so
+// timing does not show that a pairing is in progress.
+void test_redeem_does_the_same_work_with_or_without_a_window() {
+    int calls = 0;
+    const client_auth::Hmac counting = [&calls](const uint8_t *key, size_t keyLen, const std::string &message) {
+        calls++;
+        return hostHmac(key, keyLen, message);
+    };
+    Pairing p;
+    Key derived{};
+    const std::string wrong(64, '0');
+    TEST_ASSERT_FALSE(p.window.redeem("3", p.cn, p.name, wrong, 1, counting, derived)); // open, right slot
+    TEST_ASSERT_EQUAL(1, calls);
+    TEST_ASSERT_FALSE(p.window.redeem("4", p.cn, p.name, wrong, 1, counting, derived)); // open, another slot
+    TEST_ASSERT_EQUAL(2, calls);
+    Window closed;
+    TEST_ASSERT_FALSE(closed.redeem("3", p.cn, p.name, wrong, 1, counting, derived)); // no window
+    TEST_ASSERT_EQUAL(3, calls);
+    TEST_ASSERT_FALSE(p.window.redeem("3", p.cn, p.name, wrong, WINDOW_MS, counting, derived)); // expired
+    TEST_ASSERT_EQUAL(4, calls);
+    // A proof that is right for a code of zeros does not pair when no window is open.
+    const Code zeros{};
+    TEST_ASSERT_FALSE(closed.redeem("3", p.cn, p.name, proof(zeros, 3, p.cn, p.name, hostHmac), 1, hostHmac, derived));
+    TEST_ASSERT_FALSE(p.window.redeem("4", p.cn, p.name, proof(zeros, 4, p.cn, p.name, hostHmac), 1, hostHmac, derived));
+}
+
 void test_new_window_replaces_the_old_code() {
     Pairing p;
     const std::string oldProof = p.rightProof();
@@ -227,6 +253,7 @@ int main(int, char **) {
     RUN_TEST(test_window_refuses_bad_fields_even_with_a_matching_proof);
     RUN_TEST(test_window_expires);
     RUN_TEST(test_window_closed_by_default_and_on_close);
+    RUN_TEST(test_redeem_does_the_same_work_with_or_without_a_window);
     RUN_TEST(test_new_window_replaces_the_old_code);
     return UNITY_END();
 }
