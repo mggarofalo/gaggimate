@@ -3,6 +3,7 @@ import preact from '@preact/preset-vite';
 import tailwindcss from '@tailwindcss/vite';
 import { lingui } from '@lingui/vite-plugin';
 import { execSync } from 'node:child_process';
+import { readReleaseRepo } from './scripts/release-repo.mjs';
 
 // Same version string as the firmware, so an app web bundle maps to a firmware build.
 function bundleVersion() {
@@ -33,6 +34,8 @@ export default defineConfig(({ mode }) => ({
   ],
 
   define: {
+    // The repository the firmware updates from, so the release notes shown are for that release.
+    'import.meta.env.RELEASE_REPO': JSON.stringify(readReleaseRepo()),
     'import.meta.env.BUNDLE_VERSION': JSON.stringify(mode === 'app' ? bundleVersion() : ''),
   },
 
