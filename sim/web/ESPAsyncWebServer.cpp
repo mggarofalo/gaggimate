@@ -193,6 +193,13 @@ void AsyncWebSocket::textAll(AsyncWebSocketSharedBuffer buffer) {
     for (auto *c : _clients)
         sendWsFrame(c->fd(), WS_TEXT, buffer->data(), buffer->size());
 }
+void AsyncWebSocket::close(uint32_t id, uint16_t code, const char *message) {
+    for (auto *c : _clients) {
+        if (c->id() == id)
+            c->close(code, message);
+    }
+}
+
 void AsyncWebSocket::closeAll() {
     for (auto *c : _clients) {
         uint8_t close[] = {0x03, 0xe9};
@@ -532,7 +539,7 @@ bool AsyncWebServer::handleHttp(Conn &c) {
         static uint32_t s_nextId = 1;
         c.client = new AsyncWebSocketClient(s_nextId++, c.fd);
         _ws->_clients.push_back(c.client);
-        _ws->_handler(_ws, c.client, WS_EVT_CONNECT, nullptr, nullptr, 0);
+        _ws->_handler(_ws, c.client, WS_EVT_CONNECT, &req, nullptr, 0); // the upgrade request, as in the library
         c.inbuf.erase(0, bodyStart + contentLen);
         return false; // keep the connection open as a websocket
     }

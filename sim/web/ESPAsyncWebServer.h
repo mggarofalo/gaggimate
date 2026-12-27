@@ -163,6 +163,7 @@ class AsyncWebSocket {
     void text(uint32_t id, AsyncWebSocketSharedBuffer buffer);
     void textAll(AsyncWebSocketSharedBuffer buffer);
     void cleanupClients() {}
+    void close(uint32_t id, uint16_t code = 0, const char *message = nullptr); // asks one client to close
     void closeAll();
     const std::vector<AsyncWebSocketClient *> &getClients() const { return _clients; }
 

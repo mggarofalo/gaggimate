@@ -11,6 +11,10 @@
 // Every value is stored as text, so getType() reports PT_STR and blob readers take their string path.
 typedef enum { PT_I8, PT_U8, PT_I16, PT_U16, PT_I32, PT_U32, PT_I64, PT_U64, PT_STR, PT_BLOB, PT_INVALID } PreferenceType;
 
+// Test switch (simulator console, `nvs fail on`): while set, every write fails and stores nothing, as a full or
+// worn NVS partition would.
+extern bool g_simNvsFail;
+
 class Preferences {
   public:
     bool begin(const char *name, bool readOnly = false);
@@ -98,7 +102,7 @@ class Preferences {
 
   private:
     size_t setRaw(const char *key, const std::string &value) {
-        if (_ro)
+        if (_ro || g_simNvsFail)
             return 0;
         kv()[key] = value;
         save();
