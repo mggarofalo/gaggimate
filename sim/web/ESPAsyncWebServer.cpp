@@ -8,6 +8,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <csignal>
 #include <cstring>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -307,6 +308,9 @@ void AsyncWebServer::begin() {
     uint16_t port = _port < 1024 ? 8080 : _port; // avoid needing root for :80
     if (const char *override = getenv("GAGGIMATE_SIM_PORT"))
         port = (uint16_t)atoi(override);
+    // A client that has gone away must not end the simulator: writing to its socket then fails with EPIPE, which
+    // sendAll() treats like any other error, in place of the SIGPIPE that would kill the process.
+    signal(SIGPIPE, SIG_IGN);
     _listenFd = socket(AF_INET, SOCK_STREAM, 0);
     int yes = 1;
     setsockopt(_listenFd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
