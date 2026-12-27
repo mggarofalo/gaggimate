@@ -63,7 +63,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   without it seeds the sim network again.
 - **Console**: `--console` makes the simulator read one command a line from standard input and answer each with
   one line starting `sim> `. It reaches what only the touch screen can do, so a script can test it
-  (`scripts/client_auth_simtest.py` does):
+  (`scripts/client_auth_simtest.py` does, and `scripts/web_pairing_simtest.py` drives a real browser against it):
 
   | Command | Does |
   |---|---|
