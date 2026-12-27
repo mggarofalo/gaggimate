@@ -2,6 +2,7 @@
 // Host-side, no ESP32/Arduino runtime — pio test -e native -f test_client_auth.
 
 #include <filesystem>
+#include <new>
 #include <regex>
 #include <set>
 #include <unity.h>
@@ -213,7 +214,7 @@ void test_checks_run_in_order() {
     TEST_ASSERT_TRUE(d.check(withHeader("GET", "/api/status", d.token(1, "GET", "/api/status"))) == Verdict::Signed);
     TEST_ASSERT_TRUE(d.check(withHeader("GET", "/api/status", d.token(1, "GET", "/api/status"))) == Verdict::Replay);
     TEST_ASSERT_EQUAL_STRING("malformed", reason(Verdict::Malformed));
-    TEST_ASSERT_EQUAL_STRING("unknown-client", reason(Verdict::UnknownClient));
+    TEST_ASSERT_EQUAL_STRING("bad-mac", reason(Verdict::UnknownClient)); // one reason: no hint which slots are used
     TEST_ASSERT_EQUAL_STRING("bad-mac", reason(Verdict::BadMac));
     TEST_ASSERT_EQUAL_STRING("replay", reason(Verdict::Replay));
     TEST_ASSERT_EQUAL_STRING("unpaired", reason(Verdict::Unpaired));
@@ -233,6 +234,68 @@ void test_each_client_has_its_own_window() {
     TEST_ASSERT_TRUE(windows[0].accept(50));
     TEST_ASSERT_TRUE(windows[1].accept(50));
     TEST_ASSERT_FALSE(windows[0].accept(50));
+}
+
+void test_empty_slot_costs_one_mac_like_a_used_one() {
+    Device d = device();
+    int calls = 0;
+    const Hmac counting = [&calls](const uint8_t *key, size_t keyLen, const std::string &message) {
+        calls++;
+        return hostHmac(key, keyLen, message);
+    };
+    const auto verdictFor = [&](const std::string &token) {
+        return client_auth::check(
+            withHeader("GET", "/api/status", token), d.mode, d.boot, [&d](int slot) { return slot == d.cid ? &d.key : nullptr; },
+            d.windows, counting);
+    };
+    TEST_ASSERT_TRUE(verdictFor("v1.3.1." + std::string(64, 'a')) == Verdict::BadMac);
+    TEST_ASSERT_EQUAL(1, calls);
+    TEST_ASSERT_TRUE(verdictFor("v1.4.1." + std::string(64, 'a')) == Verdict::UnknownClient);
+    TEST_ASSERT_EQUAL(2, calls);
+    // A MAC that is right for a key of zeros still does not get into an empty slot.
+    const Key zeros{};
+    const std::string forged = "v1.4.9." + requestMac(zeros, d.boot, 4, 9, "GET", "/api/status", hostHmac);
+    TEST_ASSERT_TRUE(verdictFor(forged) == Verdict::UnknownClient);
+}
+
+void test_check_reports_who_signed() {
+    Device d = device();
+    const auto slotOf = [&d](const Request &request) {
+        int signedBy = -1;
+        client_auth::check(
+            request, d.mode, d.boot, [&d](int slot) { return slot == d.cid ? &d.key : nullptr; }, d.windows, hostHmac, &signedBy);
+        return signedBy;
+    };
+    TEST_ASSERT_EQUAL(3, slotOf(withParam("GET", "/ws", d.token(1, "GET", "/ws"))));
+    TEST_ASSERT_EQUAL(0, slotOf(withParam("GET", "/ws", d.token(1, "GET", "/ws")))); // a replay signs nothing
+    TEST_ASSERT_EQUAL(0, slotOf(bare("GET", "/ws")));
+    TEST_ASSERT_EQUAL(0, slotOf(withParam("GET", "/ws", d.token(2, "GET", "/api/status"))));
+    TEST_ASSERT_EQUAL(0, slotOf(bare("GET", "/")));
+}
+
+void test_which_open_sockets_may_stay() {
+    const Mode off{false, false}, on{true, false}, accessPoint{true, true};
+    TEST_ASSERT_TRUE(socketMayStay(0, off, false));  // unsigned, not required
+    TEST_ASSERT_FALSE(socketMayStay(0, on, false));  // unsigned when the switch is turned on
+    TEST_ASSERT_TRUE(socketMayStay(3, on, true));    // signed by a paired client
+    TEST_ASSERT_FALSE(socketMayStay(3, on, false));  // its client was revoked
+    TEST_ASSERT_FALSE(socketMayStay(3, off, false)); // revoked: closed even while pairing is not required
+    TEST_ASSERT_TRUE(socketMayStay(3, off, true));
+    TEST_ASSERT_TRUE(socketMayStay(0, accessPoint, false)); // setup access point: nothing is checked
+    TEST_ASSERT_TRUE(socketMayStay(3, accessPoint, false));
+}
+
+void test_wipe() {
+    uint8_t bytes[5] = {1, 2, 3, 4, 5};
+    wipe(bytes, 4);
+    const uint8_t expected[5] = {0, 0, 0, 0, 5};
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(expected, bytes, 5);
+    alignas(Wiped<Key>) unsigned char storage[sizeof(Wiped<Key>)];
+    auto *held = new (storage) Wiped<Key>();
+    held->value.fill(0xab);
+    held->~Wiped();
+    for (const unsigned char byte : storage)
+        TEST_ASSERT_EQUAL_UINT8(0, byte);
 }
 
 void test_decimal_numbers() {
@@ -342,6 +405,10 @@ int main(int, char **) {
     RUN_TEST(test_checks_run_in_order);
     RUN_TEST(test_forged_token_does_not_move_the_window);
     RUN_TEST(test_each_client_has_its_own_window);
+    RUN_TEST(test_empty_slot_costs_one_mac_like_a_used_one);
+    RUN_TEST(test_check_reports_who_signed);
+    RUN_TEST(test_which_open_sockets_may_stay);
+    RUN_TEST(test_wipe);
     RUN_TEST(test_decimal_numbers);
     RUN_TEST(test_hex_and_compare);
     RUN_TEST(test_registered_routes_are_classified);

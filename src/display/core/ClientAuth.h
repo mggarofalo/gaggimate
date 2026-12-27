@@ -67,6 +67,23 @@ inline bool constantTimeEquals(const std::string &a, const std::string &b) {
     return difference == 0;
 }
 
+// Overwrites a working copy of a secret. Through a volatile pointer, so the compiler keeps the writes even though
+// nothing reads the buffer again.
+inline void wipe(void *data, size_t len) {
+    volatile uint8_t *bytes = static_cast<volatile uint8_t *>(data);
+    while (len-- > 0)
+        *bytes++ = 0;
+}
+
+// A value that is wiped when it goes out of scope: for keys and codes held on a stack, which a core dump includes.
+template <typename T> struct Wiped {
+    T value{};
+    Wiped() = default;
+    Wiped(const Wiped &) = delete;
+    Wiped &operator=(const Wiped &) = delete;
+    ~Wiped() { wipe(&value, sizeof(value)); }
+};
+
 // A decimal number as the scheme writes them: digits only, no leading zero, between min and max.
 inline bool parseDecimal(const std::string &text, uint64_t min, uint64_t max, uint64_t &value) {
     if (text.empty() || text.size() > 20 || (text.size() > 1 && text[0] == '0'))
@@ -116,8 +133,9 @@ inline bool parseToken(const std::string &text, Token &token) {
     return true;
 }
 
-// What a request's MAC covers. boot: the per-boot value from /api/auth. method: upper case. path: percent-decoded,
-// no query. The path is last so nothing after it can be mistaken for another field.
+// What a request's MAC covers. boot: the per-boot value from /api/auth. method: upper case. path: as the server
+// decodes it (percent-escapes resolved and "+" read as a space), no query. The path is last so nothing after it can be mistaken
+// for another field.
 inline std::string canonicalRequest(const std::string &boot, int cid, uint64_t ctr, const std::string &method,
                                     const std::string &path) {
     return "gm1\n" + boot + "\n" + std::to_string(cid) + "\n" + std::to_string(ctr) + "\n" + method + "\n" + path;
@@ -168,7 +186,7 @@ enum class Verdict {
     Unsigned, // no token, and none is required yet
     Unpaired, // no token, and one is required
     Malformed,
-    UnknownClient,
+    UnknownClient, // answered as bad-mac: a refusal must not show which slots are in use
     BadMac,
     Replay,
 };
@@ -183,7 +201,6 @@ inline const char *reason(Verdict verdict) {
     case Verdict::Malformed:
         return "malformed";
     case Verdict::UnknownClient:
-        return "unknown-client";
     case Verdict::BadMac:
         return "bad-mac";
     case Verdict::Replay:
@@ -212,9 +229,11 @@ using KeyLookup = std::function<const Key *(int cid)>;
 
 // The verdict for one request. A token that is presented is checked even when none is required, so a client can prove
 // its signing before the switch is turned on. The counter is recorded only after the MAC has matched: a caller without
-// the key cannot move a client's window.
+// the key cannot move a client's window. signedBy, when given, receives the slot of a Signed request and 0 otherwise.
 inline Verdict check(const Request &request, const Mode &mode, const std::string &boot, const KeyLookup &keyOf,
-                     std::array<ReplayWindow, MAX_CLIENTS> &windows, const Hmac &hmac) {
+                     std::array<ReplayWindow, MAX_CLIENTS> &windows, const Hmac &hmac, int *signedBy = nullptr) {
+    if (signedBy != nullptr)
+        *signedBy = 0;
     if (mode.accessPoint)
         return Verdict::Exempt;
     if (!isProtected(request.path))
@@ -226,14 +245,32 @@ inline Verdict check(const Request &request, const Mode &mode, const std::string
     Token token;
     if (!parseToken(request.hasHeader ? request.header : request.param, token))
         return Verdict::Malformed;
+    // An empty slot costs the same MAC computation as a used one, against a key of zeros, so neither the answer nor
+    // the time taken shows which slots hold a client.
+    static const Key noKey{};
     const Key *key = keyOf(token.cid);
+    const bool matches = constantTimeEquals(
+        requestMac(key == nullptr ? noKey : *key, boot, token.cid, token.ctr, request.method, request.path, hmac), token.mac);
     if (key == nullptr)
         return Verdict::UnknownClient;
-    if (!constantTimeEquals(requestMac(*key, boot, token.cid, token.ctr, request.method, request.path, hmac), token.mac))
+    if (!matches)
         return Verdict::BadMac;
     if (!windows[token.cid - 1].accept(token.ctr))
         return Verdict::Replay;
+    if (signedBy != nullptr)
+        *signedBy = token.cid;
     return Verdict::Signed;
+}
+
+// Whether an open WebSocket may stay open and be listened to. The token is checked once, at the upgrade, so this is
+// asked again when the switch or the client list changes. signedBy: the slot its upgrade was signed with, 0 for none.
+// clientPaired: that slot still holds the client. Nothing is checked in setup access-point mode.
+inline bool socketMayStay(int signedBy, const Mode &mode, bool clientPaired) {
+    if (mode.accessPoint)
+        return true;
+    if (signedBy == 0)
+        return !mode.required;
+    return clientPaired;
 }
 
 } // namespace client_auth

@@ -92,6 +92,25 @@
       "path": "/api/history/my shot.slog",
       "mac": "02c673c9c738640f6a3e4d515b19022110afe7356b8b48e829acf4ecd08e6df1",
       "token": "v1.2.42.02c673c9c738640f6a3e4d515b19022110afe7356b8b48e829acf4ecd08e6df1"
+    },
+    {
+      "label": "a plus sign on the request line is a space to the server",
+      "request_target": "/api/history/a+b.slog",
+      "code_hex": "0f0e0d0c0b0a09080706050403020100",
+      "code": "B4HA2DALBIEQQBYGAUCAGAQBAA",
+      "cid": 4,
+      "typed": "4-B4HA2-DALBI-EQQBY-GAUCA-GAQBA-A",
+      "url": "http://192.168.1.50/#gm1.4.B4HA2DALBIEQQBYGAUCAGAQBAA",
+      "cn_hex": "00112233445566778899aabbccddeeff",
+      "name": "plus",
+      "proof": "b4fed7d0b0dcd41359924963c5ff3f092c5a1a0aa311137f247a905ebea24ca2",
+      "key_hex": "b46e4e319c0692d95b21dcc028a8c89c330ade76e03efe365311ca3bc0b76bf2",
+      "boot": "1122334455667788",
+      "ctr": 7,
+      "method": "GET",
+      "path": "/api/history/a b.slog",
+      "mac": "d025bb242108424ce59b966b646ef47b6dfa0fa45db7969bc0b36e981c5625de",
+      "token": "v1.4.7.d025bb242108424ce59b966b646ef47b6dfa0fa45db7969bc0b36e981c5625de"
     }
   ],
   "bad_tokens": [

@@ -24,7 +24,7 @@ def mac(key: bytes, text: str) -> bytes:
     return hmac.new(key, text.encode("utf-8"), hashlib.sha256).digest()
 
 
-def case(label, code_hex, cid, cn_hex, name, boot, ctr, method, path):
+def case(label, code_hex, cid, cn_hex, name, boot, ctr, method, path, target=None):
     code = bytes.fromhex(code_hex)
     b32 = base64.b32encode(code).decode().rstrip("=")
     groups = "-".join(b32[i : i + 5] for i in range(0, len(b32), 5))
@@ -32,6 +32,8 @@ def case(label, code_hex, cid, cn_hex, name, boot, ctr, method, path):
     request_mac = mac(key, f"gm1\n{boot}\n{cid}\n{ctr}\n{method}\n{path}").hex()
     return {
         "label": label,
+        # What the client puts on the request line, when that is not the path it signs.
+        **({"request_target": target} if target else {}),
         "code_hex": code_hex,
         "code": b32,
         "cid": cid,
@@ -61,6 +63,10 @@ CASES = [
          "Küche – Telefon 1 ☕", "9f8e7d6c5b4a3921", 1798377815001, "DELETE", "/api/profiles/image"),
     case("path with a decoded space", "00000000000000000000000000000000", 2, "ffffffffffffffffffffffffffffffff",
          "a name with spaces", "00000000000000ff", 42, "GET", "/api/history/my shot.slog"),
+    # The server reads "+" in a path as a space, as it does "%20": the client signs what the server will see.
+    case("a plus sign on the request line is a space to the server", "0f0e0d0c0b0a09080706050403020100", 4,
+         "00112233445566778899aabbccddeeff", "plus", "1122334455667788", 7, "GET", "/api/history/a b.slog",
+         target="/api/history/a+b.slog"),
 ]
 assert CASES[3]["name"].encode("utf-8").__len__() == 24
 # The design's worked example, computed there independently.
