@@ -10,6 +10,7 @@ class ClientStore {
   public:
     // An empty table when nothing is stored yet, and also (with a log line) when what is stored cannot be read.
     client_table::Table load();
+    // False when the table could not be written; what was stored before is then still there.
     bool save(const client_table::Table &table);
 };
 

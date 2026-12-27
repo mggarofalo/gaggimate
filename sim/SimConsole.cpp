@@ -109,11 +109,9 @@ void run(const std::string &line) {
         ClientAuth.cancelPairing();
         reply("ok");
     } else if (command == "pairing" && first == "revoke" && !second.empty()) {
-        ClientAuth.revokeClient(atoi(second.c_str()));
-        reply("ok");
+        reply(ClientAuth.revokeClient(atoi(second.c_str())) ? "ok" : "error: not saved");
     } else if (command == "pairing" && first == "require" && (second == "on" || second == "off")) {
-        ClientAuth.setRequirePairing(second == "on");
-        reply("ok");
+        reply(ClientAuth.setRequirePairing(second == "on") ? "ok" : "error: not saved");
     } else if (command == "nvs" && first == "fail" && (second == "on" || second == "off")) {
         g_simNvsFail = second == "on";
         reply("ok");

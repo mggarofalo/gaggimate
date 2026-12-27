@@ -10,6 +10,7 @@
 namespace {
 
 constexpr uint32_t REFRESH_MS = 500;
+constexpr uint32_t NOTICE_MS = 4000;  // how long "Could not save" stays up
 constexpr uint32_t CONFIRM_MS = 4000; // how long "Confirm" waits for the second tap on a revoke button
 constexpr lv_coord_t QR_SIZE = 180;
 constexpr lv_coord_t QR_QUIET = 14; // white margin around the QR code, which a camera needs on a dark theme
@@ -31,9 +32,11 @@ lv_obj_t *qrCode = nullptr;
 lv_obj_t *codeLabel = nullptr;
 lv_obj_t *countdownLabel = nullptr;
 
-std::string shownRows; // what the client list was last built from
-std::string shownCode; // what the QR code was last drawn from
-int confirmCid = 0;    // the client whose revoke button reads "Confirm"
+std::string shownRows;    // what the client list was last built from
+uint32_t shownSerial = 0; // the pairing window the QR code was last drawn for; the code itself is not kept
+bool noticeShown = false; // a change could not be saved; the panel says so for a few seconds
+uint32_t noticeSince = 0;
+int confirmCid = 0; // the client whose revoke button reads "Confirm"
 uint32_t confirmSince = 0;
 
 lv_color_t textColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][0]); }
@@ -74,6 +77,11 @@ lv_obj_t *makeGroup(lv_obj_t *parent, lv_coord_t width, lv_coord_t height) {
     return group;
 }
 
+void showNotice() {
+    noticeShown = true;
+    noticeSince = lv_tick_get();
+}
+
 void close() {
     if (panel == nullptr)
         return;
@@ -86,7 +94,8 @@ void close() {
     listView = clientList = requireSwitch = unsignedLabel = pairButton = nullptr;
     pairView = qrCode = codeLabel = countdownLabel = nullptr;
     shownRows.clear();
-    shownCode.clear();
+    shownSerial = 0;
+    noticeShown = false;
     confirmCid = 0;
 }
 
@@ -103,7 +112,8 @@ void refreshSoon() {
 void onRevokeClicked(lv_event_t *event) {
     const int cid = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
     if (confirmCid == cid) {
-        control->revokeClient(cid);
+        if (!control->revokeClient(cid))
+            showNotice();
         confirmCid = 0;
     } else {
         confirmCid = cid; // the first tap only arms the button
@@ -152,7 +162,18 @@ void showList(const PairingState &state) {
         lv_obj_add_state(requireSwitch, LV_STATE_CHECKED);
     else
         lv_obj_clear_state(requireSwitch, LV_STATE_CHECKED);
-    lv_label_set_text_fmt(unsignedLabel, "Unsigned requests since boot: %lu", static_cast<unsigned long>(state.unsignedRequests));
+    if (noticeShown && lv_tick_elaps(noticeSince) > NOTICE_MS)
+        noticeShown = false;
+    if (noticeShown) { // the list and the switch above already show that nothing changed
+        lv_label_set_text(unsignedLabel, "Could not save. Nothing changed.");
+        lv_obj_set_style_text_color(unsignedLabel, lv_palette_main(LV_PALETTE_RED), LV_PART_MAIN);
+        lv_obj_set_style_text_opa(unsignedLabel, LV_OPA_COVER, LV_PART_MAIN);
+    } else {
+        lv_label_set_text_fmt(unsignedLabel, "Unsigned requests since boot: %lu",
+                              static_cast<unsigned long>(state.unsignedRequests));
+        lv_obj_set_style_text_color(unsignedLabel, textColor(), LV_PART_MAIN);
+        lv_obj_set_style_text_opa(unsignedLabel, LV_OPA_70, LV_PART_MAIN);
+    }
     if (state.canPair)
         lv_obj_clear_state(pairButton, LV_STATE_DISABLED);
     else
@@ -163,15 +184,18 @@ void showPairing(const PairingState &state) {
     lv_obj_add_flag(listView, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(pairView, LV_OBJ_FLAG_HIDDEN);
 
-    const std::string url = pairing_code::url(deviceHost(), state.pairingCid, state.code);
-    if (url != shownCode) {
-        shownCode = url;
+    if (state.pairingSerial != shownSerial) {
+        shownSerial = state.pairingSerial;
+        std::string url = pairing_code::url(deviceHost(), state.pairingCid, state.code);
         lv_qrcode_update(qrCode, url.c_str(), url.size());
         // "3-AAAQE-AYEAU-DAOCA-JBIFQ-YDIOB-4" on two lines, broken after the third group.
         std::string typed = pairing_code::typed(state.pairingCid, state.code);
         const size_t middle = typed.find('-', typed.find('-', typed.find('-', typed.find('-') + 1) + 1) + 1);
         typed[middle] = '\n';
         lv_label_set_text(codeLabel, typed.c_str());
+        // The screen has the code now; these working copies need not outlive it.
+        client_auth::wipe(&url[0], url.size());
+        client_auth::wipe(&typed[0], typed.size());
     }
     lv_label_set_text_fmt(countdownLabel, "Expires in %lu:%02lu", static_cast<unsigned long>(state.secondsLeft / 60),
                           static_cast<unsigned long>(state.secondsLeft % 60));
@@ -212,7 +236,11 @@ void buildListView() {
     lv_obj_align(requireSwitch, LV_ALIGN_RIGHT_MID, -4, 0);
     lv_obj_add_event_cb(
         requireSwitch,
-        [](lv_event_t *event) { control->setRequirePairing(lv_obj_has_state(lv_event_get_target(event), LV_STATE_CHECKED)); },
+        [](lv_event_t *event) {
+            if (!control->setRequirePairing(lv_obj_has_state(lv_event_get_target(event), LV_STATE_CHECKED)))
+                showNotice();
+            refreshSoon(); // puts the switch back where the stored value is
+        },
         LV_EVENT_VALUE_CHANGED, nullptr);
 
     unsignedLabel = makeLabel(listView, "", &lv_font_montserrat_14);

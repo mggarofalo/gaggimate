@@ -221,7 +221,9 @@ struct Window {
             client_auth::constantTimeEquals(proof(expected ? code : noCode, static_cast<int>(slot), cn, name, hmac), proofHex);
         if (!expected || !matches)
             return false;
-        clientKey = key(code, cid, cn, hmac);
+        client_auth::Digest derived = hmac(code.data(), code.size(), keyMessage(cid, cn));
+        clientKey = derived;
+        client_auth::wipe(derived.data(), derived.size()); // the caller's copy is now the only one
         close();
         return true;
     }

@@ -69,7 +69,9 @@ inline std::string encode(const Table &table) {
         for (size_t k = 0; k < client.key.size(); k++)
             record[1 + NAME_BYTES + k] = client.key[k];
     }
-    return client_auth::toHex(bytes.data(), bytes.size());
+    const std::string hex = client_auth::toHex(bytes.data(), bytes.size());
+    client_auth::wipe(bytes.data(), bytes.size());
+    return hex;
 }
 
 // False for anything encode() could not have written: wrong length, not hex, another version, a flag that is neither
