@@ -4,6 +4,7 @@ import { signal } from '@preact/signals';
 import uuidv4 from '../utils/uuid.js';
 import { isApp } from '../app/platform.js';
 import { machineSocketUrl } from '../app/machines.js';
+import { openDeviceSocket } from './deviceAuth.js';
 
 function randomId() {
   return Math.random()
@@ -52,7 +53,7 @@ export default class ApiService {
         this.socketUrl ?? (isApp ? machineSocketUrl() : `${wsProtocol}${window.location.host}/ws`);
       // In the app there's nothing to connect to until a machine has been set up.
       if (!socketUrl) return;
-      const socket = new WebSocket(socketUrl);
+      const socket = openDeviceSocket(socketUrl);
       this.socket = socket;
 
       // Late events from a replaced socket (e.g. a close queued while iOS suspended the app) must not touch state.
