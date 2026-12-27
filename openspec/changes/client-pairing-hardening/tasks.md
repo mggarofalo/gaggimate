@@ -10,12 +10,12 @@
 
 ## 3. Firmware
 
-- [ ] 3.1 `ClientAuthPlugin`: list admitted sockets, close them on the switch and on a revoke, gate messages; three calls in `WebSocketHandler.cpp` and `closeClient` in its header
-- [ ] 3.2 Store, then apply, for pair, revoke and the switch; `PairingControl` reports failure and the panel shows it
-- [ ] 3.3 Wipe working copies of the key and the code; the panel remembers a serial, not the URL
-- [ ] 3.4 Draw the per-boot value when the web server starts
+- [x] 3.1 `ClientAuthPlugin`: list admitted sockets, close them on the switch and on a revoke, gate messages; three calls in `WebSocketHandler.cpp` and `closeClient` in its header
+- [x] 3.2 Store, then apply, for pair, revoke and the switch; `PairingControl` reports failure and the panel shows it
+- [x] 3.3 Wipe working copies of the key and the code; the panel remembers a serial, not the URL
+- [x] 3.4 Draw the per-boot value when the web server starts
 
 ## 4. Evidence
 
-- [ ] 4.1 `scripts/client_auth_simtest.py`: sockets on switch and revoke (closed, later command ignored, signed socket unaffected), storage failures, `bad-mac` for an empty slot, `+` in a path; native suites pass
-- [ ] 4.2 FORK.md lists `WebSocketHandler` and the `Preferences` shim; `display`, `display-headless` and `display-sim` build
+- [x] 4.1 `scripts/client_auth_simtest.py`: sockets on switch and revoke (closed, later command ignored, signed socket unaffected), storage failures, `bad-mac` for an empty slot, `+` in a path; native suites pass
+- [x] 4.2 FORK.md lists `WebSocketHandler` and the `Preferences` shim; `display`, `display-headless` and `display-sim` build
