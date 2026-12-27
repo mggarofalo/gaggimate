@@ -1,4 +1,5 @@
 #include "GitHubOTA.h"
+#include "ControllerUpdatePolicy.h"
 #include "EspHttpTransport.h"
 #include "ResumableDownloader.h"
 #include "ca_bundle.h"
@@ -86,7 +87,12 @@ bool GitHubOTA::isUpdateAvailable(bool controller) const {
     return _screen_update_required;
 }
 
-bool GitHubOTA::controllerUpdateRequired() const { return update_required(_latest_version, _controller_version); }
+bool GitHubOTA::controllerUpdateRequired() const {
+    const bool required = controller_update::required(_latest_version, _controller_version);
+    ESP_LOGI("controllerUpdateRequired", "Release %s over controller %s: %s", render_to_string(_latest_version).c_str(),
+             render_to_string(_controller_version).c_str(), required ? "update" : "no update");
+    return required;
+}
 
 void GitHubOTA::setPhase(uint8_t newPhase) {
     phase = newPhase;
