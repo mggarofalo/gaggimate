@@ -33,6 +33,7 @@ class GitHubOTA {
 
   private:
     bool flashDisplayFirmware(const String &url);
+    bool controllerUpdateRequired() const;
     void setPhase(uint8_t newPhase);
 
     uint8_t phase = PHASE_IDLE;
