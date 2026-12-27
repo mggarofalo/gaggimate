@@ -5,6 +5,7 @@
 #include <cmath>
 #include <display/core/Controller.h>
 #include <display/core/ProfileManager.h>
+#include <display/core/RequestOrigin.h>
 #include <display/core/process/BrewProcess.h>
 #include <display/models/shot_log_format.h>
 #include <display/plugins/ClientAuthPlugin.h>
@@ -59,8 +60,10 @@ void MahlkonigPlugin::registerRoutes(AsyncWebServer *server) {
         return;
     auto body = [this](void (MahlkonigPlugin::*handler)(const uint8_t *, size_t)) {
         return [this, handler](AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
-            // The body arrives before the server's middleware runs, so the client pairing token is checked here.
-            if (total > MAX_BODY_SIZE || !ClientAuth.authorize(request))
+            // The body arrives before the server's middleware runs, so the origin and the client pairing token are
+            // checked here.
+            if (total > MAX_BODY_SIZE || !requestOriginAllowed(request, controller->getSettings()) ||
+                !ClientAuth.authorize(request))
                 return;
             if (index == 0)
                 bodyBuffer = "";

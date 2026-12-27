@@ -21,6 +21,7 @@ import http.client
 import json
 import os
 import pathlib
+import re
 import shutil
 import socket
 import subprocess
@@ -160,6 +161,9 @@ class Device:
                 raise SimulatorExited(f"the simulator exited ({self.process.wait()}) during: {command}\n{tail}")
             if line.startswith("sim> "):
                 return line[5:].strip()
+
+    def log(self):
+        return (self.workdir / "simulator.log").read_text(errors="replace")
 
     def pairing(self, command="state"):
         reply = self.console("pairing " + command)
@@ -517,6 +521,19 @@ def grinder_routes(device, client):
     device.pairing("require off")
     check(device.request("POST", "/api/v2/scripts/execute", headers, json.dumps({"ID": 0}))[0] == 200,
           "with the switch off the grinder's unsigned request is handled as before")
+    # The body reaches the handler before the server's Origin check, so the handler has to check the origin too.
+    # With the switch off only that check stands between a page on another site and a shot. Whether the handler
+    # acted on a body shows in the simulator's log: it writes a line for every start it was asked for.
+    asked = lambda: len(re.findall(r"Grinder (?:asked to start|starts) a brew", device.log()))
+    before = asked()
+    device.request("POST", "/api/v2/scripts/execute", headers, start)
+    time.sleep(0.5)
+    check(asked() == before + 1, "a start with no Origin, as a grinder sends it, reaches the plugin", asked() - before)
+    cross_site = dict(headers, Origin="http://evil.example")
+    status, body = device.request("POST", "/api/v2/scripts/execute", cross_site, start)
+    check((status, body) == (403, b"Origin not allowed"), "a grinder start from another site's page is refused", (status, body))
+    time.sleep(0.5)
+    check(asked() == before + 1, "and its body never reaches the plugin", asked() - before)
     device.pairing("require on")
 
 
