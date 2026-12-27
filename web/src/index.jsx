@@ -20,6 +20,8 @@ import { LocationProvider, Router, Route, ErrorBoundary, useLocation } from 'pre
 import lazy from 'preact-iso/lazy';
 
 import ApiService, { ApiServiceContext } from './services/ApiService.js';
+import { startDeviceAuth } from './services/deviceAuth.js';
+import { PairingPrompt } from './components/PairingPrompt.jsx';
 import { Navigation } from './components/Navigation.jsx';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faBars } from '@fortawesome/free-solid-svg-icons/faBars';
@@ -166,6 +168,7 @@ export function App() {
 
 async function boot() {
   if (isApp) await initApp();
+  else await startDeviceAuth();
   apiService = new ApiService();
   apiService.connect();
   // Must be called before render
@@ -174,6 +177,7 @@ async function boot() {
   render(
     <I18nProvider i18n={i18n}>
       <App />
+      <PairingPrompt />
     </I18nProvider>,
     document.getElementById('app'),
   );
