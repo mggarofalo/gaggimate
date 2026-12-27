@@ -61,6 +61,23 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
 - **AP mode**: `--ap` clears the Wi-Fi credentials, so the display falls back to
   its access point like a fresh device (setup wizard Wi-Fi step). The next run
   without it seeds the sim network again.
+- **Console**: `--console` makes the simulator read one command a line from standard input and answer each with
+  one line starting `sim> `. It reaches what only the touch screen can do, so a script can test it
+  (`scripts/client_auth_simtest.py` does):
+
+  | Command | Does |
+  |---|---|
+  | `tap X Y` | taps the screen at X, Y (0 to 479) |
+  | `wait MS` | holds the next command back |
+  | `shot PATH` | writes a BMP of the current frame |
+  | `screen info` / `screen standby` | shows that screen |
+  | `ui` | prints the current screen, the number of tap handlers on the info screen's QR code, and whether a panel is open on LVGL's top layer |
+  | `pairing state` | prints the pairing panel's state as JSON, including the code of an open pairing window |
+  | `pairing open` / `pairing cancel` | what "Pair" and "Cancel" on the panel do |
+  | `pairing revoke N` | revokes the client in slot N |
+  | `pairing require on` / `off` | the "Require pairing" switch |
+  | `quit` | exits |
+
 - **State** (settings, profiles, shot history) persists under `sim_data/`
   (git-ignored). Delete it to start fresh.
 

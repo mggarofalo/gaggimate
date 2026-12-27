@@ -19,7 +19,7 @@
 
 ## 4. Simulator evidence
 
-- [ ] 4.1 Add `sim/SimConsole.{h,cpp}` and the `--console` flag; describe it in `sim/README.md`
+- [x] 4.1 Add `sim/SimConsole.{h,cpp}` and the `--console` flag; describe it in `sim/README.md`
 - [ ] 4.2 Add `scripts/client_auth_simtest.py` and run it: unsigned clients unchanged with the switch off, pair, signed request, replay, bad MAC, revoked client, switch on (unsigned HTTP and WebSocket upgrade refused without taking a slot), access-point mode
 - [ ] 4.3 Take screenshots of the pairing screen, the client list and the switch through the real tap path, and check the tap handler is attached once after revisiting the info screen
 
