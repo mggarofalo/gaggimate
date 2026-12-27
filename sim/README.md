@@ -76,6 +76,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `pairing open` / `pairing cancel` | what "Pair" and "Cancel" on the panel do |
   | `pairing revoke N` | revokes the client in slot N |
   | `pairing require on` / `off` | the "Require pairing" switch |
+  | `nvs fail on` / `off` | makes every write to the simulated NVS fail, or work again |
   | `quit` | exits |
 
 - **State** (settings, profiles, shot history) persists under `sim_data/`

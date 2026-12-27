@@ -4,6 +4,8 @@
 #include <ArduinoJson.h>
 #include <sys/stat.h>
 
+bool g_simNvsFail = false;
+
 static std::string nsPath(const std::string &ns) { return "sim_data/nvs/" + ns + ".json"; }
 
 // One store per namespace, shared by all Preferences instances (and the nvs.h shim), loaded once.

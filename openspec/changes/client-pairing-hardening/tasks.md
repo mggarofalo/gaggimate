@@ -1,6 +1,6 @@
 ## 1. Refactoring (behaviour unchanged)
 
-- [ ] 1.1 Simulator shim: pass the upgrade request with the WebSocket connect event and add `AsyncWebSocket::close(id, code, reason)`, as the library has them; add `g_simNvsFail` to the `Preferences` shim and `nvs fail on|off` to the console
+- [x] 1.1 Simulator shim: pass the upgrade request with the WebSocket connect event and add `AsyncWebSocket::close(id, code, reason)`, as the library has them; add `g_simNvsFail` to the `Preferences` shim and `nvs fail on|off` to the console
 
 ## 2. Rules
 

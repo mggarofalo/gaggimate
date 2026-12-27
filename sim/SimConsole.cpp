@@ -3,6 +3,7 @@
 #include "SdlDriver.h"
 #include <Arduino.h>
 #include <ArduinoJson.h>
+#include <Preferences.h>
 #include <SDL.h>
 #include <cstdio>
 #include <deque>
@@ -112,6 +113,9 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "pairing" && first == "require" && (second == "on" || second == "off")) {
         ClientAuth.setRequirePairing(second == "on");
+        reply("ok");
+    } else if (command == "nvs" && first == "fail" && (second == "on" || second == "off")) {
+        g_simNvsFail = second == "on";
         reply("ok");
     } else if (command == "quit") {
         reply("ok");
