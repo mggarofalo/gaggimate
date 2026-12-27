@@ -15,7 +15,7 @@
 - [x] 3.2 Add `src/display/plugins/ClientAuthPlugin.{h,cpp}` (`/api/auth`, `/api/pair`, the middleware, `authorize`), `sim/platform/mbedtls/md.h`, and register the plugin in `Controller.cpp`
 - [x] 3.3 Check the token in `WebUIPlugin::handleProfileImageBody` and in the Grind-by-Sync body handler in `MahlkonigPlugin.cpp`
 - [x] 3.4 Add `src/display/ui/default/PairingOverlay.{h,cpp}` and attach it to the info screen's QR code in `DefaultUI.cpp`
-- [ ] 3.5 Add the `id` and `auth` TXT records in `mDNSPlugin.cpp`
+- [x] 3.5 Add the `id` and `auth` TXT records in `mDNSPlugin.cpp`
 
 ## 4. Simulator evidence
 
