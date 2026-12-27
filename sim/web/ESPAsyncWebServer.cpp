@@ -491,6 +491,7 @@ bool AsyncWebServer::handleHttp(Conn &c) {
     AsyncWebServerRequest req(c.fd, this);
     req._url = String(urlDecode(path).c_str()); // the real library hands out the decoded path
     req._headers = headers;
+    req._methodName = method;
     req._method = method == "POST" ? HTTP_POST : method == "PUT" ? HTTP_PUT : method == "DELETE" ? HTTP_DELETE : HTTP_GET;
 
     // Query parameters are parsed before the upgrade decision, so a middleware sees them on an upgrade too.

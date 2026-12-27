@@ -75,6 +75,7 @@ class AsyncWebServerRequest {
 
     const String &url() const { return _url; }
     int method() const { return _method; }
+    const char *methodToString() const { return _methodName.c_str(); } // "GET", "POST", ...
     bool hasArg(const char *name) const { return _args.count(name) > 0; }
     bool hasArg(const String &name) const { return hasArg(name.c_str()); }
     String arg(const char *name) const {
@@ -108,6 +109,7 @@ class AsyncWebServerRequest {
     // Populated by the server before dispatch.
     String _url;
     int _method = HTTP_GET;
+    std::string _methodName = "GET"; // as sent; _method folds methods the shim does not know into GET
     std::map<std::string, std::string> _args;
     std::map<std::string, std::string> _headers; // keys lowercased
     std::string _body;
