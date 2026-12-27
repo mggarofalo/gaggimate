@@ -491,6 +491,18 @@ def to_png(bmp: pathlib.Path):
     return bmp
 
 
+INFO_SCREEN = 8  # SCREEN_ID_INFO_SCREEN in src/display/ui/default/eez/screens.h
+
+
+def show(device, screen):
+    """Asks for the info or standby screen and waits until the display has changed to it (it finishes a fade first)."""
+    device.console("screen " + screen)
+    deadline = time.time() + 10
+    while (device.ui()["screen"] == INFO_SCREEN) != (screen == "info") and time.time() < deadline:
+        device.console("wait 200")
+    device.console("wait 500")
+
+
 def panel(device, shots: pathlib.Path):
     """The pairing panel through the real tap path. Coordinates are those PairingOverlay.cpp lays out on 480x480."""
     section("Touch-screen panel")
@@ -506,8 +518,7 @@ def panel(device, shots: pathlib.Path):
 
     for client in device.pairing()["clients"]:
         device.pairing(f"revoke {client['cid']}")
-    device.console("screen info")
-    device.console("wait 500")
+    show(device, "info")
     ui = device.ui()
     check(ui["qrHandlers"] == 1 and ui["topLayer"] == 0, "the info screen's QR code has one tap handler", ui)
     shot("1-info-screen")
@@ -559,13 +570,11 @@ def panel(device, shots: pathlib.Path):
     check(device.pairing()["pairing"], "a window is open")
     device.console("tap " + CANCEL)
     device.console("tap " + PAIR)
-    device.console("screen standby")
-    device.console("wait 1200")
+    show(device, "standby")
     check(device.ui()["topLayer"] == 0, "the panel closes when the display changes screen")
     check(not device.pairing()["pairing"], "and closing it ends the open pairing window")
 
-    device.console("screen info")
-    device.console("wait 500")
+    show(device, "info")
     check(device.ui()["qrHandlers"] == 1, "after leaving and returning, the QR code again has one tap handler")
     device.console("tap " + QR)
     check(device.ui()["topLayer"] == 1, "one tap opens one panel")
