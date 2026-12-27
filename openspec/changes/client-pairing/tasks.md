@@ -25,5 +25,5 @@
 
 ## 5. Fork bookkeeping
 
-- [ ] 5.1 List the new paths and edited upstream files in FORK.md
+- [x] 5.1 List the new paths and edited upstream files in FORK.md
 - [ ] 5.2 Build `display`, `display-headless` and `display-sim`; run every native suite
