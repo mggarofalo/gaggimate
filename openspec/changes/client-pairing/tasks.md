@@ -4,10 +4,10 @@
 
 ## 2. Rules, with their native suites
 
-- [ ] 2.1 Add `test/client_auth_vectors.py` and the generated `test/client_auth_vectors.json`; add ArduinoJson to `[env:native]` and name the three suites in the comment above it in `platformio.ini`
-- [ ] 2.2 Add `src/display/core/ClientAuth.h` (token, canonical string, path classes, replay window, verdict) and `test/test_client_auth/`, including the check of route literals in `src/display/plugins/`
-- [ ] 2.3 Add `src/display/core/PairingCode.h` (base32, pairing strings, proof and key, pairing window) and `test/test_pairing_code/`
-- [ ] 2.4 Add `src/display/core/ClientTable.h` (records, encode, decode) and `test/test_client_table/`
+- [x] 2.1 Add `test/client_auth_vectors.py`, the generated `test/client_auth_vectors.json` and a host HMAC (`sim/platform/mbedtls/md.h`); add ArduinoJson to `[env:native]` and name the three suites in the comment above it in `platformio.ini`
+- [x] 2.2 Add `src/display/core/ClientAuth.h` (token, canonical string, path classes, replay window, verdict) and `test/test_client_auth/`, including the check of route literals in `src/display/plugins/`
+- [x] 2.3 Add `src/display/core/PairingCode.h` (base32, pairing strings, proof and key, pairing window) and `test/test_pairing_code/`
+- [x] 2.4 Add `src/display/core/ClientTable.h` (records, encode, decode) and `test/test_client_table/`
 
 ## 3. Firmware
 
