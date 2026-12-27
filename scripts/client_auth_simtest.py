@@ -115,6 +115,10 @@ class Client:
 # ---- the simulator ---------------------------------------------------------------------------------------------
 
 
+class SimulatorExited(Exception):
+    pass
+
+
 class Device:
     def __init__(self, program, port, workdir):
         self.program, self.port, self.workdir = program, port, workdir
@@ -124,7 +128,8 @@ class Device:
         env = dict(os.environ, GAGGIMATE_SIM_PORT=str(self.port))
         self.process = subprocess.Popen(
             [str(self.program), "--console", *flags],
-            cwd=self.workdir, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            cwd=self.workdir, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=open(self.workdir / "simulator.log", "a"), text=True,
         )
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -151,7 +156,8 @@ class Device:
         while True:
             line = self.process.stdout.readline()
             if not line:
-                raise SystemExit(f"the simulator exited during: {command}")
+                tail = (self.workdir / "simulator.log").read_text(errors="replace")[-2000:]
+                raise SimulatorExited(f"the simulator exited ({self.process.wait()}) during: {command}\n{tail}")
             if line.startswith("sim> "):
                 return line[5:].strip()
 
