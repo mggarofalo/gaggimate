@@ -13,7 +13,7 @@ This is phase 1 of four. Phase 2 teaches the device's web UI to pair and sign, p
 - **Discovery.** `GET /api/auth` reports the device id, whether pairing is required and the per-boot value. mDNS `_gaggimate._tcp` gains `id` and `auth=1`.
 - **A switch, off by default.** "Require pairing" lives on the pairing panel and nowhere else: no web API can read or change the client list, open a pairing window or flip the switch. While it is off, unsigned requests pass and are counted; a request that does carry a token is still checked, so a client can prove its signing before the switch is turned on.
 - **The panel also lists paired clients**, each with a revoke button, and shows the number of unsigned requests since boot.
-- **The profile image upload checks the token itself**, as it already does for the origin, because its body arrives before the server-wide check.
+- **Handlers that receive a body check the token themselves**, because a body arrives before the server-wide check: the profile image upload (as it already does for the origin) and the Grind-by-Sync routes. A grinder cannot sign, so Grind-by-Sync, off by default, does not work once the switch is on.
 
 Runs on the display only. `PROTOCOL_VERSION` does not change and the controller is untouched.
 
@@ -38,6 +38,6 @@ Upstream candidate: yes, once it has run here for a release. It is off by defaul
 ## Impact
 
 - New: `src/display/core/ClientAuth.h`, `PairingCode.h`, `ClientTable.h`, `PairingControl.h`, `ClientStore.{h,cpp}`; `src/display/plugins/ClientAuthPlugin.{h,cpp}`; `src/display/ui/default/PairingOverlay.{h,cpp}`; `test/test_client_auth/`, `test/test_pairing_code/`, `test/test_client_table/`, `test/client_auth_vectors.json` and its generator; `sim/SimConsole.{h,cpp}`, `sim/platform/mbedtls/md.h`; `scripts/client_auth_simtest.py`.
-- Edited upstream files: `src/display/core/Controller.cpp` (register the plugin), `src/display/plugins/WebUIPlugin.cpp` (one condition in the image upload), `src/display/ui/default/DefaultUI.cpp` (attach the tap handler), `src/display/plugins/mDNSPlugin.cpp` (two TXT records), `sim/web/ESPAsyncWebServer.{h,cpp}`, `sim/main.cpp`, `sim/README.md`, `platformio.ini` (native suites and ArduinoJson for them), `FORK.md`.
+- Edited upstream files: `src/display/core/Controller.cpp` (register the plugin), `src/display/plugins/WebUIPlugin.cpp` (one condition in the image upload), `src/display/plugins/mahlkonig/MahlkonigPlugin.cpp` (one condition in its body handler), `src/display/ui/default/DefaultUI.cpp` (attach the tap handler), `src/display/plugins/mDNSPlugin.cpp` (two TXT records), `sim/web/ESPAsyncWebServer.{h,cpp}`, `sim/main.cpp`, `sim/README.md`, `platformio.ini` (native suites and ArduinoJson for them), `FORK.md`.
 - Existing clients (LAN browsers, the browser through the tunnel, the telemetry bridge) send no token and keep working unchanged while the switch is off.
 - One mutex and one HMAC-SHA256 per signed request on the web server task. NVS is written only on pair, revoke and toggle.

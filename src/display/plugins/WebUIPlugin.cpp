@@ -13,6 +13,7 @@
 #include <display/core/ProfileManager.h>
 #include <display/models/profile.h>
 #include <display/plugins/BLEScalePlugin.h>
+#include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/ShotHistoryPlugin.h>
 #include <display/webassets/web_ui_manifest.h>
 #include <esp32-hal-psram.h>
@@ -1040,8 +1041,8 @@ void WebUIPlugin::updateOTAProgress(uint8_t phase, int progress) {
 static String profileImageTempPath(const String &id) { return String(profile_image::DIR) + "/" + id + ".tmp"; }
 
 void WebUIPlugin::handleProfileImageBody(AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
-    // Body chunks arrive before the server's middleware runs, so the upload checks the origin itself.
-    if (request->method() != HTTP_POST || !isOriginAllowed(request))
+    // Body chunks arrive before the server's middleware runs, so the upload checks the origin and the token itself.
+    if (request->method() != HTTP_POST || !isOriginAllowed(request) || !ClientAuth.authorize(request))
         return;
     const String id = request->arg("id");
     if (index == 0) {
