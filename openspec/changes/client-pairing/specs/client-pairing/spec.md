@@ -180,6 +180,17 @@ The display SHALL store the switch and the 8 client records (name and key) in th
 - **WHEN** the stored value is truncated
 - **THEN** the display starts with no clients and the switch off
 
+### Requirement: Handlers that receive a body check the token themselves
+A route handler that is given body data before the server-wide check runs SHALL discard that data when the request's token is refused. This covers the profile image upload (see `web-request-policy`) and the Grind-by-Sync routes under `/api/v2/`. The token SHALL be checked once per request, whoever asks first. A grinder cannot sign requests, so Grind-by-Sync (off by default) does not work while pairing is required.
+
+#### Scenario: Unsigned grinder start while pairing is required
+- **WHEN** Grind-by-Sync is enabled, pairing is required and an unsigned `POST /api/v2/scripts/execute` asks to start a shot
+- **THEN** no shot starts and the request is answered 401 `unpaired`
+
+#### Scenario: Grinder with the switch off
+- **WHEN** Grind-by-Sync is enabled and pairing is not required
+- **THEN** the grinder's requests are handled as before
+
 ### Requirement: Surfaces this does not cover
 The MQTT client and the HomeKit accessory SHALL NOT be affected by pairing or by the switch. Both are off by default; HomeKit has its own pairing and can change standby and the target temperature, and the MQTT client only publishes. Bodies, query strings and WebSocket messages are not signed, and the display serves plain HTTP: this capability keeps clients without a key out, and does not protect against someone who can read or alter traffic on the network.
 

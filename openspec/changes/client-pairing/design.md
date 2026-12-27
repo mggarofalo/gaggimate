@@ -52,6 +52,8 @@ The full design, with the threat model and the reasoning behind each choice, was
 - **The plugin is registered in `Controller.cpp`, not `main.cpp`.** That is where every plugin is registered.
 - **`DefaultUI.cpp` gains two includes besides the one line.**
 - **The simulator shim needed more than request attributes.** It parsed query parameters after deciding on a WebSocket upgrade (so `?gm=` was invisible to middleware), did not percent-decode the path, and ran the body handler after the middleware, the reverse of the device. All three are corrected so the simulator exercises the same order as the device.
+- **A second body handler.** The written design names the profile image upload as the only handler that sees a body before the middleware. The Grind-by-Sync plugin (`MahlkonigPlugin`, off by default) has two more, under `/api/v2/`, and one of them starts a shot. They now ask `authorize` too. A grinder cannot sign, so Grind-by-Sync stops working when the switch is turned on; the alternative, exempting `/api/v2/`, would leave an unauthenticated request that starts a shot.
+- **The shim also reports the method as text** (`methodToString`), as the library does, because the two disagree on the numeric method values.
 - **A simulator console.** The switch and the pairing window exist only at the touch screen, so a script cannot reach them. `--console` makes the simulator read commands from standard input (tap, screenshot, show the info screen, and the `PairingControl` calls). It is simulator-only.
 - **ArduinoJson is added to the native test environment** so the suites can read the vector file. It is header-only and already a firmware dependency.
 - **`/api/pair` answers 405 to methods other than POST**, which the written design did not say.
@@ -61,6 +63,7 @@ The full design, with the threat model and the reasoning behind each choice, was
 
 - `src/display/core/Controller.cpp`: one include and one `registerPlugin` line. Plugins are registered nowhere else.
 - `src/display/plugins/WebUIPlugin.cpp`: one condition in `handleProfileImageBody` and one include. The body handler is the only place that sees upload bytes before the middleware.
+- `src/display/plugins/mahlkonig/MahlkonigPlugin.cpp`: one condition in the body handler shared by the two grinder routes, and one include, for the same reason.
 - `src/display/ui/default/DefaultUI.cpp`: one call in the effect that refreshes the info screen's QR code, and two includes. `objects.qrcode` is recreated with its screen, so the handler must be attached where the object is known to exist.
 - `src/display/plugins/mDNSPlugin.cpp`: two TXT records and one include. The service is created there.
 - `sim/web/ESPAsyncWebServer.h` and `.cpp`: request attributes, query parameters and decoded path before the upgrade decision, body handler before middleware. The shim is the simulator's web server.

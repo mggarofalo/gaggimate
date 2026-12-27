@@ -7,6 +7,7 @@
 #include <display/core/ProfileManager.h>
 #include <display/core/process/BrewProcess.h>
 #include <display/models/shot_log_format.h>
+#include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/ShotHistoryPlugin.h>
 #include <display/plugins/WebSocketHandler.h>
 #include <display/util/PsramAllocator.h>
@@ -57,8 +58,9 @@ void MahlkonigPlugin::registerRoutes(AsyncWebServer *server) {
     if (server == nullptr)
         return;
     auto body = [this](void (MahlkonigPlugin::*handler)(const uint8_t *, size_t)) {
-        return [this, handler](AsyncWebServerRequest *, uint8_t *data, size_t len, size_t index, size_t total) {
-            if (total > MAX_BODY_SIZE)
+        return [this, handler](AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {
+            // The body arrives before the server's middleware runs, so the client pairing token is checked here.
+            if (total > MAX_BODY_SIZE || !ClientAuth.authorize(request))
                 return;
             if (index == 0)
                 bodyBuffer = "";
