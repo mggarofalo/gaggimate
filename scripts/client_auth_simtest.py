@@ -221,9 +221,9 @@ class WebSocket:
             self.data += chunk
 
     def read(self):
-        """The payload of the next frame (the server does not mask)."""
+        """The next frame from the server as (opcode, payload); the server does not mask. Opcode 8 is a close."""
         self._need(2)
-        length, offset = self.data[1] & 0x7F, 2
+        opcode, length, offset = self.data[0] & 0x0F, self.data[1] & 0x7F, 2
         if length == 126:
             self._need(4)
             length, offset = int.from_bytes(self.data[2:4], "big"), 4
@@ -233,7 +233,36 @@ class WebSocket:
         self._need(offset + length)
         payload = self.data[offset:offset + length]
         self.data = self.data[offset + length:]
-        return payload
+        return opcode, payload
+
+    def send(self, text):
+        """One masked text frame, as a client must send them."""
+        payload, mask = text.encode(), os.urandom(4)
+        assert len(payload) < 126
+        self.sock.sendall(bytes([0x81, 0x80 | len(payload)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def ask(self, rid, wait=2.5):
+        """Sends a harmless request (list the profiles) and reports what came back within `wait` seconds:
+        "answered" when the device acted on it, otherwise "closed" (a close frame or the connection ended) or "silence"."""
+        outcome = "silence"
+        try:
+            self.send(json.dumps({"tp": "req:profiles:list", "rid": rid}))
+        except OSError:
+            return "closed"
+        deadline = time.time() + wait
+        while time.time() < deadline:
+            self.sock.settimeout(max(0.05, deadline - time.time()))
+            try:
+                opcode, payload = self.read()
+            except socket.timeout:
+                break
+            except OSError:
+                return "closed" if outcome == "silence" else outcome
+            if opcode == 8:
+                outcome = "closed"  # keep reading: an answer after the close would still be an answer
+            elif opcode == 1 and json.loads(payload).get("rid") == rid:
+                return "answered"
+        return outcome
 
 
 def pair(device, name, cn=None):
@@ -267,7 +296,7 @@ def requirement_off_existing_clients(device):
     status, sock = device.websocket("/ws")
     check(status == 101, "unsigned WebSocket upgrade is accepted", status)
     if sock:
-        frame = sock.read()
+        frame = sock.read()[1]
         check(frame.startswith(b"{") and b'"tp"' in frame, "the unsigned WebSocket receives status messages", frame[:60])
         sock.close()
     check(device.request("GET", "/api/status", {"Origin": "http://evil.example"})[0] == 403, "the Origin check still refuses other sites")
@@ -334,7 +363,7 @@ def signed_requests(device, client):
     check(device.request("GET", "/api/status", {"X-GM-Auth": good})[0] == 200, "refusals did not spend the good token")
 
     status, body = device.request("GET", "/api/status", {"X-GM-Auth": token(os.urandom(32), client.boot, 2, 5, "GET", "/api/status")})
-    check((status, body) == (401, b"unknown-client"), "a token for an empty slot is refused", (status, body))
+    check((status, body) == (401, b"bad-mac"), "a token for an empty slot is refused, with the same reason as a wrong MAC", (status, body))
     forged = f"v1.{client.cid}.{2**53 - 1}." + "0" * 64
     check(device.request("GET", "/api/status", {"X-GM-Auth": forged})[1] == b"bad-mac", "a forged token with a huge counter is refused")
     check(client.request("GET", "/api/status")[0] == 200, "and it did not move the client's window")
@@ -343,6 +372,13 @@ def signed_requests(device, client):
     check(device.request("GET", f"{path}?gm={client.token('GET', path)}")[0] == 200, "the token is accepted as ?gm=")
     status, body = device.request("GET", f"{path}?gm={client.token('GET', path)}", {"X-GM-Auth": client.token("GET", path)})
     check((status, body) == (401, b"malformed"), "a token in both header and query is refused", (status, body))
+
+    plus = next(c for c in VECTORS["cases"] if "request_target" in c)
+    target, seen = plus["request_target"], plus["path"]  # "/api/history/a+b.slog" reaches the server as ".../a b.slog"
+    status, body = device.request("GET", target, {"X-GM-Auth": client.token("GET", seen)})
+    check(status == 404, "a plus sign in the path: a token signed for the space the server sees passes the check", (status, body))
+    status, body = device.request("GET", target, {"X-GM-Auth": client.token("GET", target)})
+    check((status, body) == (401, b"bad-mac"), "and one signed for the literal plus sign is refused", (status, body))
 
     base = client.next_ctr() + 1000
     client.last = base + 100
@@ -357,7 +393,7 @@ def signed_requests(device, client):
     status, sock = device.websocket("/ws?gm=" + client.token("GET", "/ws"))
     check(status == 101, "a signed WebSocket upgrade (?gm=) is accepted", status)
     if sock:
-        check(sock.read().startswith(b"{"), "the signed WebSocket receives status messages")
+        check(sock.read()[1].startswith(b"{"), "the signed WebSocket receives status messages")
         sock.close()
     status, sock = device.websocket("/ws", {"X-GM-Auth": client.token("GET", "/ws")})
     check(status == 101, "a signed WebSocket upgrade (header) is accepted", status)
@@ -366,6 +402,66 @@ def signed_requests(device, client):
     stale = client.token("GET", "/ws")
     device.websocket("/ws?gm=" + stale)[1].close()
     check(device.websocket("/ws?gm=" + stale)[0] == 401, "a replayed WebSocket upgrade is refused")
+
+
+def open_sockets(device, client):
+    """The token is checked once, at the upgrade. A socket must not outlive the switch or its client's revoke."""
+    section("Open WebSockets follow the switch and the client list")
+    _, unsigned = device.websocket("/ws")
+    _, signed = device.websocket("/ws?gm=" + client.token("GET", "/ws"))
+    check(unsigned.ask("u1") == "answered" and signed.ask("s1") == "answered", "switch off: both sockets' requests are answered")
+    device.pairing("require on")
+    outcome = unsigned.ask("u2")
+    check(outcome == "closed", "switch turned on: the unsigned socket is sent a close and its request is not answered", outcome)
+    check(unsigned.ask("u3") != "answered", "and a second request on it is not answered either")
+    check(signed.ask("s2") == "answered", "the signed socket stays open and is still answered")
+    check(device.websocket("/ws")[0] == 401, "a new unsigned upgrade is refused")
+    unsigned.close()
+
+    other, _ = pair(device, "second client")
+    _, theirs = device.websocket("/ws?gm=" + other.token("GET", "/ws"))
+    check(theirs.ask("o1") == "answered", "a second client's socket is answered")
+    device.pairing(f"revoke {other.cid}")
+    outcome = theirs.ask("o2")
+    check(outcome == "closed", "revoked: that client's socket is sent a close and its request is not answered", outcome)
+    check(signed.ask("s3") == "answered", "the first client's socket is unaffected by the other's revoke")
+    theirs.close()
+
+    device.pairing("require off")
+    _, again = device.websocket("/ws")
+    check(again.ask("a1") == "answered" and signed.ask("s4") == "answered", "switch off again: unsigned sockets work, signed ones stay")
+    other, _ = pair(device, "second client")
+    _, theirs = device.websocket("/ws?gm=" + other.token("GET", "/ws"))
+    device.pairing(f"revoke {other.cid}")
+    check(theirs.ask("o3") == "closed", "a revoke closes the client's socket even while pairing is not required")
+    check(again.ask("a2") == "answered", "and leaves the unsigned socket alone")
+    for sock in (again, theirs, signed):
+        sock.close()
+
+
+def storage_failures(device, client):
+    """A change counts only once it is stored: one that reverted at the next restart would be worse than one that failed."""
+    section("Storage failures")
+    state = device.pairing("open")
+    cid, code = parse_pairing(state["typed"])
+    cn = os.urandom(16).hex()
+    form = f"cid={cid}&cn={cn}&name=unlucky&proof={proof(code, cid, cn, 'unlucky')}"
+    device.console("nvs fail on")
+    status, body = device.request("POST", "/api/pair", FORM, form)
+    check(status == 500, "pairing while storage fails is answered 500", (status, body))
+    state = device.pairing()
+    check(len(state["clients"]) == 1 and state["pairing"], "the client is not listed and the window is still open", state)
+    unlucky = Client(device, cid, derive_key(code, cid, cn))
+    check(unlucky.request("GET", "/api/status")[1] == b"bad-mac", "and its key does not work")
+    check(device.pairing(f"revoke {client.cid}") == "error: not saved", "a revoke while storage fails is reported as not saved")
+    check(client.request("GET", "/api/status")[0] == 200, "and the client is still paired")
+    check(device.pairing("require on") == "error: not saved", "the switch while storage fails is reported as not saved")
+    check(device.auth()["required"] is False and device.request("GET", "/api/status")[0] == 200, "and pairing is still not required")
+    device.console("nvs fail off")
+    status, body = device.request("POST", "/api/pair", FORM, form)
+    check(status == 200, "once storage works, the same code pairs", (status, body))
+    check(unlucky.request("GET", "/api/status")[0] == 200, "and the client can sign")
+    check(device.pairing(f"revoke {cid}") == "ok" and len(device.pairing()["clients"]) == 1, "and it can be revoked again")
 
 
 def requirement_on(device, client):
@@ -428,7 +524,7 @@ def revoke_and_pair_again(device, client):
     section("Revoke, then pair again")
     device.pairing("revoke 1")
     status, body = client.request("GET", "/api/status")
-    check((status, body) == (401, b"unknown-client"), "a revoked client is refused", (status, body))
+    check((status, body) == (401, b"bad-mac"), "a revoked client is refused", (status, body))
     check(device.pairing()["clients"] == [], "the list is empty")
     second, _ = pair(device, "bridge")
     check(second.cid == 1, "the freed slot is used again")
@@ -553,13 +649,20 @@ def panel(device, shots: pathlib.Path):
     device.console("tap " + SWITCH)
     check(not device.pairing()["required"], "tapping the switch again turns it off")
 
+    device.console("nvs fail on")
+    device.console("tap " + SWITCH)
+    check(not device.pairing()["required"], "tapping the switch while storage fails leaves it off")
+    shot("7-could-not-save")
+    device.console("nvs fail off")
+    device.console("wait 4200")
+
     device.console("tap " + REVOKE)
     check(len(device.pairing()["clients"]) == 2, "one tap on Revoke only arms it")
     shot("6-revoke-confirm")
     device.console("tap " + REVOKE)
     names = [c["name"] for c in device.pairing()["clients"]]
     check(names == ["Kitchen iPad"], "the second tap revokes the client", names)
-    check(bridge.request("GET", "/api/status")[1] == b"unknown-client", "and its next request is refused")
+    check(bridge.request("GET", "/api/status")[1] == b"bad-mac", "and its next request is refused")
     device.console("tap " + REVOKE)
     device.console("wait 4600")
     device.console("tap " + REVOKE)
@@ -605,6 +708,8 @@ def main():
         requirement_off_existing_clients(device)
         client = pairing_flow(device)
         signed_requests(device, client)
+        open_sockets(device, client)
+        storage_failures(device, client)
         requirement_on(device, client)
         grinder_routes(device, client)
         bridge, _ = revoke_and_pair_again(device, client)
