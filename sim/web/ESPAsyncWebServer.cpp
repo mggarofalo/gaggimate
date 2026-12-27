@@ -489,9 +489,25 @@ bool AsyncWebServer::handleHttp(Conn &c) {
     }
 
     AsyncWebServerRequest req(c.fd, this);
-    req._url = String(path.c_str());
+    req._url = String(urlDecode(path).c_str()); // the real library hands out the decoded path
     req._headers = headers;
     req._method = method == "POST" ? HTTP_POST : method == "PUT" ? HTTP_PUT : method == "DELETE" ? HTTP_DELETE : HTTP_GET;
+
+    // Query parameters are parsed before the upgrade decision, so a middleware sees them on an upgrade too.
+    auto parseArgs = [&](const std::string &s) {
+        size_t i = 0;
+        while (i < s.size()) {
+            size_t amp = s.find('&', i);
+            if (amp == std::string::npos)
+                amp = s.size();
+            std::string kv = s.substr(i, amp - i);
+            size_t eq = kv.find('=');
+            if (eq != std::string::npos)
+                req._args[urlDecode(kv.substr(0, eq))] = urlDecode(kv.substr(eq + 1));
+            i = amp + 1;
+        }
+    };
+    parseArgs(query);
 
     // WebSocket upgrade?
     if (_ws && headers.count("upgrade") && headers["upgrade"].find("websocket") != std::string::npos &&
@@ -525,20 +541,6 @@ bool AsyncWebServer::handleHttp(Conn &c) {
     }
 
     req._body = body;
-    auto parseArgs = [&](const std::string &s) {
-        size_t i = 0;
-        while (i < s.size()) {
-            size_t amp = s.find('&', i);
-            if (amp == std::string::npos)
-                amp = s.size();
-            std::string kv = s.substr(i, amp - i);
-            size_t eq = kv.find('=');
-            if (eq != std::string::npos)
-                req._args[urlDecode(kv.substr(0, eq))] = urlDecode(kv.substr(eq + 1));
-            i = amp + 1;
-        }
-    };
-    parseArgs(query);
     const std::string ctype = headers.count("content-type") ? headers["content-type"] : "";
     if (ctype.find("x-www-form-urlencoded") != std::string::npos) {
         parseArgs(body);
@@ -548,6 +550,9 @@ bool AsyncWebServer::handleHttp(Conn &c) {
             parseMultipart(body, ctype.substr(bp + 9), req._args);
     }
 
+    // As on the device, the body reaches the route's body handler before the middleware chain runs.
+    if (Route *route = findRoute(req); route && route->_onBody && !req._body.empty())
+        route->_onBody(&req, (uint8_t *)req._body.data(), req._body.size(), 0, req._body.size());
     if (passesMiddlewares(req))
         dispatch(c, req);
     return true; // Connection: close
@@ -563,16 +568,21 @@ bool AsyncWebServer::passesMiddlewares(AsyncWebServerRequest &req) {
     return true;
 }
 
-void AsyncWebServer::dispatch(Conn &c, AsyncWebServerRequest &req) {
-    std::string path(req._url.c_str());
+AsyncWebServer::Route *AsyncWebServer::findRoute(AsyncWebServerRequest &req) {
+    const std::string path(req._url.c_str());
     for (auto &r : _routes) {
         const bool uriMatch = r._prefix ? path.rfind(r._uri, 0) == 0 : r._uri == path;
-        if ((r._method == HTTP_ANY || (r._method & req._method)) && uriMatch && (!r._filter || r._filter(&req))) {
-            if (r._onBody && !req._body.empty())
-                r._onBody(&req, (uint8_t *)req._body.data(), req._body.size(), 0, req._body.size());
-            r._handler(&req);
-            return;
-        }
+        if ((r._method == HTTP_ANY || (r._method & req._method)) && uriMatch && (!r._filter || r._filter(&req)))
+            return &r;
+    }
+    return nullptr;
+}
+
+void AsyncWebServer::dispatch(Conn &c, AsyncWebServerRequest &req) {
+    std::string path(req._url.c_str());
+    if (Route *route = findRoute(req)) {
+        route->_handler(&req);
+        return;
     }
     for (auto &s : _static) {
         if (path.rfind(s.uri, 0) == 0) { // prefix match

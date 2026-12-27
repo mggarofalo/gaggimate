@@ -1,6 +1,6 @@
 ## 1. Refactoring (behaviour unchanged)
 
-- [ ] 1.1 Simulator web shim: add request attributes (`setAttribute`, `hasAttribute`, `getAttribute`), parse query parameters and percent-decode the path before the WebSocket upgrade decision, and call a route's body handler before the middleware as the device does; the simulator still builds and serves the web UI
+- [x] 1.1 Simulator web shim: add request attributes (`setAttribute`, `hasAttribute`, `getAttribute`), parse query parameters and percent-decode the path before the WebSocket upgrade decision, and call a route's body handler before the middleware as the device does; the simulator still builds and serves the web UI
 
 ## 2. Rules, with their native suites
 
