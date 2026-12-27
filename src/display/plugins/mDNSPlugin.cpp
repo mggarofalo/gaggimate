@@ -1,6 +1,7 @@
 #include "mDNSPlugin.h"
 #include "../core/Controller.h"
 #include "../core/Event.h"
+#include "ClientAuthPlugin.h"
 #include <ESPmDNS.h>
 #include <WiFi.h>
 #include <esp_log.h>
@@ -45,6 +46,9 @@ void mDNSPlugin::start(Event const &event) {
     // Add service metadata as TXT records
     MDNS.addServiceTxt("gaggimate", "tcp", "version", BUILD_GIT_VERSION);
     MDNS.addServiceTxt("gaggimate", "tcp", "type", "espresso_machine");
+    // Client pairing: lets a paired client find this device again after its address changes.
+    MDNS.addServiceTxt("gaggimate", "tcp", "id", ClientAuthPlugin::deviceId().c_str());
+    MDNS.addServiceTxt("gaggimate", "tcp", "auth", String(client_auth::SCHEME_VERSION).c_str());
 
     responderRunning = true;
     ESP_LOGI(LOG_TAG, "mDNS responder started with service advertisement (hostname=%s)", hostname.c_str());
