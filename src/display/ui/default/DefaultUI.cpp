@@ -14,7 +14,9 @@
 #endif
 #include <cmath>
 #include <display/main.h>
+#include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
+#include <display/ui/default/PairingOverlay.h>
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
 #include <utility>
@@ -628,7 +630,11 @@ void DefaultUI::setupState() {
     updateBrewProcess();
 
     effect_mgr.use_effect([this]() { return currentScreen == SCREEN_ID_INFO_SCREEN; },
-                          [this]() { updateAccessQrCode(objects.qrcode); }, &wifiConnected, &apActive);
+                          [this]() {
+                              updateAccessQrCode(objects.qrcode);
+                              pairing_overlay::attach(objects.qrcode, ClientAuth); // tap the QR code to manage clients
+                          },
+                          &wifiConnected, &apActive);
     effect_mgr.use_effect([this]() { return currentScreen == SCREEN_ID_WELCOME_SCREEN; },
                           [this]() { updateAccessQrCode(objects.qrcode_welcome); }, &wifiConnected, &apActive);
     effect_mgr.use_effect([this]() { return currentScreen == SCREEN_ID_MENU_SCREEN_NEW; },
