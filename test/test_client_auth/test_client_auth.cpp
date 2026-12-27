@@ -26,12 +26,12 @@ struct Device {
     int cid;
     Key key;
     std::string boot;
-    Mode mode;
+    bool required = false;
     std::array<ReplayWindow, MAX_CLIENTS> windows{};
 
     Verdict check(const Request &request) {
         return client_auth::check(
-            request, mode, boot, [this](int slot) { return slot == cid ? &key : nullptr; }, windows, hostHmac);
+            request, required, boot, [this](int slot) { return slot == cid ? &key : nullptr; }, windows, hostHmac);
     }
     std::string token(uint64_t ctr, const std::string &method, const std::string &path) const {
         return "v1." + std::to_string(cid) + "." + std::to_string(ctr) + "." +
@@ -65,7 +65,7 @@ static Request bare(const std::string &method, const std::string &path) {
 }
 
 static Device device() {
-    Device d{3, {}, "0123456789abcdef", {}};
+    Device d{3, {}, "0123456789abcdef", false};
     for (size_t i = 0; i < d.key.size(); i++)
         d.key[i] = static_cast<uint8_t>(i * 7 + 1);
     return d;
@@ -91,7 +91,7 @@ void test_vectors_mac_and_token() {
 
 void test_vectors_tokens_are_accepted_once() {
     for (JsonVariantConst item : vectors()["cases"].as<JsonArrayConst>()) {
-        Device d{item["cid"], keyOf(item), text(item["boot"]), {true, false}};
+        Device d{item["cid"], keyOf(item), text(item["boot"]), true};
         const Request request = withHeader(text(item["method"]), text(item["path"]), text(item["token"]));
         TEST_ASSERT_TRUE_MESSAGE(d.check(request) == Verdict::Signed, text(item["label"]).c_str());
         TEST_ASSERT_TRUE_MESSAGE(d.check(request) == Verdict::Replay, text(item["label"]).c_str());
@@ -143,7 +143,7 @@ void test_requirement_off() {
 
 void test_requirement_on() {
     Device d = device();
-    d.mode.required = true;
+    d.required = true;
     TEST_ASSERT_TRUE(d.check(bare("GET", "/api/status")) == Verdict::Unpaired);
     TEST_ASSERT_TRUE(d.check(bare("GET", "/ws")) == Verdict::Unpaired);
     TEST_ASSERT_TRUE(d.check(bare("POST", "/api/settings")) == Verdict::Unpaired);
@@ -155,18 +155,25 @@ void test_requirement_on() {
     TEST_ASSERT_TRUE(d.check(withParam("GET", "/ws", d.token(2, "GET", "/ws"))) == Verdict::Signed);
 }
 
-void test_access_point_mode_checks_nothing() {
+// A display with no client paired, as in first-time setup, gets no exception either: the switch decides.
+void test_no_clients_paired() {
     Device d = device();
-    d.mode.required = true;
-    d.mode.accessPoint = true;
-    TEST_ASSERT_TRUE(d.check(bare("POST", "/api/settings")) == Verdict::Exempt);
-    TEST_ASSERT_TRUE(d.check(withHeader("GET", "/api/status", "nonsense")) == Verdict::Exempt);
-    TEST_ASSERT_TRUE(isAllowed(Verdict::Exempt));
+    const auto check = [&d](const Request &request) {
+        return client_auth::check(
+            request, d.required, d.boot, [](int) -> const Key * { return nullptr; }, d.windows, hostHmac);
+    };
+    TEST_ASSERT_TRUE(check(bare("POST", "/api/settings")) == Verdict::Unsigned);
+    TEST_ASSERT_TRUE(check(bare("GET", "/ws")) == Verdict::Unsigned);
+    d.required = true;
+    TEST_ASSERT_TRUE(check(bare("POST", "/api/settings")) == Verdict::Unpaired);
+    TEST_ASSERT_TRUE(check(bare("GET", "/ws")) == Verdict::Unpaired);
+    TEST_ASSERT_TRUE(check(bare("POST", "/api/pair")) == Verdict::Public); // so the first client can still pair
+    TEST_ASSERT_TRUE(check(withHeader("GET", "/api/status", d.token(1, "GET", "/api/status"))) == Verdict::UnknownClient);
 }
 
 void test_public_paths_ignore_tokens() {
     Device d = device();
-    d.mode.required = true;
+    d.required = true;
     TEST_ASSERT_TRUE(d.check(withHeader("GET", "/index.html", "nonsense")) == Verdict::Public);
     // A token on a public path is not spent.
     const std::string token = d.token(5, "GET", "/api/status");
@@ -245,7 +252,7 @@ void test_empty_slot_costs_one_mac_like_a_used_one() {
     };
     const auto verdictFor = [&](const std::string &token) {
         return client_auth::check(
-            withHeader("GET", "/api/status", token), d.mode, d.boot, [&d](int slot) { return slot == d.cid ? &d.key : nullptr; },
+            withHeader("GET", "/api/status", token), d.required, d.boot, [&d](int slot) { return slot == d.cid ? &d.key : nullptr; },
             d.windows, counting);
     };
     TEST_ASSERT_TRUE(verdictFor("v1.3.1." + std::string(64, 'a')) == Verdict::BadMac);
@@ -263,7 +270,7 @@ void test_check_reports_who_signed() {
     const auto slotOf = [&d](const Request &request) {
         int signedBy = -1;
         client_auth::check(
-            request, d.mode, d.boot, [&d](int slot) { return slot == d.cid ? &d.key : nullptr; }, d.windows, hostHmac, &signedBy);
+            request, d.required, d.boot, [&d](int slot) { return slot == d.cid ? &d.key : nullptr; }, d.windows, hostHmac, &signedBy);
         return signedBy;
     };
     TEST_ASSERT_EQUAL(3, slotOf(withParam("GET", "/ws", d.token(1, "GET", "/ws"))));
@@ -274,15 +281,13 @@ void test_check_reports_who_signed() {
 }
 
 void test_which_open_sockets_may_stay() {
-    const Mode off{false, false}, on{true, false}, accessPoint{true, true};
+    const bool off = false, on = true;
     TEST_ASSERT_TRUE(socketMayStay(0, off, false));  // unsigned, not required
     TEST_ASSERT_FALSE(socketMayStay(0, on, false));  // unsigned when the switch is turned on
     TEST_ASSERT_TRUE(socketMayStay(3, on, true));    // signed by a paired client
     TEST_ASSERT_FALSE(socketMayStay(3, on, false));  // its client was revoked
     TEST_ASSERT_FALSE(socketMayStay(3, off, false)); // revoked: closed even while pairing is not required
     TEST_ASSERT_TRUE(socketMayStay(3, off, true));
-    TEST_ASSERT_TRUE(socketMayStay(0, accessPoint, false)); // setup access point: nothing is checked
-    TEST_ASSERT_TRUE(socketMayStay(3, accessPoint, false));
 }
 
 void test_wipe() {
@@ -398,7 +403,7 @@ int main(int, char **) {
     RUN_TEST(test_vectors_replay);
     RUN_TEST(test_requirement_off);
     RUN_TEST(test_requirement_on);
-    RUN_TEST(test_access_point_mode_checks_nothing);
+    RUN_TEST(test_no_clients_paired);
     RUN_TEST(test_public_paths_ignore_tokens);
     RUN_TEST(test_token_in_header_and_parameter_is_refused);
     RUN_TEST(test_mac_covers_every_field);

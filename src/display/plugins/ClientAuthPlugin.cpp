@@ -47,7 +47,6 @@ void ClientAuthPlugin::setup(Controller *, PluginManager *pluginManager) {
         std::lock_guard<std::mutex> lock(mutex);
         table = store.load();
     }
-    pluginManager->on("controller:wifi:connect", [this](Event const &event) { accessPoint = event.getInt("AP") != 0; });
     pluginManager->on("webui:ws:register", [this](Event const &event) { wsHandler = event.getPointer<WebSocketHandler>("ws"); });
     pluginManager->on("webui:server:register",
                       [this](Event const &event) { registerRoutes(event.getPointer<AsyncWebServer>("server")); });
@@ -104,7 +103,7 @@ Verdict ClientAuthPlugin::verdictFor(AsyncWebServerRequest *request) {
     {
         std::lock_guard<std::mutex> lock(mutex);
         verdict = client_auth::check(
-            facts, mode(), boot,
+            facts, table.requirePairing, boot,
             [this](int cid) -> const client_auth::Key * {
                 const client_table::Client *client = table.find(cid);
                 return client == nullptr ? nullptr : &client->key;
@@ -126,7 +125,7 @@ bool ClientAuthPlugin::socketOpened(uint32_t id, AsyncWebServerRequest *upgrade)
     }
     // Asked again under the lock: the switch or the client list may have changed since the upgrade was judged.
     std::lock_guard<std::mutex> lock(mutex);
-    if (!client_auth::socketMayStay(signedBy, mode(), table.find(signedBy) != nullptr))
+    if (!client_auth::socketMayStay(signedBy, table.requirePairing, table.find(signedBy) != nullptr))
         return false;
     sockets[id] = signedBy;
     return true;
@@ -149,7 +148,7 @@ void ClientAuthPlugin::closeSocketsThatMayNotStay() {
     {
         std::lock_guard<std::mutex> lock(mutex);
         for (auto it = sockets.begin(); it != sockets.end();) {
-            if (client_auth::socketMayStay(it->second, mode(), table.find(it->second) != nullptr)) {
+            if (client_auth::socketMayStay(it->second, table.requirePairing, table.find(it->second) != nullptr)) {
                 ++it;
             } else {
                 closing.push_back(it->first);

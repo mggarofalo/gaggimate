@@ -182,7 +182,6 @@ struct ReplayWindow {
 };
 
 enum class Verdict {
-    Exempt,   // setup access-point mode: nothing is checked
     Public,   // a path that needs no token
     Signed,   // a valid token
     Unsigned, // no token, and none is required yet
@@ -221,27 +220,22 @@ struct Request {
     std::string param; // ?gm=
 };
 
-struct Mode {
-    bool required = false;    // the "require pairing" switch
-    bool accessPoint = false; // setup access-point mode
-};
-
 // The key of the client in a slot, or nullptr when the slot is empty.
 using KeyLookup = std::function<const Key *(int cid)>;
 
-// The verdict for one request. A token that is presented is checked even when none is required, so a client can prove
-// its signing before the switch is turned on. The counter is recorded only after the MAC has matched: a caller without
-// the key cannot move a client's window. signedBy, when given, receives the slot of a Signed request and 0 otherwise.
-inline Verdict check(const Request &request, const Mode &mode, const std::string &boot, const KeyLookup &keyOf,
+// The verdict for one request. required: the "require pairing" switch. Setup access-point mode is no exception: the
+// switch decides there as on the home network. A token that is presented is checked even when none is required, so a
+// client can prove its signing before the switch is turned on. The counter is recorded only after the MAC has matched:
+// a caller without the key cannot move a client's window. signedBy, when given, receives the slot of a Signed request
+// and 0 otherwise.
+inline Verdict check(const Request &request, bool required, const std::string &boot, const KeyLookup &keyOf,
                      std::array<ReplayWindow, MAX_CLIENTS> &windows, const Hmac &hmac, int *signedBy = nullptr) {
     if (signedBy != nullptr)
         *signedBy = 0;
-    if (mode.accessPoint)
-        return Verdict::Exempt;
     if (!isProtected(request.path))
         return Verdict::Public;
     if (!request.hasHeader && !request.hasParam)
-        return mode.required ? Verdict::Unpaired : Verdict::Unsigned;
+        return required ? Verdict::Unpaired : Verdict::Unsigned;
     if (request.hasHeader && request.hasParam)
         return Verdict::Malformed;
     Token token;
@@ -266,12 +260,10 @@ inline Verdict check(const Request &request, const Mode &mode, const std::string
 
 // Whether an open WebSocket may stay open and be listened to. The token is checked once, at the upgrade, so this is
 // asked again when the switch or the client list changes. signedBy: the slot its upgrade was signed with, 0 for none.
-// clientPaired: that slot still holds the client. Nothing is checked in setup access-point mode.
-inline bool socketMayStay(int signedBy, const Mode &mode, bool clientPaired) {
-    if (mode.accessPoint)
-        return true;
+// clientPaired: that slot still holds the client.
+inline bool socketMayStay(int signedBy, bool required, bool clientPaired) {
     if (signedBy == 0)
-        return !mode.required;
+        return !required;
     return clientPaired;
 }
 

@@ -3,7 +3,6 @@
 
 #include <ESPAsyncWebServer.h>
 #include <array>
-#include <atomic>
 #include <display/core/ClientAuth.h>
 #include <display/core/ClientStore.h>
 #include <display/core/PairingCode.h>
@@ -52,7 +51,6 @@ class ClientAuthPlugin : public Plugin, public PairingControl {
     void handleAuth(AsyncWebServerRequest *request);
     void handlePair(AsyncWebServerRequest *request);
     client_auth::Verdict verdictFor(AsyncWebServerRequest *request);
-    client_auth::Mode mode() const { return {table.requirePairing, accessPoint}; }
     void closeSocketsThatMayNotStay();
 
     // The web server task checks requests while the UI task pairs, revokes and switches: one lock for all of it.
@@ -66,7 +64,6 @@ class ClientAuthPlugin : public Plugin, public PairingControl {
     WebSocketHandler *wsHandler = nullptr;
     uint32_t unsignedRequests = 0;
     std::string boot; // 16 hex characters, new at every boot
-    std::atomic<bool> accessPoint{false};
 };
 
 extern ClientAuthPlugin ClientAuth;
