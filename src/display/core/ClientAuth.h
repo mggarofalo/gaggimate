@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <type_traits>
 
 // Decides whether a request to the display's web server comes from a paired client: the request token,
 // the string its MAC covers, which paths need one, the replay window, and the verdict for a request.
@@ -77,6 +78,7 @@ inline void wipe(void *data, size_t len) {
 
 // A value that is wiped when it goes out of scope: for keys and codes held on a stack, which a core dump includes.
 template <typename T> struct Wiped {
+    static_assert(std::is_trivially_destructible<T>::value, "Wiped holds plain data only");
     T value{};
     Wiped() = default;
     Wiped(const Wiped &) = delete;

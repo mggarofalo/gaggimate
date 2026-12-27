@@ -30,6 +30,7 @@ class WebSocketHandler {
 
     void cleanupClients() { ws.cleanupClients(); }
     void closeAll() { ws.closeAll(); }
+    void closeClient(uint32_t id, uint16_t code, const char *reason) { ws.close(id, code, reason); }
     bool hasClients() { return !ws.getClients().empty(); }
     void broadcastJson(JsonDocument &doc);
     void sendJson(uint32_t clientId, JsonDocument &doc);

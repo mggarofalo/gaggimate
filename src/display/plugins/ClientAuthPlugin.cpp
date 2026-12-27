@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <display/core/Event.h>
 #include <display/core/PluginManager.h>
+#include <display/plugins/WebSocketHandler.h>
 #include <esp_log.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -14,14 +15,16 @@ using client_auth::Verdict;
 
 static constexpr char LOG_TAG[] = "ClientAuth";
 static constexpr int API_VERSION = 1; // "api" in /api/auth
-// Request attribute that carries the verdict from the first check of a request to any later one.
+// Request attributes that carry the verdict, and the slot of a signed request, from the first check to any later one.
 static constexpr char VERDICT_ATTRIBUTE[] = "gm.auth";
+static constexpr char SLOT_ATTRIBUTE[] = "gm.cid";
+static constexpr uint16_t WS_POLICY_VIOLATION = 1008;
 
 static void fillRandom(uint8_t *out, size_t len) {
     uint32_t word = 0;
     for (size_t i = 0; i < len; i++) {
         if (i % 4 == 0)
-            word = esp_random(); // hardware random numbers while Wi-Fi or Bluetooth is on, which it is by now
+            word = esp_random(); // true random numbers only while Wi-Fi or Bluetooth is on (ESP-IDF, esp_random.h)
         out[i] = static_cast<uint8_t>(word >> (8 * (i % 4)));
     }
 }
@@ -43,11 +46,9 @@ void ClientAuthPlugin::setup(Controller *, PluginManager *pluginManager) {
     {
         std::lock_guard<std::mutex> lock(mutex);
         table = store.load();
-        uint8_t bytes[8];
-        fillRandom(bytes, sizeof(bytes));
-        boot = client_auth::toHex(bytes, sizeof(bytes));
     }
     pluginManager->on("controller:wifi:connect", [this](Event const &event) { accessPoint = event.getInt("AP") != 0; });
+    pluginManager->on("webui:ws:register", [this](Event const &event) { wsHandler = event.getPointer<WebSocketHandler>("ws"); });
     pluginManager->on("webui:server:register",
                       [this](Event const &event) { registerRoutes(event.getPointer<AsyncWebServer>("server")); });
 }
@@ -55,6 +56,17 @@ void ClientAuthPlugin::setup(Controller *, PluginManager *pluginManager) {
 void ClientAuthPlugin::registerRoutes(AsyncWebServer *server) {
     if (server == nullptr)
         return;
+    {
+        // The per-boot value is drawn here and not in setup(): this runs when Wi-Fi has connected or the access point
+        // is up, before the server listens, and the generator needs the radio on. A value that repeated across boots
+        // would let tokens from before a restart be replayed.
+        std::lock_guard<std::mutex> lock(mutex);
+        if (boot.empty()) {
+            uint8_t bytes[8];
+            fillRandom(bytes, sizeof(bytes));
+            boot = client_auth::toHex(bytes, sizeof(bytes));
+        }
+    }
     server->on("/api/auth", HTTP_GET, [this](AsyncWebServerRequest *request) { handleAuth(request); });
     server->on("/api/pair", HTTP_ANY, [this](AsyncWebServerRequest *request) { handlePair(request); });
     // Added after WebUIPlugin's Origin check, so a request from another site's page is refused before its token is
@@ -88,21 +100,68 @@ Verdict ClientAuthPlugin::verdictFor(AsyncWebServerRequest *request) {
         facts.param = request->arg(client_auth::TOKEN_PARAM).c_str();
 
     Verdict verdict;
+    int signedBy = 0;
     {
         std::lock_guard<std::mutex> lock(mutex);
-        const client_auth::Mode mode{table.requirePairing, accessPoint};
         verdict = client_auth::check(
-            facts, mode, boot,
+            facts, mode(), boot,
             [this](int cid) -> const client_auth::Key * {
                 const client_table::Client *client = table.find(cid);
                 return client == nullptr ? nullptr : &client->key;
             },
-            windows, hmacSha256);
+            windows, hmacSha256, &signedBy);
         if (verdict == Verdict::Unsigned)
             unsignedRequests++;
     }
     request->setAttribute(VERDICT_ATTRIBUTE, static_cast<long>(verdict));
+    request->setAttribute(SLOT_ATTRIBUTE, static_cast<long>(signedBy));
     return verdict;
+}
+
+bool ClientAuthPlugin::socketOpened(uint32_t id, AsyncWebServerRequest *upgrade) {
+    int signedBy = 0;
+    if (upgrade != nullptr) {
+        verdictFor(upgrade); // already on the request from the middleware; this does not spend the counter again
+        signedBy = static_cast<int>(upgrade->getAttribute(SLOT_ATTRIBUTE, 0L));
+    }
+    // Asked again under the lock: the switch or the client list may have changed since the upgrade was judged.
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!client_auth::socketMayStay(signedBy, mode(), table.find(signedBy) != nullptr))
+        return false;
+    sockets[id] = signedBy;
+    return true;
+}
+
+void ClientAuthPlugin::socketClosed(uint32_t id) {
+    std::lock_guard<std::mutex> lock(mutex);
+    sockets.erase(id);
+}
+
+bool ClientAuthPlugin::socketAllowed(uint32_t id) {
+    std::lock_guard<std::mutex> lock(mutex);
+    return sockets.count(id) > 0;
+}
+
+// After the switch or the client list changed. Sockets leave the list first, so their messages stop being handled at
+// once; the close only asks the peer to go away.
+void ClientAuthPlugin::closeSocketsThatMayNotStay() {
+    std::vector<uint32_t> closing;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        for (auto it = sockets.begin(); it != sockets.end();) {
+            if (client_auth::socketMayStay(it->second, mode(), table.find(it->second) != nullptr)) {
+                ++it;
+            } else {
+                closing.push_back(it->first);
+                it = sockets.erase(it);
+            }
+        }
+    }
+    for (const uint32_t id : closing) {
+        ESP_LOGI(LOG_TAG, "Closing WebSocket %lu", static_cast<unsigned long>(id));
+        if (wsHandler != nullptr)
+            wsHandler->closeClient(id, WS_POLICY_VIOLATION, "unpaired");
+    }
 }
 
 String ClientAuthPlugin::deviceId() {
@@ -129,7 +188,8 @@ void ClientAuthPlugin::handleAuth(AsyncWebServerRequest *request) {
     request->send(response);
 }
 
-// A client redeems the code shown on the touch screen. Every failure gets the same answer and leaves the window open.
+// A client redeems the code shown on the touch screen. Every refusal gets the same answer and leaves the window open.
+// The client counts as paired only once it is stored: if that fails, the answer is 500 and the code can be used again.
 void ClientAuthPlugin::handlePair(AsyncWebServerRequest *request) {
     if (request->method() != HTTP_POST) {
         request->send(405, "text/plain", "Method not allowed");
@@ -138,15 +198,29 @@ void ClientAuthPlugin::handlePair(AsyncWebServerRequest *request) {
     const std::string cid = request->arg("cid").c_str();
     const std::string name = request->arg("name").c_str();
     int slot = 0;
+    bool stored = true;
     {
         std::lock_guard<std::mutex> lock(mutex);
-        client_auth::Key key{};
-        if (pairing.redeem(cid, request->arg("cn").c_str(), name, request->arg("proof").c_str(), nowMs(), hmacSha256, key)) {
+        client_auth::Wiped<client_auth::Key> key;
+        client_auth::Wiped<pairing_code::Window> before;
+        before.value = pairing;
+        if (pairing.redeem(cid, request->arg("cn").c_str(), name, request->arg("proof").c_str(), nowMs(), hmacSha256,
+                           key.value)) {
             slot = atoi(cid.c_str());
-            table.put(slot, name, key);
-            windows[slot - 1].clear();
-            store.save(table);
+            table.put(slot, name, key.value);
+            stored = store.save(table);
+            if (stored) {
+                windows[slot - 1].clear();
+            } else {
+                table.remove(slot);
+                pairing = before.value;
+            }
         }
+    }
+    if (!stored) {
+        ESP_LOGE(LOG_TAG, "Could not store client %d; not paired", slot);
+        request->send(500, "text/plain", "Could not store the pairing");
+        return;
     }
     if (slot == 0) {
         ESP_LOGW(LOG_TAG, "Refused a pairing request");
@@ -172,6 +246,7 @@ PairingState ClientAuthPlugin::pairingState() {
     state.canPair = table.freeSlot() != 0;
     state.pairing = pairing.open;
     if (pairing.open) {
+        state.pairingSerial = pairingSerial;
         state.pairingCid = pairing.cid;
         state.code = pairing.code;
         state.secondsLeft = pairing.secondsLeft(now);
@@ -184,9 +259,10 @@ bool ClientAuthPlugin::openPairing() {
     const int slot = table.freeSlot();
     if (slot == 0)
         return false;
-    pairing_code::Code code;
-    fillRandom(code.data(), code.size());
-    pairing.start(slot, code, nowMs());
+    client_auth::Wiped<pairing_code::Code> code;
+    fillRandom(code.value.data(), code.value.size());
+    pairing.start(slot, code.value, nowMs());
+    pairingSerial++;
     return true;
 }
 
@@ -195,21 +271,38 @@ void ClientAuthPlugin::cancelPairing() {
     pairing.close();
 }
 
-void ClientAuthPlugin::revokeClient(int cid) {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (table.find(cid) == nullptr)
-        return;
-    table.remove(cid);
-    windows[cid - 1].clear();
-    store.save(table);
-    ESP_LOGI(LOG_TAG, "Revoked client %d", cid);
+// Revoke and the switch are stored before they count: a change that is lost at the next restart is worse than one that
+// visibly did not happen. Both then close the WebSockets that may no longer stay.
+bool ClientAuthPlugin::revokeClient(int cid) {
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (table.find(cid) == nullptr)
+            return true;
+        table.clients[cid - 1].used = false; // what is written leaves the record out
+        if (!store.save(table)) {
+            table.clients[cid - 1].used = true;
+            return false;
+        }
+        table.remove(cid); // and now forget the key
+        windows[cid - 1].clear();
+        ESP_LOGI(LOG_TAG, "Revoked client %d", cid);
+    }
+    closeSocketsThatMayNotStay();
+    return true;
 }
 
-void ClientAuthPlugin::setRequirePairing(bool required) {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (table.requirePairing == required)
-        return;
-    table.requirePairing = required;
-    store.save(table);
-    ESP_LOGI(LOG_TAG, "Pairing is %s", required ? "required" : "not required");
+bool ClientAuthPlugin::setRequirePairing(bool required) {
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (table.requirePairing == required)
+            return true;
+        table.requirePairing = required;
+        if (!store.save(table)) {
+            table.requirePairing = !required;
+            return false;
+        }
+        ESP_LOGI(LOG_TAG, "Pairing is %s", required ? "required" : "not required");
+    }
+    closeSocketsThatMayNotStay();
+    return true;
 }

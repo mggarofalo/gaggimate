@@ -7,6 +7,7 @@
 #include <display/core/process/GrindProcess.h>
 #include <display/models/profile.h>
 #include <display/plugins/BLEScalePlugin.h>
+#include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/ShotHistoryPlugin.h>
 #include <display/util/PsramStlAllocator.h>
 #include <display/util/PsramWsBuffer.h>
@@ -148,6 +149,11 @@ void WebSocketHandler::attach(AsyncWebServer &server) {
     ws.onEvent(
         [this](AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len) {
             if (type == WS_EVT_CONNECT) {
+                // Client pairing: the upgrade's token decides whether this socket is listened to (ClientAuthPlugin).
+                if (!ClientAuth.socketOpened(client->id(), static_cast<AsyncWebServerRequest *>(arg))) {
+                    client->close(1008, "unpaired");
+                    return;
+                }
                 // Close (and let the browser reconnect) a client whose send
                 // queue backs up, instead of keeping it open. With it kept open
                 // (false), a client that stalls under load — e.g. while the UI
@@ -164,7 +170,8 @@ void WebSocketHandler::attach(AsyncWebServer &server) {
             } else if (type == WS_EVT_DISCONNECT) {
                 ESP_LOGI("WebSocketHandler", "WebSocket client disconnected (%d open connections)", server->getClients().size());
                 rxBuffers.erase(client->id());
-            } else if (type == WS_EVT_DATA) {
+                ClientAuth.socketClosed(client->id());
+            } else if (type == WS_EVT_DATA && ClientAuth.socketAllowed(client->id())) {
                 handleWebSocketData(server, client, type, arg, data, len);
             }
         });

@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 #include <esp_log.h>
+#include <string>
 
 static constexpr char LOG_TAG[] = "ClientStore";
 static constexpr char NVS_NAMESPACE[] = "gm_clients";
@@ -29,7 +30,9 @@ bool ClientStore::save(const client_table::Table &table) {
         ESP_LOGE(LOG_TAG, "Could not open NVS namespace %s", NVS_NAMESPACE);
         return false;
     }
-    const bool saved = prefs.putString(NVS_KEY, client_table::encode(table).c_str()) > 0;
+    std::string stored = client_table::encode(table);
+    const bool saved = prefs.putString(NVS_KEY, stored.c_str()) > 0;
+    client_auth::wipe(&stored[0], stored.size()); // it holds every key
     prefs.end();
     if (!saved)
         ESP_LOGE(LOG_TAG, "Could not write the client table");
