@@ -4,6 +4,7 @@
 // are no-ops in the simulator.
 #include "ESPAsyncWebServer.h"
 #include "SdlDriver.h"
+#include "SimConsole.h"
 #include <Arduino.h>
 #include <cmath>
 #include <cstdlib>
@@ -23,6 +24,8 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--ap") == 0)
             apMode = true;
+        if (strcmp(argv[i], "--console") == 0)
+            simConsoleEnable(); // commands on standard input, see SimConsole.h
         if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             shotPath = argv[++i];
             if (i + 1 < argc)
@@ -103,6 +106,7 @@ int main(int argc, char **argv) {
             }
         }
 
+        simConsolePoll();
         drv->pumpAndRender();
 
         if (shotPath && !shotTaken && millis() - start >= shotDelayMs) {
