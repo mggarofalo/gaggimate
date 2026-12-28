@@ -1,6 +1,7 @@
 #ifndef MAX31855THERMOCOUPLE_H
 #define MAX31855THERMOCOUPLE_H
 
+#include "OverTemperatureLatch.h"
 #include "TemperatureSensor.h"
 #include <MAX31855.h>
 #include <freertos/FreeRTOS.h>
@@ -34,6 +35,7 @@ class Max31855Thermocouple : public TemperatureSensor {
     size_t bufferIndex = 0;
 
     float temperature = .0f;
+    OverTemperatureLatch overTemperature;
 
     int csPin = 0;
     int misoPin = 0;
