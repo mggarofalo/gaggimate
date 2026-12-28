@@ -27,7 +27,7 @@ void Max31855Thermocouple::setup() {
 }
 
 void Max31855Thermocouple::loop() {
-    if (errorCount >= MAX31855_MAX_ERRORS || temperature > MAX_SAFE_TEMP) {
+    if (errorCount >= MAX31855_MAX_ERRORS || overTemperature.isTripped()) {
         ESP_LOGE(LOG_TAG, "Thermocouple failure! Error Count: %d, Temperature: %.2f\n", errorCount, temperature);
         error_callback();
         return;
@@ -59,6 +59,7 @@ void Max31855Thermocouple::loop() {
     if (temp <= 0.0f)
         return;
     temperature = 0.2f * temp + 0.8f * temperature;
+    overTemperature.observe(temperature);
     ESP_LOGV(LOG_TAG, "Updated temperature: %2f\n", temperature);
     callback(temperature);
 }
