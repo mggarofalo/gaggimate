@@ -27,7 +27,7 @@ void test_new_readings_are_in_the_error_state_until_a_good_sample() {
     ThermocoupleReadings readings;
     TEST_ASSERT_TRUE(readings.isErrorState());
     TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
-    TEST_ASSERT_FALSE(readings.stopped());
+    TEST_ASSERT_FALSE(readings.sensorFailed());
 
     TEST_ASSERT_TRUE(readings.accept(100.0f));
     TEST_ASSERT_FALSE(readings.isErrorState());
@@ -54,7 +54,7 @@ void test_a_failed_read_leaves_the_temperature_alone() {
     }
     TEST_ASSERT_EQUAL(3, readings.failedReads());
     TEST_ASSERT_FALSE(readings.isErrorState());
-    TEST_ASSERT_FALSE(readings.stopped());
+    TEST_ASSERT_FALSE(readings.sensorFailed());
 }
 
 void test_half_the_window_failing_is_an_error_and_stops_the_loop() {
@@ -63,11 +63,11 @@ void test_half_the_window_failing_is_an_error_and_stops_the_loop() {
     for (int i = 0; i < MAX31855_MAX_ERRORS - 1; i++)
         readings.accept(0.0f);
     TEST_ASSERT_FALSE(readings.isErrorState());
-    TEST_ASSERT_FALSE(readings.stopped());
+    TEST_ASSERT_FALSE(readings.sensorFailed());
 
     readings.accept(0.0f);
     TEST_ASSERT_TRUE(readings.isErrorState());
-    TEST_ASSERT_TRUE(readings.stopped());
+    TEST_ASSERT_TRUE(readings.sensorFailed());
     TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 93.0f, readings.filteredTemperature());
 }
@@ -88,18 +88,71 @@ void test_failed_reads_leave_the_window_after_20_samples() {
 }
 
 // The trip compares the filtered temperature, not the sample.
-void test_a_filtered_temperature_above_170_stops_the_loop() {
+void test_a_filtered_temperature_above_170_trips() {
     ThermocoupleReadings readings;
     settle(readings, 169.0f);
-    TEST_ASSERT_FALSE(readings.stopped());
+    TEST_ASSERT_FALSE(readings.overTemperature());
 
     readings.accept(173.0f); // filtered 169.8
-    TEST_ASSERT_FALSE(readings.stopped());
+    TEST_ASSERT_FALSE(readings.overTemperature());
     readings.accept(173.0f); // filtered 170.44
-    TEST_ASSERT_TRUE(readings.stopped());
-    // Over temperature is not the sensor's error state: the temperature is still published.
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    // Over temperature is neither the sensor's error state nor a failed sensor: readings go on and are published.
     TEST_ASSERT_FALSE(readings.isErrorState());
+    TEST_ASSERT_FALSE(readings.sensorFailed());
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 170.44f, readings.temperature());
+}
+
+void test_the_temperature_follows_a_cooling_boiler_after_a_trip() {
+    ThermocoupleReadings readings;
+    settle(readings, 172.0f);
+    TEST_ASSERT_TRUE(readings.overTemperature());
+
+    float previous = readings.temperature();
+    for (int i = 0; i < 60; i++) {
+        TEST_ASSERT_TRUE(readings.accept(120.0f));
+        TEST_ASSERT_TRUE(readings.temperature() < previous);
+        previous = readings.temperature();
+    }
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 120.0f, readings.temperature());
+}
+
+void test_the_temperature_follows_a_boiler_that_keeps_heating_after_a_trip() {
+    ThermocoupleReadings readings;
+    settle(readings, 171.0f);
+    TEST_ASSERT_TRUE(readings.overTemperature());
+
+    settle(readings, 185.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 185.0f, readings.temperature());
+}
+
+// Nothing measured after the trip clears it: not a fall below the limit, not room temperature, not failed reads.
+void test_the_trip_holds_while_readings_fall() {
+    ThermocoupleReadings readings;
+    settle(readings, 171.0f);
+    TEST_ASSERT_TRUE(readings.overTemperature());
+
+    for (float sample : {169.0f, 150.0f, 93.0f, 20.0f, 1.0f, 0.0f, -5.0f, 20.0f}) {
+        for (int i = 0; i < 8; i++) {
+            readings.accept(sample);
+            TEST_ASSERT_TRUE(readings.overTemperature());
+        }
+    }
+    TEST_ASSERT_TRUE(readings.temperature() < 170.0f);
+}
+
+// A thermocouple that dies after the trip stops being read, as it would have before the trip.
+void test_failed_reads_after_a_trip_still_fail_the_sensor() {
+    ThermocoupleReadings readings;
+    settle(readings, 171.0f);
+    for (int i = 0; i < MAX31855_MAX_ERRORS; i++) {
+        TEST_ASSERT_FALSE(readings.sensorFailed());
+        readings.accept(0.0f);
+    }
+    TEST_ASSERT_TRUE(readings.sensorFailed());
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    TEST_ASSERT_TRUE(readings.isErrorState());
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
 }
 
 int main(int, char **) {
@@ -110,6 +163,10 @@ int main(int, char **) {
     RUN_TEST(test_a_failed_read_leaves_the_temperature_alone);
     RUN_TEST(test_half_the_window_failing_is_an_error_and_stops_the_loop);
     RUN_TEST(test_failed_reads_leave_the_window_after_20_samples);
-    RUN_TEST(test_a_filtered_temperature_above_170_stops_the_loop);
+    RUN_TEST(test_a_filtered_temperature_above_170_trips);
+    RUN_TEST(test_the_temperature_follows_a_cooling_boiler_after_a_trip);
+    RUN_TEST(test_the_temperature_follows_a_boiler_that_keeps_heating_after_a_trip);
+    RUN_TEST(test_the_trip_holds_while_readings_fall);
+    RUN_TEST(test_failed_reads_after_a_trip_still_fail_the_sensor);
     return UNITY_END();
 }

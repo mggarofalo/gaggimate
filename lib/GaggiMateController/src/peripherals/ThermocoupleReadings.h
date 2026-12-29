@@ -11,11 +11,15 @@ constexpr int MAX31855_MAX_ERRORS = static_cast<int>(static_cast<float>(MAX31855
 
 // What the thermocouple loop does with each sample it reads: counts failed reads over the last
 // MAX31855_ERROR_WINDOW samples, filters the good ones, and feeds the filtered temperature to the
-// over-temperature latch. No Arduino types: test/test_thermocouple_readings covers it.
+// over-temperature latch. Samples are taken before and after a trip alike; nothing here clears the latch.
+// No Arduino types: test/test_thermocouple_readings covers it.
 class ThermocoupleReadings {
   public:
-    // Whether the loop has stopped reading for good: too many failed reads, or over temperature.
-    bool stopped() const { return errorCount >= MAX31855_MAX_ERRORS || overTemperature.isTripped(); }
+    // Whether the sensor has failed for good (too many failed reads): the loop stops reading it.
+    bool sensorFailed() const { return errorCount >= MAX31855_MAX_ERRORS; }
+    // Whether the over-temperature latch has tripped. It holds until restart, and the loop keeps reading, so the
+    // temperature goes on following the boiler.
+    bool overTemperature() const { return latch.isTripped(); }
 
     // Take one sample in °C; zero or below is a failed read. Returns whether the filtered temperature was updated.
     bool accept(float sample) {
@@ -33,7 +37,7 @@ class ThermocoupleReadings {
         if (failed)
             return false;
         filtered = 0.2f * sample + 0.8f * filtered;
-        overTemperature.observe(filtered);
+        latch.observe(filtered);
         return true;
     }
 
@@ -51,7 +55,7 @@ class ThermocoupleReadings {
     size_t bufferIndex = 0;
 
     float filtered = .0f;
-    OverTemperatureLatch overTemperature;
+    OverTemperatureLatch latch;
 };
 
 #endif // THERMOCOUPLEREADINGS_H

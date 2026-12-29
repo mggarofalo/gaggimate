@@ -27,11 +27,14 @@ void Max31855Thermocouple::setup() {
 }
 
 void Max31855Thermocouple::loop() {
-    if (readings.stopped()) {
+    if (readings.sensorFailed() || readings.overTemperature()) {
         ESP_LOGE(LOG_TAG, "Thermocouple failure! Error Count: %d, Temperature: %.2f\n", readings.failedReads(),
                  readings.filteredTemperature());
         error_callback();
-        return;
+        // A failed sensor is not read again. After an over-temperature trip the readings go on, so the published
+        // temperature follows the boiler; the trip holds until restart and is reported again on every cycle.
+        if (readings.sensorFailed())
+            return;
     }
 
     float temp;
