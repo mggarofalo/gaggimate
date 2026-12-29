@@ -1,0 +1,226 @@
+#include "BoilerTelemetryPlugin.h"
+
+#include <LittleFS.h>
+#include <algorithm>
+#include <ctime>
+#include <display/core/Controller.h>
+#include <display/core/PluginManager.h>
+#include <display/plugins/WebSocketHandler.h>
+#include <display/util/mathutils.h>
+#include <version.h>
+
+static constexpr char LOG_TAG[] = "BoilerTelemetry";
+static constexpr char RECORD_DIR[] = "/fr";        // always the internal filesystem: an SD card can be missing
+static constexpr uint32_t WRITER_PERIOD_MS = 1000; // how often reports after the trip are appended and synced
+static constexpr uint32_t WRITER_STACK = 8192;
+static constexpr time_t CLOCK_IS_SET = 1700000000; // any time before late 2023 means the clock was never set
+
+static_assert(flight_recorder::THERMAL_ERROR == ERROR_CODE_RUNAWAY, "the recorder triggers on the thermal error");
+
+static String recordPath(uint32_t id) { return String(RECORD_DIR) + "/" + flight_recorder::fileName(id).c_str(); }
+
+void BoilerTelemetryPlugin::setup(Controller *_controller, PluginManager *pluginManager) {
+    controller = _controller;
+    controller->getClientController()->onBoilerDiagnostics([this](bool present, float rawTemperature, float setpoint,
+                                                                  float heaterOnFraction, uint32_t faults, uint32_t tripReason,
+                                                                  float peakSinceTrip) {
+        boiler_report::Diagnostics diagnostics;
+        if (present) {
+            diagnostics.rawTemperature = rawTemperature;
+            diagnostics.setpoint = setpoint;
+            diagnostics.heaterOnFraction = heaterOnFraction;
+            diagnostics.peakSinceTrip = peakSinceTrip;
+            diagnostics.faults = static_cast<uint8_t>(faults);
+            diagnostics.tripReason = static_cast<uint8_t>(tripReason);
+        }
+        onReport(present, diagnostics);
+    });
+    pluginManager->on("controller:error", [this](Event const &) { onError(); });
+    pluginManager->on("webui:ws:register", [this](Event const &event) {
+        auto *ws = event.getPointer<WebSocketHandler>("ws");
+        if (ws == nullptr || statusRegistered)
+            return;
+        statusRegistered = true;
+        ws->registerStatusProvider([this](JsonDocument &status) { addStatus(status); });
+    });
+    pluginManager->on("webui:server:register", [this](Event const &event) {
+        auto *server = event.getPointer<AsyncWebServer>("server");
+        if (server != nullptr)
+            server->on("/api/flight-records", HTTP_ANY, [this](AsyncWebServerRequest *request) { handleRecords(request); });
+    });
+#ifndef GAGGIMATE_SIM
+    // Priority 1, below the comms, logic and UI tasks: writing a record never delays them.
+    if (xTaskCreatePinnedToCore(writerTask, "FlightRecorder", WRITER_STACK, this, 1, &task, 0) != pdPASS) {
+        task = nullptr;
+        ESP_LOGE(LOG_TAG, "No writer task: flight records are off");
+    }
+#endif
+}
+
+void BoilerTelemetryPlugin::loop() {
+#ifdef GAGGIMATE_SIM // no tasks in the simulator: the writer's work is done here
+    if (!storagePrepared)
+        prepareStorage();
+    service();
+#endif
+}
+
+// One report: the values the display has just published, plus the controller's diagnostics when it sent them.
+void BoilerTelemetryPlugin::onReport(bool present, const boiler_report::Diagnostics &diagnostics) {
+    boiler_report::Report report;
+    report.ms = millis();
+    report.mode = static_cast<uint8_t>(controller->getMode());
+    report.temperature = controller->getCurrentTemp();
+    report.target = controller->getTargetTemp();
+    report.pressure = controller->getCurrentPressure();
+    report.heaterPower = controller->getCurrentHeaterPower();
+    report.hasDiagnostics = present;
+    report.diagnostics = diagnostics;
+    latest.set(present, diagnostics, report.ms);
+    recorder.add(report);
+}
+
+void BoilerTelemetryPlugin::onError() {
+    if (!flight_recorder::startsRecord(controller->getError()) || !recorder.trip(millis()))
+        return;
+    ESP_LOGW(LOG_TAG, "Thermal error: writing a flight record");
+#ifndef GAGGIMATE_SIM
+    if (task != nullptr)
+        xTaskNotifyGive(task); // write now, not at the writer's next period
+#endif
+}
+
+void BoilerTelemetryPlugin::addStatus(JsonDocument &status) {
+    boiler_report::Diagnostics d;
+    if (!latest.get(millis(), &d))
+        return;
+    JsonObject bd = status["bd"].to<JsonObject>();
+    bd["rt"] = round_to(d.rawTemperature, 2);
+    bd["sp"] = round_to(d.setpoint, 2);
+    bd["on"] = round_to(d.heaterOnFraction, 3);
+    bd["f"] = d.faults;
+    bd["tr"] = d.tripReason;
+    bd["pk"] = round_to(d.peakSinceTrip, 2);
+}
+
+void BoilerTelemetryPlugin::handleRecords(AsyncWebServerRequest *request) {
+    if (request->method() != HTTP_GET) {
+        request->send(405);
+        return;
+    }
+    if (controller->isUpdating()) {
+        request->send(503, "text/plain", "Update in progress");
+        return;
+    }
+    if (!request->hasArg("id")) {
+        String body;
+        for (const auto &record : listRecords())
+            body += String(record.first) + "," + String(static_cast<unsigned long>(record.second)) + "\n";
+        request->send(200, "text/plain", body);
+        return;
+    }
+    uint32_t id = 0;
+    if (!flight_recorder::parseId(request->arg("id").c_str(), &id)) {
+        request->send(400, "text/plain", "Bad id");
+        return;
+    }
+    const String path = recordPath(id);
+    if (!LittleFS.exists(path)) {
+        request->send(404, "text/plain", "No such record");
+        return;
+    }
+    request->send(LittleFS, path, "text/csv");
+}
+
+void BoilerTelemetryPlugin::writerTask(void *arg) {
+#ifndef GAGGIMATE_SIM
+    auto *plugin = static_cast<BoilerTelemetryPlugin *>(arg);
+    plugin->prepareStorage();
+    while (true) {
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(WRITER_PERIOD_MS)); // woken early by a trip
+        plugin->service();
+    }
+#else
+    (void)arg;
+#endif
+}
+
+void BoilerTelemetryPlugin::service() {
+    const bool wasOpen = writer.isOpen();
+    writer.service(recorder, *this);
+    if (wasOpen && !writer.isOpen())
+        prepareStorage(); // the record is closed: prune and get ready for the next one
+}
+
+// Everything slow that a new record needs, done ahead of the trip: the directory, the old records, the next number
+// and the free space.
+void BoilerTelemetryPlugin::prepareStorage() {
+    storagePrepared = true;
+    storageOk = false;
+    if (!LittleFS.exists(RECORD_DIR) && !LittleFS.mkdir(RECORD_DIR)) {
+        ESP_LOGE(LOG_TAG, "Cannot create %s: flight records are off", RECORD_DIR);
+        return;
+    }
+    std::vector<uint32_t> ids;
+    for (const auto &record : listRecords())
+        ids.push_back(record.first);
+    nextId = flight_recorder::nextId(ids);
+    for (const uint32_t id : flight_recorder::surplus(ids)) {
+        if (!LittleFS.remove(recordPath(id)))
+            ESP_LOGW(LOG_TAG, "Cannot delete record %lu", static_cast<unsigned long>(id));
+    }
+    const size_t total = LittleFS.totalBytes();
+    const size_t used = LittleFS.usedBytes();
+    const size_t freeBytes = total > used ? total - used : 0;
+    storageOk = flight_recorder::enoughSpace(freeBytes);
+    if (!storageOk)
+        ESP_LOGW(LOG_TAG, "Only %u bytes free: flight records are off", static_cast<unsigned>(freeBytes));
+}
+
+std::vector<std::pair<uint32_t, size_t>> BoilerTelemetryPlugin::listRecords() {
+    std::vector<std::pair<uint32_t, size_t>> records;
+    File dir = LittleFS.open(RECORD_DIR);
+    if (!dir || !dir.isDirectory())
+        return records;
+    for (File entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
+        uint32_t id = 0;
+        if (!entry.isDirectory() && flight_recorder::parseFileName(entry.name(), &id))
+            records.emplace_back(id, entry.size());
+        entry.close();
+    }
+    std::sort(records.begin(), records.end());
+    return records;
+}
+
+bool BoilerTelemetryPlugin::begin(flight_recorder::RecordInfo &info) {
+    if (!storageOk)
+        return false;
+    file = LittleFS.open(recordPath(nextId), FILE_WRITE);
+    if (!file) {
+        ESP_LOGE(LOG_TAG, "Cannot create record %lu", static_cast<unsigned long>(nextId));
+        return false;
+    }
+    info.id = nextId;
+    info.offset = controller->getSettings().getTemperatureOffset();
+    info.firmware = BUILD_GIT_VERSION;
+    const time_t now = time(nullptr);
+    struct tm utc{};
+    char text[24];
+    if (now > CLOCK_IS_SET && gmtime_r(&now, &utc) != nullptr && strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", &utc) > 0)
+        info.utc = text;
+    return true;
+}
+
+bool BoilerTelemetryPlugin::write(const char *data, size_t length) {
+    return file.write(reinterpret_cast<const uint8_t *>(data), length) == length;
+}
+
+bool BoilerTelemetryPlugin::sync() {
+    file.flush();
+    return !file.getWriteError();
+}
+
+void BoilerTelemetryPlugin::end() {
+    file.close();
+    ESP_LOGI(LOG_TAG, "Flight record closed after %u bytes", static_cast<unsigned>(writer.bytesWritten()));
+}

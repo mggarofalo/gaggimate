@@ -18,6 +18,7 @@
 #include <display/core/zones.h>
 #include <display/plugins/AutoWakeupPlugin.h>
 #include <display/plugins/BoilerFillPlugin.h>
+#include <display/plugins/BoilerTelemetryPlugin.h>
 #include <display/plugins/CleaningSchedulePlugin.h>
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/LedControlPlugin.h>
@@ -117,6 +118,7 @@ void Controller::setup() {
 #endif
     pluginManager->registerPlugin(&ShotHistory);
     pluginManager->registerPlugin(&ClientAuth);
+    pluginManager->registerPlugin(new BoilerTelemetryPlugin());
 #ifndef GAGGIMATE_SIM
     pluginManager->registerPlugin(&BLEScales);
 #endif
