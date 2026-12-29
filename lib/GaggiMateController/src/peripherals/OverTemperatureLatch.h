@@ -13,13 +13,19 @@ class OverTemperatureLatch {
     // Feed the latest temperature. Returns whether the latch is tripped.
     bool observe(float temperature) {
         tripped = tripped || temperature > MAX_SAFE_TEMP;
+        if (tripped && temperature > peak)
+            peak = temperature;
         return tripped;
     }
 
     bool isTripped() const { return tripped; }
 
+    // The highest temperature observed from the trip onwards; 0 until it trips.
+    float peakSinceTrip() const { return peak; }
+
   private:
     bool tripped = false;
+    float peak = 0.0f;
 };
 
 #endif // OVERTEMPERATURELATCH_H
