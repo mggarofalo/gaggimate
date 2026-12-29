@@ -767,6 +767,15 @@ void GaggiMateController::handleSerialCommand(char c) {
         }
         ESP_LOGI("Controller", "║  └─ Temperature: %.2f", heater->getSetpoint());
         ESP_LOGI("Controller", "║");
+        const SensorDiagnostics sensor = brewTemperature->diagnostics();
+        ESP_LOGI("Controller", "╠═ Diagnostics");
+        ESP_LOGI("Controller", "║  ├─ Raw Temperature: %.2f", sensor.rawTemperature);
+        ESP_LOGI("Controller", "║  ├─ Heater Power: %.2f", heater->getDutyCycle());
+        ESP_LOGI("Controller", "║  ├─ Heater On Time (ms): %u", static_cast<unsigned>(heater->getOnTimeMs(millis())));
+        ESP_LOGI("Controller", "║  ├─ Faults: %u", static_cast<unsigned>(boilerFaultBits(sensor)));
+        ESP_LOGI("Controller", "║  ├─ Trip Reason: %d", static_cast<int>(thermalTrip.first()));
+        ESP_LOGI("Controller", "║  └─ Peak Since Trip: %.2f", sensor.peakSinceTrip);
+        ESP_LOGI("Controller", "║");
 
         size_t free = heap_caps_get_free_size(MALLOC_CAP_DEFAULT | MALLOC_CAP_INTERNAL);
         size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT | MALLOC_CAP_INTERNAL);
