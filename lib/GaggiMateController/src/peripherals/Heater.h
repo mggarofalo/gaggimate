@@ -1,6 +1,7 @@
 #ifndef HEATER_H
 #define HEATER_H
 #include "Autotune/Autotune.h"
+#include "HeaterTelemetry.h"
 #include "Max31855Thermocouple.h"
 #include "TemperatureSensor.h"
 #include <SimplePID/SimplePID.h>
@@ -30,7 +31,8 @@ class Heater {
 
     void setSetpoint(float setpoint);
     float getSetpoint() { return setpoint; };
-    float getDutyCycle() const { return output / TUNER_OUTPUT_SPAN * 100.0f; }
+    // Published heater power: the control output while regulating or autotuning, 0 while the pin is held off.
+    float getDutyCycle() const { return reportedHeaterPower(regulating, output / TUNER_OUTPUT_SPAN * 100.0f); }
     void setTunings(float Kp, float Ki, float Kd);
     void autotune(int testTimeSec, int windowSize, int heaterWattage);
     bool isAutotuning() const { return autotuning; }
@@ -68,6 +70,7 @@ class Heater {
     float temperature = 0.0f;
     float output = 0.0f;
     float setpoint = 0.0f;
+    std::atomic<bool> regulating{false}; // whether the last cycle of loop() regulated (PID or autotune)
     int plotCount = 0;
 
     unsigned long windowStartTime = 0;

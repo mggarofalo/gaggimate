@@ -40,16 +40,19 @@ void Heater::setupAutotune(int testTimeSec, int windowSize, int heaterWattage) {
 
 void Heater::loop() {
     if (!sensor->isErrorState() && autotuning) {
+        regulating = true;
         loopAutotune();
         return;
     }
 
     if (sensor->isErrorState() || setpoint <= 0.0f) {
+        regulating = false;
         simplePid->setMode(SimplePID::Control::manual);
         requestOutput(false);
         temperature = sensor->read();
         return;
     }
+    regulating = true;
     simplePid->setMode(SimplePID::Control::automatic);
 
     loopPid();
