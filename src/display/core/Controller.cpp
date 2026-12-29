@@ -1021,14 +1021,14 @@ void Controller::lowerTemp() {
 
 void Controller::raiseSteamTemp() {
     float temp = getTargetSteamTemp();
-    temp = temperature_limits::clampTarget(temp + 1.0f);
+    temp = temperature_limits::clampSteamTarget(temp + 1.0f);
     settings.setTargetSteamTemp(static_cast<int>(temp));
     pluginManager->trigger("boiler:targetSteamTemperature:change", "value", temp);
 }
 
 void Controller::lowerSteamTemp() {
     float temp = getTargetSteamTemp();
-    temp = temperature_limits::clampTarget(temp - 1.0f);
+    temp = temperature_limits::clampSteamTarget(temp - 1.0f);
     settings.setTargetSteamTemp(static_cast<int>(temp));
     pluginManager->trigger("boiler:targetSteamTemperature:change", "value", temp);
 }
