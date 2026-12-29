@@ -46,7 +46,7 @@ class GaggiMateController {
     void handlePing();
     void handlePingTimeout(void);
     void stopOutputs();
-    void thermalRunawayShutdown(void);
+    void thermalRunawayShutdown(TripReason reason);
     void startPidAutotune(void);
     void stopPidAutotune(void);
     void sendSensorData(void);
@@ -107,6 +107,8 @@ class GaggiMateController {
     unsigned long lastLedHealthCheck = 0;
     unsigned long lastTankLevelSend = 0;
     size_t errorState = ERROR_CODE_NONE;
+    TripRecord thermalTrip;              // why errorState became ERROR_CODE_RUNAWAY
+    TrailingOnFraction heaterOnFraction; // of the brew heater, over the last sensor reports
 
     const char *LOG_TAG = "GaggiMateController";
 };

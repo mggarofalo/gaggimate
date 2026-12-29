@@ -48,7 +48,7 @@ void GaggiMateController::setup() {
     if (!_config.capabilites.dualBoiler) {
         brewTemperature = std::make_unique<Max31855Thermocouple>(
             _config.maxCsPin, _config.maxMisoPin, _config.maxSckPin, [this](float temperature) { /* noop */ },
-            [this]() { thermalRunawayShutdown(); });
+            [this]() { thermalRunawayShutdown(sensorTripReason(brewTemperature->diagnostics())); });
     }
     if (_config.capabilites.pressure || _config.capabilites.dualBoiler) {
         adc = std::make_unique<ADSAdc>(_config.pressureSda, _config.pressureScl, _config.adcRates,
@@ -56,22 +56,22 @@ void GaggiMateController::setup() {
         pressureSensor = std::make_unique<PressureSensor>(this->adc.get(), _config.pressureControlRate);
         if (_config.capabilites.dualBoiler) {
             this->brewTemperature = std::make_unique<NtcThermistor>(
-                this->adc.get(), 2, [this]() { thermalRunawayShutdown(); }, machineHardware.ntc_brew_nominal_resistance,
-                machineHardware.ntc_brew_series_resistance, machineHardware.ntc_brew_supply_voltage,
-                machineHardware.ntc_brew_beta, _config.ntcTiming[2]);
+                this->adc.get(), 2, [this]() { thermalRunawayShutdown(TripReason::SensorFault); },
+                machineHardware.ntc_brew_nominal_resistance, machineHardware.ntc_brew_series_resistance,
+                machineHardware.ntc_brew_supply_voltage, machineHardware.ntc_brew_beta, _config.ntcTiming[2]);
             this->steamTemperature = std::make_unique<NtcThermistor>(
-                this->adc.get(), 3, [this]() { thermalRunawayShutdown(); }, machineHardware.ntc_steam_nominal_resistance,
-                machineHardware.ntc_steam_series_resistance, machineHardware.ntc_steam_supply_voltage,
-                machineHardware.ntc_steam_beta, _config.ntcTiming[3]);
+                this->adc.get(), 3, [this]() { thermalRunawayShutdown(TripReason::SensorFault); },
+                machineHardware.ntc_steam_nominal_resistance, machineHardware.ntc_steam_series_resistance,
+                machineHardware.ntc_steam_supply_voltage, machineHardware.ntc_steam_beta, _config.ntcTiming[3]);
         }
     }
     heater = std::make_unique<Heater>(
-        this->brewTemperature.get(), _config.heaterPin, [this]() { thermalRunawayShutdown(); },
+        this->brewTemperature.get(), _config.heaterPin, [this]() { thermalRunawayShutdown(TripReason::AutotuneAbort); },
         [this](float Kp, float Ki, float Kd, float Kf) { _comms.sendAutotuneResult(Kp, Ki, Kd, Kf); },
         [this]() { _comms.sendError(ERROR_CODE_AUTOTUNE_TIMEOUT); });
     if (_config.capabilites.dualBoiler) {
         heater2 = std::make_unique<Heater>(
-            this->steamTemperature.get(), _config.altPin, [this]() { thermalRunawayShutdown(); },
+            this->steamTemperature.get(), _config.altPin, [this]() { thermalRunawayShutdown(TripReason::AutotuneAbort); },
             [this](float Kp, float Ki, float Kd, float Kf) { _comms.sendAutotuneResult(Kp, Ki, Kd, Kf); },
             [this]() { _comms.sendError(ERROR_CODE_AUTOTUNE_TIMEOUT); });
         heaterCoordinator = std::make_unique<HeaterCoordinator>(heater.get(), heater2.get());
@@ -578,7 +578,8 @@ void GaggiMateController::handlePingTimeout() {
     errorState = ERROR_CODE_TIMEOUT;
 }
 
-void GaggiMateController::thermalRunawayShutdown() {
+void GaggiMateController::thermalRunawayShutdown(TripReason reason) {
+    thermalTrip.record(reason);
     if (errorState == ERROR_CODE_RUNAWAY)
         return;
     clearRetainedOutputDemands();
@@ -644,6 +645,18 @@ void GaggiMateController::sendSensorData() {
     p.content.sensor.puck_resistance = puckResistance;
     p.content.sensor.pump_power = pumpPower;
     p.content.sensor.water_pumped = waterPumped;
+    if (heater) {
+        const SensorDiagnostics sensor = this->brewTemperature->diagnostics();
+        const uint32_t now = millis();
+        gaggimate_BoilerDiagnostics &diagnostics = p.content.sensor.diagnostics;
+        p.content.sensor.has_diagnostics = true;
+        diagnostics.raw_temperature = sensor.rawTemperature;
+        diagnostics.setpoint = heater->getSetpoint();
+        diagnostics.heater_on_fraction = heaterOnFraction.sample(now, heater->getOnTimeMs(now));
+        diagnostics.faults = boilerFaultBits(sensor);
+        diagnostics.trip_reason = static_cast<gaggimate_TripReason>(thermalTrip.first());
+        diagnostics.peak_since_trip = sensor.peakSinceTrip;
+    }
     batch[n++] = p;
     _comms.sendUnreliableBatch(batch, n);
 }
