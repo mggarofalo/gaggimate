@@ -18,6 +18,7 @@ class Max31855Thermocouple : public TemperatureSensor {
                          const temperature_error_callback_t &error_callback);
     float read() override;
     bool isErrorState() override;
+    SensorDiagnostics diagnostics() const override { return readings.diagnostics(); }
 
     void setup() override;
     void loop();
