@@ -172,7 +172,7 @@ void Settings::batchUpdate(const SettingsCallback &callback) {
 bool Settings::save(bool noDelay) { return !noDelay || doSave(); }
 
 void Settings::setTargetSteamTemp(const int target_steam_temp) {
-    targetSteamTemp.set(static_cast<int>(temperature_limits::clampSteamTarget(static_cast<float>(target_steam_temp))));
+    targetSteamTemp.set(temperature_limits::steamTargetToStore(targetSteamTemp.get(), target_steam_temp));
 }
 
 void Settings::setTargetWaterTemp(const int target_water_temp) {
