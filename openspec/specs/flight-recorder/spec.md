@@ -1,0 +1,95 @@
+# flight-recorder Specification
+
+## Purpose
+
+Defines the record the display writes to its own storage around a thermal error, so that the seconds before and after an over-temperature trip survive the power being cut. On 2026-12-27 the machine was switched off 7 s after the first trip and nothing but a 10 s sample from the network remained. The display keeps the recent sensor reports in memory, writes them to its internal filesystem when the controller reports error 4, appends what follows within fixed bounds, and serves the records over the paired API. The rules are in `src/display/core/FlightRecorder.h`; `src/display/plugins/BoilerTelemetryPlugin.cpp` ties them to the controller link, a writer task, LittleFS and the web server. There is no screen or web page for the records.
+
+## Requirements
+
+### Requirement: The display keeps the recent sensor reports in memory
+The display SHALL keep the last 480 sensor reports from the controller (120 s at four reports a second) in memory. For each it keeps the display's uptime in milliseconds, the mode, the published temperature and target (as displayed, the offset removed), the pressure, the heater power, and the controller's diagnostics when the report carried them. The rules are in `src/display/core/FlightRecorder.h`.
+
+#### Scenario: More reports than the ring holds
+- **WHEN** 500 reports have arrived
+- **THEN** the ring holds the newest 480, oldest first
+
+### Requirement: A thermal error writes the ring to storage at once
+When the controller reports error 4 and no record is being written, the display SHALL create a record on its internal filesystem and write every report in the ring to it, without waiting for further reports and without doing anything slow first (pruning, measuring free space and choosing the record's number happen beforehand). No other error code starts a record.
+
+#### Scenario: Trip
+- **WHEN** 300 reports are in the ring and the controller reports error 4
+- **THEN** a record exists holding those 300 reports and has been synced to storage
+
+#### Scenario: Another error
+- **WHEN** the controller reports an error other than 4
+- **THEN** no record is written
+
+#### Scenario: Error while a record is open
+- **WHEN** a record is being written and error 4 is reported again
+- **THEN** the open record continues and no second record is started
+
+### Requirement: Reports after the trip are appended, within bounds
+After the trip the display SHALL append each further report to the record, syncing at least once a second, until 720 reports (180 s) have been added after the trip. A record SHALL never exceed 96 KiB; a report that would pass that size ends the record.
+
+#### Scenario: Power cut after the trip
+- **WHEN** the display loses power 5 s after the trip
+- **THEN** the record holds the ring and the reports of at least the first 4 s after the trip
+
+#### Scenario: Error lasts
+- **WHEN** the error is still present an hour after the trip
+- **THEN** the record holds the ring and the 720 reports after it, and nothing more is written
+
+### Requirement: At most four records are kept
+The display SHALL keep at most four records and SHALL number each new record one above the highest number present. Older records are deleted, lowest number first, when a record is closed and when the display starts, never before a new record is written: while a fifth record is open, five exist.
+
+#### Scenario: Fifth trip
+- **WHEN** records 1 to 4 exist and a new record is written and closed
+- **THEN** the new record is number 5 and record 1 has been deleted
+
+#### Scenario: Power cut during the fifth record
+- **WHEN** records 1 to 4 exist and the display loses power while record 5 is open
+- **THEN** at the next start records 2 to 5 exist
+
+### Requirement: Storage trouble never disturbs the machine
+A record SHALL NOT be started when the filesystem has less than 160 KiB free. When creating or writing a record fails, the display SHALL close that record with what it holds and not retry until the next trip. Writing SHALL happen on a task of its own, so that neither the touch screen, the web server nor the link to the controller waits for the filesystem.
+
+#### Scenario: Filesystem nearly full
+- **WHEN** 100 KiB are free and the controller reports error 4
+- **THEN** no record is written and the display carries on
+
+#### Scenario: Write fails part-way
+- **WHEN** a write fails while a record is open
+- **THEN** the record is closed with what it has and no more is written to it
+
+### Requirement: A record is a text file that describes itself
+A record SHALL be a text file. Its first lines start with `#` and give the format version, the record's number, the error code, the uptime at the trip, the UTC time when the display's clock is set (`unknown` otherwise), the temperature offset and the firmware version. One line of column names follows, then one line per report.
+
+#### Scenario: Header
+- **WHEN** record 3 is written for error 4 at uptime 123456 ms with offset 8 and no clock
+- **THEN** it starts with `# gaggimate flight record v1` and a line holding `id=3 error=4 trip_ms=123456 utc=unknown offset=8`
+
+### Requirement: One line per report, displayed and raw values side by side
+The columns SHALL be `t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak`. `temp` and `target` are as displayed; `raw_temp`, `setpoint` and `peak` are the controller's own values with the offset still in them. The last six columns SHALL be empty for a report that carried no diagnostics.
+
+#### Scenario: Report with diagnostics
+- **WHEN** a report at uptime 123456 ms in steam mode has temperature 162.1, target 130, pressure 7.3, heater power 0, raw sample 170.1, setpoint 138, on-fraction 0, faults 4, trip reason 1 and peak 171.5
+- **THEN** its line is `123456,2,162.1,130.0,7.30,0.0,170.1,138.0,0.00,4,1,171.5`
+
+#### Scenario: Report from a stock controller
+- **WHEN** a report carried no diagnostics
+- **THEN** its line ends with six empty columns
+
+### Requirement: Records are read over the paired API
+`GET /api/flight-records` SHALL answer with one line per record, `id,bytes`, oldest first. `GET /api/flight-records?id=N` SHALL answer with record N, 404 when there is none, and 400 when `id` is not a number. Both paths are under `/api/`, so the rules of `client-pairing` apply to them unchanged. There is no route that deletes a record.
+
+#### Scenario: Paired client
+- **WHEN** pairing is required and a paired client signs `GET /api/flight-records?id=1`
+- **THEN** the answer is the record's text
+
+#### Scenario: Unpaired client
+- **WHEN** pairing is required and the request carries no token
+- **THEN** the answer is 401 and no part of a record
+
+#### Scenario: No such record
+- **WHEN** record 9 does not exist and `id=9` is requested
+- **THEN** the answer is 404
