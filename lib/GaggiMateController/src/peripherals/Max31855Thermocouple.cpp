@@ -12,9 +12,9 @@ Max31855Thermocouple::Max31855Thermocouple(const int csPin, const int misoPin, c
     this->error_callback = error_callback;
 }
 
-float Max31855Thermocouple::read() { return isErrorState() ? 0.0f : temperature; }
+float Max31855Thermocouple::read() { return readings.temperature(); }
 
-bool Max31855Thermocouple::isErrorState() { return temperature <= 0 || errorCount >= MAX31855_MAX_ERRORS; }
+bool Max31855Thermocouple::isErrorState() { return readings.isErrorState(); }
 
 void Max31855Thermocouple::setup() {
     // Software SPI on our own pins; starting the hardware bus would claim GPIO11-13, which carry the display UART.
@@ -27,16 +27,11 @@ void Max31855Thermocouple::setup() {
 }
 
 void Max31855Thermocouple::loop() {
-    if (errorCount >= MAX31855_MAX_ERRORS || overTemperature.isTripped()) {
-        ESP_LOGE(LOG_TAG, "Thermocouple failure! Error Count: %d, Temperature: %.2f\n", errorCount, temperature);
+    if (readings.stopped()) {
+        ESP_LOGE(LOG_TAG, "Thermocouple failure! Error Count: %d, Temperature: %.2f\n", readings.failedReads(),
+                 readings.filteredTemperature());
         error_callback();
         return;
-    }
-    // If buffer has been filled up, remove the previous result from the error count
-    if (resultCount == MAX31855_ERROR_WINDOW) {
-        errorCount -= resultBuffer[bufferIndex];
-    } else {
-        ++resultCount;
     }
 
     float temp;
@@ -52,16 +47,10 @@ void Max31855Thermocouple::loop() {
         ESP_LOGE(LOG_TAG, "Temperature reported below 0°C: %.2f\n", temp);
     }
 
-    resultBuffer[bufferIndex] = temp <= 0.0f ? 1 : 0;
-    errorCount += resultBuffer[bufferIndex];
-    bufferIndex = (bufferIndex + 1) % MAX31855_ERROR_WINDOW;
-
-    if (temp <= 0.0f)
+    if (!readings.accept(temp))
         return;
-    temperature = 0.2f * temp + 0.8f * temperature;
-    overTemperature.observe(temperature);
-    ESP_LOGV(LOG_TAG, "Updated temperature: %2f\n", temperature);
-    callback(temperature);
+    ESP_LOGV(LOG_TAG, "Updated temperature: %2f\n", readings.filteredTemperature());
+    callback(readings.filteredTemperature());
 }
 
 [[noreturn]] void Max31855Thermocouple::monitorTask(void *arg) {

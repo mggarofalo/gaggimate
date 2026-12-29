@@ -1,6 +1,6 @@
 ## 1. Refactor (behaviour unchanged)
 
-- [ ] 1.1 Move the failed-read window, the filter and the use of the latch from `Max31855Thermocouple` into `peripherals/ThermocoupleReadings.h` (no Arduino types) with `test/test_thermocouple_readings/`; the loop still stops reading after a trip; name the suite in `platformio.ini`
+- [x] 1.1 Move the failed-read window, the filter and the use of the latch from `Max31855Thermocouple` into `peripherals/ThermocoupleReadings.h` (no Arduino types) with `test/test_thermocouple_readings/`; the loop still stops reading after a trip; name the suite in `platformio.ini`
 
 ## 2. Keep measuring after a trip
 
