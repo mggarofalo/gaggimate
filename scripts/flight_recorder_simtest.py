@@ -32,7 +32,7 @@ check, section = sim.check, sim.section
 
 OFFSET = 8
 STORED_STEAM_TARGET = 155
-STEAM_CAP = 130
+STEAM_CAP = 145
 COLUMNS = "t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak"
 ROUTE = "/api/flight-records"
 
