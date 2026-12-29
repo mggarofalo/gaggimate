@@ -17,9 +17,10 @@ inline float clampTarget(float target) {
 }
 
 // The highest steam target in °C, as displayed (before the sensor offset is added). TEMPORARY: the boiler overshot a
-// 155 °C steam target by more than 15 °C on 2026-12-27; this stays low until the repaired machine has produced data.
+// 155 °C steam target by more than 15 °C on 2026-12-27; this stays at upstream's default of 145 °C until the repaired
+// machine has produced data.
 // Raise it here, up to MAX_TEMP, and nowhere else.
-constexpr float STEAM_TARGET_CAP = 130.0f;
+constexpr float STEAM_TARGET_CAP = 145.0f;
 
 // A steam target in °C: a boiler target that also stays under the steam cap.
 inline float clampSteamTarget(float target) { return std::fmin(clampTarget(target), STEAM_TARGET_CAP); }

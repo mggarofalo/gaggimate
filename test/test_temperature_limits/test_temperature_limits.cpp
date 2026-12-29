@@ -66,7 +66,7 @@ void test_offset_never_turns_a_heater_on() {
 }
 
 void test_steam_target_is_capped() {
-    TEST_ASSERT_EQUAL_FLOAT(130.0f, STEAM_TARGET_CAP);
+    TEST_ASSERT_EQUAL_FLOAT(145.0f, STEAM_TARGET_CAP);
     TEST_ASSERT_TRUE(STEAM_TARGET_CAP <= static_cast<float>(MAX_TEMP));
     TEST_ASSERT_EQUAL_FLOAT(125.0f, clampSteamTarget(125.0f));
     TEST_ASSERT_EQUAL_FLOAT(STEAM_TARGET_CAP, clampSteamTarget(STEAM_TARGET_CAP));
@@ -78,23 +78,23 @@ void test_steam_target_is_capped() {
 }
 
 void test_steam_cap_is_before_the_offset() {
-    // Stored 155 with the machine's offset of 8: the controller is told 138, not 160.
-    TEST_ASSERT_EQUAL_FLOAT(138.0f, boilerSetpoint(clampSteamTarget(155.0f), 8));
+    // Stored 155 with the machine's offset of 8: the controller is told 153, not 160.
+    TEST_ASSERT_EQUAL_FLOAT(153.0f, boilerSetpoint(clampSteamTarget(155.0f), 8));
 }
 
 void test_other_targets_are_not_capped() { TEST_ASSERT_EQUAL_FLOAT(155.0f, clampTarget(155.0f)); }
 
 void test_a_stored_steam_target_above_the_cap_is_not_rewritten() {
-    TEST_ASSERT_EQUAL_INT(155, steamTargetToStore(155, 130)); // writing back the value in use
-    TEST_ASSERT_EQUAL_INT(155, steamTargetToStore(155, 131)); // the raise button at the cap
+    TEST_ASSERT_EQUAL_INT(155, steamTargetToStore(155, 145)); // writing back the value in use
+    TEST_ASSERT_EQUAL_INT(155, steamTargetToStore(155, 146)); // the raise button at the cap
     TEST_ASSERT_EQUAL_INT(155, steamTargetToStore(155, 155));
     TEST_ASSERT_EQUAL_INT(250, steamTargetToStore(250, 160)); // a value from older firmware
 }
 
 void test_a_changed_steam_target_is_stored_within_the_cap() {
-    TEST_ASSERT_EQUAL_INT(129, steamTargetToStore(155, 129)); // the lower button
+    TEST_ASSERT_EQUAL_INT(144, steamTargetToStore(155, 144)); // the lower button
     TEST_ASSERT_EQUAL_INT(125, steamTargetToStore(120, 125));
-    TEST_ASSERT_EQUAL_INT(130, steamTargetToStore(120, 150));
+    TEST_ASSERT_EQUAL_INT(145, steamTargetToStore(120, 150));
     TEST_ASSERT_EQUAL_INT(0, steamTargetToStore(120, -5));
     TEST_ASSERT_EQUAL_INT(120, steamTargetToStore(120, 120));
 }
