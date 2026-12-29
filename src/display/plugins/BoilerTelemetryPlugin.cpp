@@ -49,7 +49,8 @@ void BoilerTelemetryPlugin::setup(Controller *_controller, PluginManager *plugin
             server->on("/api/flight-records", HTTP_ANY, [this](AsyncWebServerRequest *request) { handleRecords(request); });
     });
 #ifndef GAGGIMATE_SIM
-    // Priority 1, below the comms, logic and UI tasks: writing a record never delays them.
+    // Priority 1 on core 0, below the comms task (11) and the control logic (3); the touch screen's task runs on core 1.
+    // Writing a record delays none of them.
     if (xTaskCreatePinnedToCore(writerTask, "FlightRecorder", WRITER_STACK, this, 1, &task, 0) != pdPASS) {
         task = nullptr;
         ESP_LOGE(LOG_TAG, "No writer task: flight records are off");
