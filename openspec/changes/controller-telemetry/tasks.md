@@ -4,7 +4,7 @@
 
 ## 2. Keep measuring after a trip
 
-- [ ] 2.1 `ThermocoupleReadings` separates a failed sensor (stop reading) from a tripped latch (report it, keep reading); the loop calls the error callback on every cycle in both cases; tests: the temperature follows falling and rising readings after a trip, the latch stays tripped while readings fall, failed reads after a trip still stop the loop
+- [x] 2.1 `ThermocoupleReadings` separates a failed sensor (stop reading) from a tripped latch (report it, keep reading); the loop calls the error callback on every cycle in both cases; tests: the temperature follows falling and rising readings after a trip, the latch stays tripped while readings fall, failed reads after a trip still stop the loop
 
 ## 3. Measurements
 
