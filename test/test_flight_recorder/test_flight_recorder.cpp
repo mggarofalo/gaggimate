@@ -1,0 +1,522 @@
+// Unit tests: the flight recorder's ring, trigger, size bounds, line format and record numbering, and when the
+// controller's diagnostics are fresh enough to publish.
+// Host-side, no ESP32/Arduino runtime — pio test -e native -f test_flight_recorder.
+
+#include <unity.h>
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "display/core/BoilerReport.h"
+#include "display/core/FlightRecorder.h"
+
+using namespace flight_recorder;
+using boiler_report::Diagnostics;
+using boiler_report::LatestDiagnostics;
+
+namespace {
+
+struct FakeSink : Sink {
+    bool failBegin = false;
+    size_t failWriteAfter = SIZE_MAX; // writes that succeed before one fails
+    bool failSync = false;
+    int begins = 0;
+    int syncs = 0;
+    int ends = 0;
+    size_t writes = 0;
+    std::string synced;   // what would survive a power cut
+    std::string unsynced; // written since the last sync
+
+    bool begin(RecordInfo &info) override {
+        begins++;
+        if (failBegin)
+            return false;
+        info.id = 7;
+        info.offset = 8;
+        return true;
+    }
+    bool write(const char *data, size_t length) override {
+        if (writes >= failWriteAfter)
+            return false;
+        writes++;
+        unsynced.append(data, length);
+        return true;
+    }
+    bool sync() override {
+        syncs++;
+        if (failSync)
+            return false;
+        synced += unsynced;
+        unsynced.clear();
+        return true;
+    }
+    void end() override { ends++; }
+
+    std::vector<std::string> rows() const { // the synced report lines, without the header
+        std::vector<std::string> out;
+        size_t start = 0;
+        while (start < synced.size()) {
+            const size_t stop = synced.find('\n', start);
+            const std::string line = synced.substr(start, stop - start);
+            if (!line.empty() && line[0] >= '0' && line[0] <= '9')
+                out.push_back(line);
+            start = stop + 1;
+        }
+        return out;
+    }
+};
+
+Report report(uint32_t ms) {
+    Report r;
+    r.ms = ms;
+    r.mode = 2;
+    r.temperature = 100.0f;
+    return r;
+}
+
+void addReports(Recorder &recorder, uint32_t from, size_t count) {
+    for (size_t i = 0; i < count; i++)
+        recorder.add(report(from + static_cast<uint32_t>(i)));
+}
+
+uint32_t firstMs(const std::string &row) { return static_cast<uint32_t>(strtoul(row.c_str(), nullptr, 10)); }
+
+// Heap, not stack: a Recorder holds the whole ring.
+Recorder *recorder = nullptr;
+Writer *writer = nullptr;
+FakeSink *sink = nullptr;
+
+} // namespace
+
+void setUp() {
+    recorder = new Recorder();
+    writer = new Writer();
+    sink = new FakeSink();
+}
+
+void tearDown() {
+    delete recorder;
+    delete writer;
+    delete sink;
+}
+
+// --- trigger ---
+
+void test_only_the_thermal_error_starts_a_record() {
+    TEST_ASSERT_TRUE(startsRecord(4));
+    TEST_ASSERT_FALSE(startsRecord(0));
+    TEST_ASSERT_FALSE(startsRecord(1));
+    TEST_ASSERT_FALSE(startsRecord(3));
+    TEST_ASSERT_FALSE(startsRecord(5));
+}
+
+void test_nothing_is_written_without_a_trip() {
+    addReports(*recorder, 0, 100);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(0, sink->begins);
+    TEST_ASSERT_FALSE(recorder->recording());
+}
+
+void test_a_trip_writes_the_ring_and_syncs_in_one_service() {
+    addReports(*recorder, 1000, 300);
+    TEST_ASSERT_TRUE(recorder->trip(5000));
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->begins);
+    TEST_ASSERT_EQUAL_INT(1, sink->syncs);
+    TEST_ASSERT_TRUE(sink->unsynced.empty());
+    const auto rows = sink->rows();
+    TEST_ASSERT_EQUAL_size_t(300, rows.size());
+    TEST_ASSERT_EQUAL_UINT32(1000, firstMs(rows.front()));
+    TEST_ASSERT_EQUAL_UINT32(1299, firstMs(rows.back()));
+    TEST_ASSERT_TRUE(writer->isOpen());
+}
+
+void test_a_trip_with_an_empty_ring_still_makes_a_record() {
+    TEST_ASSERT_TRUE(recorder->trip(5));
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->begins);
+    TEST_ASSERT_EQUAL_INT(1, sink->syncs);
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find("# gaggimate flight record v1\n"));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find("id=7 error=4 trip_ms=5 utc=unknown offset=8"));
+}
+
+void test_a_second_trip_while_recording_does_not_start_another_record() {
+    addReports(*recorder, 0, 10);
+    TEST_ASSERT_TRUE(recorder->trip(1));
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_FALSE(recorder->trip(2));
+    addReports(*recorder, 10, 5);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->begins);
+    TEST_ASSERT_EQUAL_size_t(15, sink->rows().size());
+}
+
+// --- ring ---
+
+void test_the_ring_keeps_the_newest_reports_oldest_first() {
+    addReports(*recorder, 0, RING_REPORTS + 20);
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    const auto rows = sink->rows();
+    TEST_ASSERT_EQUAL_size_t(RING_REPORTS, rows.size());
+    TEST_ASSERT_EQUAL_UINT32(20, firstMs(rows.front()));
+    TEST_ASSERT_EQUAL_UINT32(RING_REPORTS + 19, firstMs(rows.back()));
+    for (size_t i = 1; i < rows.size(); i++)
+        TEST_ASSERT_EQUAL_UINT32(firstMs(rows[i - 1]) + 1, firstMs(rows[i]));
+}
+
+void test_take_hands_out_each_report_once() {
+    addReports(*recorder, 0, 40);
+    recorder->trip(1);
+    Report out[16];
+    TEST_ASSERT_EQUAL_size_t(16, recorder->take(out, 16));
+    TEST_ASSERT_EQUAL_UINT32(0, out[0].ms);
+    TEST_ASSERT_EQUAL_size_t(16, recorder->take(out, 16));
+    TEST_ASSERT_EQUAL_UINT32(16, out[0].ms);
+    TEST_ASSERT_EQUAL_size_t(8, recorder->take(out, 16));
+    TEST_ASSERT_EQUAL_UINT32(39, out[7].ms);
+    TEST_ASSERT_EQUAL_size_t(0, recorder->take(out, 16));
+}
+
+void test_a_stalled_writer_loses_only_the_oldest_unwritten_reports() {
+    addReports(*recorder, 0, 10);
+    recorder->trip(1);
+    addReports(*recorder, 10, RING_REPORTS + 50); // nobody is writing
+    writer->service(*recorder, *sink);
+    const auto rows = sink->rows();
+    TEST_ASSERT_EQUAL_size_t(RING_REPORTS, rows.size());
+    TEST_ASSERT_EQUAL_UINT32(10 + RING_REPORTS + 49, firstMs(rows.back()));
+}
+
+// --- bounds ---
+
+void test_reports_after_the_trip_are_appended_and_synced_each_service() {
+    addReports(*recorder, 0, 100);
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    for (int second = 0; second < 5; second++) {
+        addReports(*recorder, 100 + second * 4, 4);
+        writer->service(*recorder, *sink);
+    }
+    TEST_ASSERT_EQUAL_size_t(120, sink->rows().size());
+    TEST_ASSERT_EQUAL_INT(6, sink->syncs);
+    TEST_ASSERT_TRUE(sink->unsynced.empty());
+}
+
+void test_a_service_with_nothing_new_does_not_sync() {
+    addReports(*recorder, 0, 10);
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->syncs);
+}
+
+void test_the_record_ends_after_the_post_trip_reports() {
+    addReports(*recorder, 0, RING_REPORTS);
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    for (size_t i = 0; i < POST_TRIP_REPORTS + 400; i += 4) { // the error lasts well past the bound
+        addReports(*recorder, static_cast<uint32_t>(RING_REPORTS + i), 4);
+        writer->service(*recorder, *sink);
+    }
+    TEST_ASSERT_EQUAL_size_t(RING_REPORTS + POST_TRIP_REPORTS, sink->rows().size());
+    TEST_ASSERT_EQUAL_INT(1, sink->ends);
+    TEST_ASSERT_FALSE(recorder->recording());
+    TEST_ASSERT_FALSE(writer->isOpen());
+    TEST_ASSERT_TRUE(writer->bytesWritten() <= MAX_RECORD_BYTES);
+}
+
+void test_a_finished_record_lets_the_next_trip_start_a_new_one() {
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    addReports(*recorder, 0, POST_TRIP_REPORTS);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_FALSE(recorder->recording());
+    TEST_ASSERT_TRUE(recorder->trip(9));
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(2, sink->begins);
+}
+
+void test_a_record_never_passes_its_size_limit() {
+    Report wide = report(4000000000u); // the longest line the format can produce
+    wide.mode = 255;
+    wide.temperature = wide.target = wide.pressure = wide.heaterPower = -5000.0f;
+    wide.hasDiagnostics = true;
+    wide.diagnostics.rawTemperature = wide.diagnostics.setpoint = wide.diagnostics.peakSinceTrip = -5000.0f;
+    wide.diagnostics.heaterOnFraction = -5000.0f;
+    wide.diagnostics.faults = wide.diagnostics.tripReason = 255;
+    for (size_t i = 0; i < RING_REPORTS; i++)
+        recorder->add(wide);
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    for (size_t i = 0; i < POST_TRIP_REPORTS && recorder->recording(); i += 4) {
+        for (int j = 0; j < 4; j++)
+            recorder->add(wide);
+        writer->service(*recorder, *sink);
+    }
+    TEST_ASSERT_EQUAL_INT(1, sink->ends);
+    TEST_ASSERT_FALSE(recorder->recording());
+    TEST_ASSERT_TRUE(sink->synced.size() <= MAX_RECORD_BYTES);
+    TEST_ASSERT_TRUE(sink->synced.size() > MAX_RECORD_BYTES - MAX_LINE);
+    TEST_ASSERT_TRUE(sink->rows().size() < RING_REPORTS + POST_TRIP_REPORTS);
+}
+
+void test_worst_case_sizes() {
+    TEST_ASSERT_TRUE(sizeof(Report) <= 44); // the ring is RING_REPORTS of these
+    TEST_ASSERT_TRUE(enoughSpace(MIN_FREE_BYTES));
+    TEST_ASSERT_FALSE(enoughSpace(MIN_FREE_BYTES - 1));
+    TEST_ASSERT_FALSE(enoughSpace(100 * 1024));
+    TEST_ASSERT_TRUE(MIN_FREE_BYTES > MAX_RECORD_BYTES);
+}
+
+// --- storage trouble ---
+
+void test_a_record_that_cannot_be_created_is_abandoned() {
+    addReports(*recorder, 0, 10);
+    recorder->trip(1);
+    sink->failBegin = true;
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_FALSE(recorder->recording());
+    TEST_ASSERT_EQUAL_size_t(0, sink->writes);
+    addReports(*recorder, 10, 10);
+    writer->service(*recorder, *sink); // no retry until the next trip
+    TEST_ASSERT_EQUAL_INT(1, sink->begins);
+}
+
+void test_a_failed_write_closes_the_record() {
+    addReports(*recorder, 0, 50);
+    recorder->trip(1);
+    sink->failWriteAfter = 21; // the header and 20 lines
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->ends);
+    TEST_ASSERT_FALSE(recorder->recording());
+    TEST_ASSERT_EQUAL_size_t(20, sink->rows().size()); // what was written is still synced
+    addReports(*recorder, 50, 10);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_size_t(21, sink->writes);
+}
+
+void test_a_failed_sync_closes_the_record() {
+    addReports(*recorder, 0, 5);
+    recorder->trip(1);
+    sink->failSync = true;
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->ends);
+    TEST_ASSERT_FALSE(recorder->recording());
+}
+
+// --- format ---
+
+void test_line_with_diagnostics() {
+    Report r;
+    r.ms = 123456;
+    r.mode = 2;
+    r.temperature = 162.1f;
+    r.target = 130.0f;
+    r.pressure = 7.3f;
+    r.heaterPower = 0.0f;
+    r.hasDiagnostics = true;
+    r.diagnostics.rawTemperature = 170.1f;
+    r.diagnostics.setpoint = 138.0f;
+    r.diagnostics.heaterOnFraction = 0.0f;
+    r.diagnostics.faults = 4;
+    r.diagnostics.tripReason = 1;
+    r.diagnostics.peakSinceTrip = 171.5f;
+    char line[MAX_LINE];
+    const size_t n = formatLine(r, line, sizeof(line));
+    TEST_ASSERT_EQUAL_STRING("123456,2,162.1,130.0,7.30,0.0,170.1,138.0,0.00,4,1,171.5\n", line);
+    TEST_ASSERT_EQUAL_size_t(strlen(line), n);
+}
+
+void test_line_without_diagnostics_has_six_empty_columns() {
+    Report r;
+    r.ms = 10;
+    r.mode = 1;
+    r.temperature = 93.0f;
+    r.target = 93.0f;
+    r.pressure = 9.0f;
+    r.heaterPower = 12.5f;
+    r.diagnostics.rawTemperature = 55.0f; // must not leak into the line
+    char line[MAX_LINE];
+    formatLine(r, line, sizeof(line));
+    TEST_ASSERT_EQUAL_STRING("10,1,93.0,93.0,9.00,12.5,,,,,,\n", line);
+}
+
+void test_every_line_has_as_many_columns_as_the_header() {
+    size_t columns = 1;
+    for (const char *c = COLUMNS; *c; c++)
+        columns += *c == ',';
+    TEST_ASSERT_EQUAL_size_t(12, columns);
+    char line[MAX_LINE];
+    Report r;
+    for (const bool has : {false, true}) {
+        r.hasDiagnostics = has;
+        formatLine(r, line, sizeof(line));
+        size_t commas = 0;
+        for (const char *c = line; *c; c++)
+            commas += *c == ',';
+        TEST_ASSERT_EQUAL_size_t(columns - 1, commas);
+    }
+}
+
+void test_a_line_stays_short_whatever_the_values() {
+    Report r;
+    r.ms = 4294967295u;
+    r.mode = 255;
+    r.temperature = 3.0e38f;
+    r.target = -3.0e38f;
+    r.pressure = std::nanf("");
+    r.heaterPower = std::numeric_limits<float>::infinity();
+    r.hasDiagnostics = true;
+    r.diagnostics.rawTemperature = r.diagnostics.setpoint = r.diagnostics.peakSinceTrip = -3.0e38f;
+    r.diagnostics.heaterOnFraction = -3.0e38f;
+    r.diagnostics.faults = r.diagnostics.tripReason = 255;
+    char line[MAX_LINE];
+    const size_t n = formatLine(r, line, sizeof(line));
+    TEST_ASSERT_TRUE(n < MAX_LINE - 1);
+    TEST_ASSERT_EQUAL_CHAR('\n', line[n - 1]);
+}
+
+void test_header() {
+    RecordInfo info;
+    info.id = 3;
+    info.error = 4;
+    info.tripMs = 123456;
+    info.offset = 8;
+    info.firmware = "v1.10.0-fork6";
+    char header[MAX_HEADER];
+    const size_t n = formatHeader(info, header, sizeof(header));
+    const std::string text(header, n);
+    TEST_ASSERT_EQUAL_size_t(0, text.find("# gaggimate flight record v1\n"));
+    TEST_ASSERT_NOT_EQUAL(std::string::npos,
+                          text.find("# id=3 error=4 trip_ms=123456 utc=unknown offset=8 firmware=v1.10.0-fork6\n"));
+    const std::string last = std::string(COLUMNS) + "\n";
+    TEST_ASSERT_EQUAL_size_t(text.size() - last.size(), text.rfind(last));
+}
+
+// --- record numbers ---
+
+void test_record_ids_are_plain_positive_numbers() {
+    uint32_t id = 0;
+    TEST_ASSERT_TRUE(parseId("1", &id));
+    TEST_ASSERT_EQUAL_UINT32(1, id);
+    TEST_ASSERT_TRUE(parseId("123456789", &id));
+    TEST_ASSERT_EQUAL_UINT32(123456789, id);
+    for (const char *bad : {"", "0", "01", "-1", "1.csv", "../1", "1 ", "abc", "1234567890", "1/2"})
+        TEST_ASSERT_FALSE_MESSAGE(parseId(bad, &id), bad);
+}
+
+void test_file_names() {
+    uint32_t id = 0;
+    TEST_ASSERT_EQUAL_STRING("12.csv", fileName(12).c_str());
+    TEST_ASSERT_TRUE(parseFileName("12.csv", &id));
+    TEST_ASSERT_EQUAL_UINT32(12, id);
+    for (const char *bad : {"12", ".csv", "12.txt", "a.csv", "12.csv.tmp", "0.csv"})
+        TEST_ASSERT_FALSE_MESSAGE(parseFileName(bad, &id), bad);
+}
+
+void test_the_next_record_is_one_above_the_highest() {
+    TEST_ASSERT_EQUAL_UINT32(1, nextId({}));
+    TEST_ASSERT_EQUAL_UINT32(5, nextId({1, 2, 3, 4}));
+    TEST_ASSERT_EQUAL_UINT32(10, nextId({9, 3}));
+}
+
+void test_the_oldest_records_are_the_surplus() {
+    TEST_ASSERT_TRUE(surplus({}).empty());
+    TEST_ASSERT_TRUE(surplus({4, 2, 3, 1}).empty());
+    const auto one = surplus({5, 1, 4, 2, 3});
+    TEST_ASSERT_EQUAL_size_t(1, one.size());
+    TEST_ASSERT_EQUAL_UINT32(1, one[0]);
+    const auto three = surplus({10, 9, 8, 7, 6, 5, 4});
+    TEST_ASSERT_EQUAL_size_t(3, three.size());
+    TEST_ASSERT_EQUAL_UINT32(4, three[0]);
+    TEST_ASSERT_EQUAL_UINT32(6, three[2]);
+}
+
+// --- diagnostics for the web socket ---
+
+void test_no_diagnostics_before_any_report() {
+    LatestDiagnostics latest;
+    Diagnostics out;
+    TEST_ASSERT_FALSE(latest.get(0, &out));
+}
+
+void test_fresh_diagnostics_are_returned_unchanged() {
+    LatestDiagnostics latest;
+    Diagnostics in;
+    in.rawTemperature = 101.2f;
+    in.setpoint = 101.0f;
+    in.heaterOnFraction = 0.25f;
+    in.faults = 4;
+    in.tripReason = 1;
+    in.peakSinceTrip = 171.5f;
+    latest.set(true, in, 1000);
+    Diagnostics out;
+    TEST_ASSERT_TRUE(latest.get(1250, &out));
+    TEST_ASSERT_EQUAL_FLOAT(101.2f, out.rawTemperature);
+    TEST_ASSERT_EQUAL_FLOAT(101.0f, out.setpoint);
+    TEST_ASSERT_EQUAL_FLOAT(0.25f, out.heaterOnFraction);
+    TEST_ASSERT_EQUAL_UINT8(4, out.faults);
+    TEST_ASSERT_EQUAL_UINT8(1, out.tripReason);
+    TEST_ASSERT_EQUAL_FLOAT(171.5f, out.peakSinceTrip);
+}
+
+void test_a_report_without_diagnostics_clears_them() {
+    LatestDiagnostics latest;
+    Diagnostics out;
+    latest.set(true, Diagnostics(), 1000);
+    latest.set(false, Diagnostics(), 1250); // a stock controller took over
+    TEST_ASSERT_FALSE(latest.get(1300, &out));
+}
+
+void test_stale_diagnostics_are_not_published() {
+    LatestDiagnostics latest;
+    Diagnostics out;
+    latest.set(true, Diagnostics(), 1000);
+    TEST_ASSERT_TRUE(latest.get(1000 + boiler_report::DIAGNOSTICS_MAX_AGE_MS, &out));
+    TEST_ASSERT_FALSE(latest.get(1001 + boiler_report::DIAGNOSTICS_MAX_AGE_MS, &out));
+}
+
+void test_freshness_survives_the_uptime_counter_wrapping() {
+    LatestDiagnostics latest;
+    Diagnostics out;
+    latest.set(true, Diagnostics(), 4294967000u);
+    TEST_ASSERT_TRUE(latest.get(200, &out)); // 496 ms later
+}
+
+int main(int, char **) {
+    UNITY_BEGIN();
+    RUN_TEST(test_only_the_thermal_error_starts_a_record);
+    RUN_TEST(test_nothing_is_written_without_a_trip);
+    RUN_TEST(test_a_trip_writes_the_ring_and_syncs_in_one_service);
+    RUN_TEST(test_a_trip_with_an_empty_ring_still_makes_a_record);
+    RUN_TEST(test_a_second_trip_while_recording_does_not_start_another_record);
+    RUN_TEST(test_the_ring_keeps_the_newest_reports_oldest_first);
+    RUN_TEST(test_take_hands_out_each_report_once);
+    RUN_TEST(test_a_stalled_writer_loses_only_the_oldest_unwritten_reports);
+    RUN_TEST(test_reports_after_the_trip_are_appended_and_synced_each_service);
+    RUN_TEST(test_a_service_with_nothing_new_does_not_sync);
+    RUN_TEST(test_the_record_ends_after_the_post_trip_reports);
+    RUN_TEST(test_a_finished_record_lets_the_next_trip_start_a_new_one);
+    RUN_TEST(test_a_record_never_passes_its_size_limit);
+    RUN_TEST(test_worst_case_sizes);
+    RUN_TEST(test_a_record_that_cannot_be_created_is_abandoned);
+    RUN_TEST(test_a_failed_write_closes_the_record);
+    RUN_TEST(test_a_failed_sync_closes_the_record);
+    RUN_TEST(test_line_with_diagnostics);
+    RUN_TEST(test_line_without_diagnostics_has_six_empty_columns);
+    RUN_TEST(test_every_line_has_as_many_columns_as_the_header);
+    RUN_TEST(test_a_line_stays_short_whatever_the_values);
+    RUN_TEST(test_header);
+    RUN_TEST(test_record_ids_are_plain_positive_numbers);
+    RUN_TEST(test_file_names);
+    RUN_TEST(test_the_next_record_is_one_above_the_highest);
+    RUN_TEST(test_the_oldest_records_are_the_surplus);
+    RUN_TEST(test_no_diagnostics_before_any_report);
+    RUN_TEST(test_fresh_diagnostics_are_returned_unchanged);
+    RUN_TEST(test_a_report_without_diagnostics_clears_them);
+    RUN_TEST(test_stale_diagnostics_are_not_published);
+    RUN_TEST(test_freshness_survives_the_uptime_counter_wrapping);
+    return UNITY_END();
+}
