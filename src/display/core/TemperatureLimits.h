@@ -16,6 +16,12 @@ inline float clampTarget(float target) {
     return std::fmin(std::fmax(target, static_cast<float>(MIN_TEMP)), static_cast<float>(MAX_TEMP));
 }
 
+// The highest steam target in °C, as displayed (before the sensor offset is added).
+constexpr float STEAM_TARGET_CAP = static_cast<float>(MAX_TEMP);
+
+// A steam target in °C: a boiler target that also stays under the steam cap.
+inline float clampSteamTarget(float target) { return std::fmin(clampTarget(target), STEAM_TARGET_CAP); }
+
 // The sensor offset in °C that is added to a target and subtracted from a reading.
 inline int clampOffset(int offset) {
     return offset < -MAX_TEMPERATURE_OFFSET  ? -MAX_TEMPERATURE_OFFSET
