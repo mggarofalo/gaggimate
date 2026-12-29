@@ -1,6 +1,7 @@
 #ifndef THERMOCOUPLEREADINGS_H
 #define THERMOCOUPLEREADINGS_H
 
+#include "BoilerDiagnostics.h"
 #include "OverTemperatureLatch.h"
 #include <array>
 #include <cstddef>
@@ -30,6 +31,7 @@ class ThermocoupleReadings {
             ++resultCount;
         }
         const bool failed = sample <= 0.0f;
+        lastSample = failed ? 0.0f : sample;
         resultBuffer[bufferIndex] = failed ? 1 : 0;
         errorCount += resultBuffer[bufferIndex];
         bufferIndex = (bufferIndex + 1) % MAX31855_ERROR_WINDOW;
@@ -47,6 +49,9 @@ class ThermocoupleReadings {
     float temperature() const { return isErrorState() ? 0.0f : filtered; }
     bool isErrorState() const { return filtered <= 0 || errorCount >= MAX31855_MAX_ERRORS; }
     int failedReads() const { return errorCount; }
+    SensorDiagnostics diagnostics() const {
+        return {lastSample, errorCount > 0, isErrorState(), latch.isTripped(), latch.peakSinceTrip()};
+    }
 
   private:
     int errorCount = 0;
@@ -55,6 +60,7 @@ class ThermocoupleReadings {
     size_t bufferIndex = 0;
 
     float filtered = .0f;
+    float lastSample = .0f;
     OverTemperatureLatch latch;
 };
 
