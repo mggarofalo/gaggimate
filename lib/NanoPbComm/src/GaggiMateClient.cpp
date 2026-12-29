@@ -318,6 +318,11 @@ void GaggiMateClient::registerHandlers() {
         }
         _sensorCb(temperature, temp2, pressure, p.content.sensor.puck_flow, p.content.sensor.pump_flow,
                   p.content.sensor.puck_resistance, p.content.sensor.pump_power, heater_power, p.content.sensor.water_pumped);
+        if (_boilerDiagnosticsCb) {
+            const auto &d = p.content.sensor.diagnostics;
+            _boilerDiagnosticsCb(p.content.sensor.has_diagnostics, d.raw_temperature, d.setpoint, d.heater_on_fraction, d.faults,
+                                 static_cast<uint32_t>(d.trip_reason), d.peak_since_trip);
+        }
     });
     _endpoint.on(gaggimate_Payload_button_tag, [this](const gm::Payload &p) {
         if (_buttonCb)

@@ -26,6 +26,11 @@ class GaggiMateClient {
     using SensorCallback =
         std::function<void(float temperature, float temperature2, float pressure, float puckFlow, float pumpFlow,
                            float puckResistance, float pumpPower, float heaterPower, float waterPumped)>;
+    // SensorData.diagnostics for the brew boiler, the controller's values unchanged. Called once for every sensor report,
+    // after the sensor callback; `present` is false when the report carried none (a stock controller).
+    using BoilerDiagnosticsCallback =
+        std::function<void(bool present, float rawTemperature, float setpoint, float heaterOnFraction, uint32_t faults,
+                           uint32_t tripReason, float peakSinceTrip)>;
     using ButtonCallback = std::function<void(uint8_t index, bool pressed)>;
     using AutotuneResultCallback = std::function<void(float kp, float ki, float kd, float kf)>;
     using VolumetricCallback = std::function<void(float volume)>;
@@ -134,6 +139,7 @@ class GaggiMateClient {
     void onSendFailed(std::function<void()> cb) { _endpoint.onSendFailed(std::move(cb)); }
     void onSystemInfo(SystemInfoCallback cb) { _systemInfoCb = std::move(cb); }
     void onSensorData(SensorCallback cb) { _sensorCb = std::move(cb); }
+    void onBoilerDiagnostics(BoilerDiagnosticsCallback cb) { _boilerDiagnosticsCb = std::move(cb); }
     void onButtonState(ButtonCallback cb) { _buttonCb = std::move(cb); }
     void onAutotuneResult(AutotuneResultCallback cb) { _autotuneResultCb = std::move(cb); }
     void onVolumetricMeasurement(VolumetricCallback cb) { _volumetricCb = std::move(cb); }
@@ -173,6 +179,7 @@ class GaggiMateClient {
     IncompatibleCallback _incompatibleCb;
     SystemInfoCallback _systemInfoCb;
     SensorCallback _sensorCb;
+    BoilerDiagnosticsCallback _boilerDiagnosticsCb;
     TankLevelCallback _tankLevelCb;
     SteamLevelCallback _steamLevelCb;
     ButtonCallback _buttonCb;
