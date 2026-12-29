@@ -42,5 +42,5 @@ None.
 - New: `lib/GaggiMateController/src/peripherals/ThermocoupleReadings.h`, `HeaterTelemetry.h`, `BoilerDiagnostics.h`; `test/test_thermocouple_readings/`, `test/test_heater_telemetry/`, `test/test_boiler_diagnostics/`, `test/test_sensor_data_compat/` (with a copy of stock `v1.10.0`'s protocol definition).
 - Edited upstream files: `lib/NanoPbComm/proto/gaggimate.proto`; `lib/GaggiMateController/src/peripherals/Max31855Thermocouple.{h,cpp}`, `TemperatureSensor.h`, `Heater.{h,cpp}`; `lib/GaggiMateController/src/GaggiMateController.{h,cpp}`; `platformio.ini` (the native environment generates the protocol and builds nanopb).
 - Edited fork file: `OverTemperatureLatch.h` (the peak since the trip) and its suite.
-- Each `Payload` held in RAM grows by the size of `BoilerDiagnostics` on both boards; a sensor frame grows by at most 30 bytes on the wire, against a limit of 244.
+- Each `Payload` held in RAM grows from 104 to 124 bytes on both boards (a `Frame` from 636 to 756); a sensor frame grows by at most 27 bytes on the wire (64 to 91 for a single boiler), against a limit of 244.
 - `FORK.md`: the new paths and edited files.

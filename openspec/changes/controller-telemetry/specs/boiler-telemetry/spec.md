@@ -85,6 +85,13 @@ When the controller shuts down for a thermal fault it SHALL record why, and repo
 - **WHEN** the controller has tripped for over temperature and the thermocouple then fails
 - **THEN** the trip reason is still 1
 
+### Requirement: The serial status summary shows the diagnostics
+The status summary the controller prints on its USB serial port when it receives `S` SHALL include the raw temperature, the published heater power, the total time the heater pin has been driven on, the fault bits, the trip reason and the peak since the trip, so they can be read on a bench before any display shows them.
+
+#### Scenario: Summary after a trip
+- **WHEN** the controller has tripped for over temperature and `S` is sent on the serial port
+- **THEN** the summary shows trip reason 1, fault value 4 and the peak temperature
+
 ### Requirement: Diagnostics do not break a board on stock firmware
 The diagnostics SHALL be added without changing `PROTOCOL_VERSION`. A decoder built from stock `v1.10.0`'s protocol definition SHALL decode a sensor report that carries diagnostics, with every field it knows unchanged. A decoder built from the fork's definition SHALL decode a stock sensor report and find the diagnostics absent. A frame that carries a sensor report with diagnostics SHALL fit the link's 244-byte datagram.
 
