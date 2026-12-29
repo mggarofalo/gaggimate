@@ -16,11 +16,22 @@ inline float clampTarget(float target) {
     return std::fmin(std::fmax(target, static_cast<float>(MIN_TEMP)), static_cast<float>(MAX_TEMP));
 }
 
-// The highest steam target in °C, as displayed (before the sensor offset is added).
-constexpr float STEAM_TARGET_CAP = static_cast<float>(MAX_TEMP);
+// The highest steam target in °C, as displayed (before the sensor offset is added). TEMPORARY: the boiler overshot a
+// 155 °C steam target by more than 15 °C on 2026-12-27; this stays low until the repaired machine has produced data.
+// Raise it here, up to MAX_TEMP, and nowhere else.
+constexpr float STEAM_TARGET_CAP = 130.0f;
 
 // A steam target in °C: a boiler target that also stays under the steam cap.
 inline float clampSteamTarget(float target) { return std::fmin(clampTarget(target), STEAM_TARGET_CAP); }
+
+// What to store when the steam target is set to `requested` while `stored` is in the settings. A write of the value
+// already in use keeps what is stored, so a setting above the cap is not lost to the code that writes back what it
+// read (entering steam mode, saving the settings page) and returns when the cap is raised.
+inline int steamTargetToStore(int stored, int requested) {
+    const int inUse = static_cast<int>(clampSteamTarget(static_cast<float>(stored)));
+    const int wanted = static_cast<int>(clampSteamTarget(static_cast<float>(requested)));
+    return wanted == inUse ? stored : wanted;
+}
 
 // The sensor offset in °C that is added to a target and subtracted from a reading.
 inline int clampOffset(int offset) {
