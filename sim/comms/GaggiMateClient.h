@@ -59,6 +59,11 @@ class GaggiMateClient {
     using SensorCallback =
         std::function<void(float temperature, float temperature2, float pressure, float puckFlow, float pumpFlow,
                            float puckResistance, float pumpPower, float heaterPower, float waterPumped)>;
+    // SensorData.diagnostics for the brew boiler, the controller's values unchanged. Called once for every sensor report,
+    // after the sensor callback; `present` is false when the report carried none (a stock controller).
+    using BoilerDiagnosticsCallback =
+        std::function<void(bool present, float rawTemperature, float setpoint, float heaterOnFraction, uint32_t faults,
+                           uint32_t tripReason, float peakSinceTrip)>;
     using ButtonCallback = std::function<void(uint8_t index, bool pressed)>;
     using AutotuneResultCallback = std::function<void(float kp, float ki, float kd, float kf)>;
     using VolumetricCallback = std::function<void(float volume)>;
@@ -138,7 +143,17 @@ class GaggiMateClient {
     void onSendFailed(std::function<void()>) {} // the mocked link never drops a frame
     void onSystemInfo(SystemInfoCallback cb) { _systemInfoCb = std::move(cb); }
     void onSensorData(SensorCallback cb) { _sensorCb = std::move(cb); }
+    void onBoilerDiagnostics(BoilerDiagnosticsCallback cb) { _boilerDiagnosticsCb = std::move(cb); }
     void onButtonState(ButtonCallback cb) { _buttonCb = std::move(cb); }
+    // Sim only: make every sensor report carry diagnostics, as the fork's controller firmware does, or none, as stock.
+    void simulateDiagnostics(bool on) { _simDiagnostics = on; }
+    // Sim only: the controller reports this error. Error 4 also marks the diagnostics as tripped.
+    void simulateError(int code) {
+        if (code == ERROR_CODE_RUNAWAY)
+            _simTripped = true;
+        if (_errorCb)
+            _errorCb(code);
+    }
     // Sim only: inject a physical button edge as if the controller board reported it.
     void simulateButton(uint8_t index, bool pressed) {
         if (_buttonCb)
@@ -161,11 +176,16 @@ class GaggiMateClient {
     bool _pendingConnect = false;
     bool _autotunePending = false;
     uint32_t _autotuneDueMs = 0;
+    bool _simDiagnostics = false;
+    bool _simTripped = false;
+    float _simSetpoint = 0.0f; // the last brew boiler setpoint the display sent
+    float _simPeak = 0.0f;
 
     ConnectionCallback _connCb;
     IncompatibleCallback _incompatibleCb;
     SystemInfoCallback _systemInfoCb;
     SensorCallback _sensorCb;
+    BoilerDiagnosticsCallback _boilerDiagnosticsCb;
     ButtonCallback _buttonCb;
     AutotuneResultCallback _autotuneResultCb;
     VolumetricCallback _volumetricCb;

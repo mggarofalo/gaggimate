@@ -76,6 +76,8 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `pairing open` / `pairing cancel` | what "Pair" and "Cancel" on the panel do |
   | `pairing revoke N` | revokes the client in slot N |
   | `pairing require on` / `off` | the "Require pairing" switch |
+  | `controller diagnostics on` / `off` | the mock controller's sensor reports carry boiler diagnostics, as the fork's controller firmware sends them, or none, as stock |
+  | `controller error N` | the mock controller reports error N; 4 is the thermal error, which also marks the diagnostics as tripped |
   | `nvs fail on` / `off` | makes every write to the simulated NVS fail, or work again |
   | `quit` | exits |
 

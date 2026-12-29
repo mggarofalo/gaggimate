@@ -5,6 +5,12 @@ GaggiMateClient::GaggiMateClient() {
     _mock.onSensor = [this](float t, float t2, float p, float pf, float mf, float pr, float pp, float hp, float wp) {
         if (_sensorCb)
             _sensorCb(t, t2, p, pf, mf, pr, pp, hp, wp);
+        if (_simTripped)
+            _simPeak = t > _simPeak ? t : _simPeak;
+        if (_boilerDiagnosticsCb)
+            _boilerDiagnosticsCb(_simDiagnostics, _simDiagnostics ? t : 0.0f, _simDiagnostics ? _simSetpoint : 0.0f,
+                                 _simDiagnostics ? hp / 100.0f : 0.0f, _simDiagnostics && _simTripped ? 4 : 0,
+                                 _simDiagnostics && _simTripped ? 1 : 0, _simDiagnostics ? _simPeak : 0.0f);
     };
     _mock.onVolumetric = [this](float v) {
         if (_volumetricCb)
@@ -75,6 +81,8 @@ gm::Payload GaggiMateClient::buildLedControl(const LedChannelCommand *, size_t) 
 void GaggiMateClient::send(const gm::Payload &payload) {
     switch (payload.type) {
     case gm::Payload::Boiler:
+        if (payload.boiler.index == 0)
+            _simSetpoint = payload.boiler.setpoint;
         _mock.setBoiler(payload.boiler);
         break;
     case gm::Payload::Pump:
