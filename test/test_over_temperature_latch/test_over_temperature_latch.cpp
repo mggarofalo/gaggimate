@@ -78,6 +78,33 @@ void test_it_trips_on_the_first_temperature_above_the_limit_in_a_rising_series()
     TEST_ASSERT_TRUE(latch.observe(165.0f));
 }
 
+void test_there_is_no_peak_before_a_trip() {
+    OverTemperatureLatch latch;
+    for (float temperature : {25.0f, 150.0f, LIMIT}) {
+        latch.observe(temperature);
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, latch.peakSinceTrip());
+    }
+}
+
+void test_the_peak_starts_at_the_temperature_that_tripped() {
+    OverTemperatureLatch latch;
+    latch.observe(169.0f);
+    latch.observe(170.1f);
+    TEST_ASSERT_EQUAL_FLOAT(170.1f, latch.peakSinceTrip());
+}
+
+void test_the_peak_follows_a_rise_and_holds_through_a_fall() {
+    OverTemperatureLatch latch;
+    for (float temperature : {170.1f, 173.0f, 176.0f})
+        latch.observe(temperature);
+    TEST_ASSERT_EQUAL_FLOAT(176.0f, latch.peakSinceTrip());
+    for (float temperature : {175.0f, 150.0f, 20.0f, 0.0f, NOT_A_NUMBER, 175.9f})
+        latch.observe(temperature);
+    TEST_ASSERT_EQUAL_FLOAT(176.0f, latch.peakSinceTrip());
+    latch.observe(181.5f);
+    TEST_ASSERT_EQUAL_FLOAT(181.5f, latch.peakSinceTrip());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_limit_is_170_degrees);
@@ -88,5 +115,8 @@ int main(int, char **) {
     RUN_TEST(test_zero_and_negative_temperatures_do_not_trip);
     RUN_TEST(test_nan_does_not_trip);
     RUN_TEST(test_it_trips_on_the_first_temperature_above_the_limit_in_a_rising_series);
+    RUN_TEST(test_there_is_no_peak_before_a_trip);
+    RUN_TEST(test_the_peak_starts_at_the_temperature_that_tripped);
+    RUN_TEST(test_the_peak_follows_a_rise_and_holds_through_a_fall);
     return UNITY_END();
 }
