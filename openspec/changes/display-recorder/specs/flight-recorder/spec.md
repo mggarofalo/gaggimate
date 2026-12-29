@@ -34,14 +34,18 @@ After the trip the display SHALL append each further report to the record, synci
 - **THEN** the record holds the ring and the 720 reports after it, and nothing more is written
 
 ### Requirement: At most four records are kept
-The display SHALL keep at most four records, deleting the oldest first, and SHALL number each new record one above the highest number present.
+The display SHALL keep at most four records and SHALL number each new record one above the highest number present. Older records are deleted, lowest number first, when a record is closed and when the display starts, never before a new record is written: while a fifth record is open, five exist.
 
 #### Scenario: Fifth trip
-- **WHEN** records 1 to 4 exist and a new record is written
+- **WHEN** records 1 to 4 exist and a new record is written and closed
 - **THEN** the new record is number 5 and record 1 has been deleted
 
+#### Scenario: Power cut during the fifth record
+- **WHEN** records 1 to 4 exist and the display loses power while record 5 is open
+- **THEN** at the next start records 2 to 5 exist
+
 ### Requirement: Storage trouble never disturbs the machine
-A record SHALL NOT be started when the filesystem has less than 160 KiB free. When creating, writing or syncing a record fails, the display SHALL abandon that record and not retry until the next trip. Writing SHALL happen on a task of its own, so that neither the touch screen, the web server nor the link to the controller waits for the filesystem.
+A record SHALL NOT be started when the filesystem has less than 160 KiB free. When creating or writing a record fails, the display SHALL close that record with what it holds and not retry until the next trip. Writing SHALL happen on a task of its own, so that neither the touch screen, the web server nor the link to the controller waits for the filesystem.
 
 #### Scenario: Filesystem nearly full
 - **WHEN** 100 KiB are free and the controller reports error 4
