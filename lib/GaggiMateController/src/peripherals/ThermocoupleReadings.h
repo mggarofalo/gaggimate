@@ -1,0 +1,57 @@
+#ifndef THERMOCOUPLEREADINGS_H
+#define THERMOCOUPLEREADINGS_H
+
+#include "OverTemperatureLatch.h"
+#include <array>
+#include <cstddef>
+
+constexpr int MAX31855_ERROR_WINDOW = 20;
+constexpr float MAX31855_MAX_ERROR_RATE = 0.5f;
+constexpr int MAX31855_MAX_ERRORS = static_cast<int>(static_cast<float>(MAX31855_ERROR_WINDOW) * MAX31855_MAX_ERROR_RATE);
+
+// What the thermocouple loop does with each sample it reads: counts failed reads over the last
+// MAX31855_ERROR_WINDOW samples, filters the good ones, and feeds the filtered temperature to the
+// over-temperature latch. No Arduino types: test/test_thermocouple_readings covers it.
+class ThermocoupleReadings {
+  public:
+    // Whether the loop has stopped reading for good: too many failed reads, or over temperature.
+    bool stopped() const { return errorCount >= MAX31855_MAX_ERRORS || overTemperature.isTripped(); }
+
+    // Take one sample in °C; zero or below is a failed read. Returns whether the filtered temperature was updated.
+    bool accept(float sample) {
+        // If the window has been filled up, remove its oldest result from the error count
+        if (resultCount == MAX31855_ERROR_WINDOW) {
+            errorCount -= resultBuffer[bufferIndex];
+        } else {
+            ++resultCount;
+        }
+        const bool failed = sample <= 0.0f;
+        resultBuffer[bufferIndex] = failed ? 1 : 0;
+        errorCount += resultBuffer[bufferIndex];
+        bufferIndex = (bufferIndex + 1) % MAX31855_ERROR_WINDOW;
+
+        if (failed)
+            return false;
+        filtered = 0.2f * sample + 0.8f * filtered;
+        overTemperature.observe(filtered);
+        return true;
+    }
+
+    // The filtered temperature, whatever the error state.
+    float filteredTemperature() const { return filtered; }
+    // The temperature to regulate on and publish: 0 in the error state.
+    float temperature() const { return isErrorState() ? 0.0f : filtered; }
+    bool isErrorState() const { return filtered <= 0 || errorCount >= MAX31855_MAX_ERRORS; }
+    int failedReads() const { return errorCount; }
+
+  private:
+    int errorCount = 0;
+    std::array<int, MAX31855_ERROR_WINDOW> resultBuffer{};
+    size_t resultCount = 0;
+    size_t bufferIndex = 0;
+
+    float filtered = .0f;
+    OverTemperatureLatch overTemperature;
+};
+
+#endif // THERMOCOUPLEREADINGS_H
