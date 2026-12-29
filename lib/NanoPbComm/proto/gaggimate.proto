@@ -245,6 +245,25 @@ message BoilerReading {
     float power = 4; // heater power 0..100 %
 }
 
+// Why the controller shut down for a thermal fault (it reports ERROR_CODE_RUNAWAY for all of them).
+enum TripReason {
+    TRIP_REASON_NONE = 0;
+    TRIP_REASON_OVER_TEMPERATURE = 1; // the thermocouple's filtered temperature passed its limit
+    TRIP_REASON_SENSOR_FAULT = 2;     // a temperature sensor failed (dual-boiler thermistors: any failure)
+    TRIP_REASON_AUTOTUNE_ABORT = 3;   // the heater aborted an autotune (sensor fault or over temperature)
+}
+
+// What the brew boiler's sensor and heater are really doing. Temperatures are in degC as the controller sees
+// them (no display offset). Sent by the fork's controllers; absent from stock ones.
+message BoilerDiagnostics {
+    float raw_temperature = 1;    // latest unfiltered sample; 0 = the latest read failed, or the sensor keeps none
+    float setpoint = 2;           // what the controller holds for the heater; 0 = none
+    float heater_on_fraction = 3; // 0..1: share of the last four reports (about 1 s) the heater pin was driven on
+    uint32 faults = 4;            // bit 0: failed reads among the last 20; bit 1: sensor in error; bit 2: over-temperature tripped
+    TripReason trip_reason = 5;   // the first reason; held until power-off
+    float peak_since_trip = 6;    // highest filtered temperature from the over-temperature trip onwards; 0 = not tripped
+}
+
 message SensorData {
     reserved 6;
 
@@ -258,6 +277,8 @@ message SensorData {
     bool tank_level_ok = 9;
     reserved 10 to 16;
     optional bool steam_boiler_low = 17; // Present once the enabled level sensor has a debounced reading.
+    // Optional and skipped by older decoders, so it needs no PROTOCOL_VERSION change (test/test_sensor_data_compat).
+    BoilerDiagnostics diagnostics = 18;
 }
 
 message ButtonState {
