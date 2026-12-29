@@ -244,7 +244,10 @@ void Heater::requestOutput(bool on) {
         writeOutput(on);
 }
 
-void Heater::writeOutput(bool on) { digitalWrite(heaterPin, on ? HIGH : LOW); }
+void Heater::writeOutput(bool on) {
+    digitalWrite(heaterPin, on ? HIGH : LOW);
+    outputMeter.record(on, millis());
+}
 
 void Heater::plot(float optimumOutput, float outputScale, uint8_t everyNth) {
     if (plotCount >= everyNth) {
