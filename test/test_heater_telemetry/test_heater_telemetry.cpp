@@ -3,8 +3,8 @@
 
 #include <unity.h>
 
-#include <initializer_list>
 #include <cstdint>
+#include <initializer_list>
 
 #include "peripherals/HeaterTelemetry.h"
 
