@@ -14,6 +14,7 @@ Remotes: `origin` is this fork, `upstream` is jniebuhr/gaggimate.
 
 Keep this list short. Every entry is something a rebase can break.
 
+- `platformio.ini` and `lib/GaggiMateController/library.json`: SensorLib is pinned to the commit of its tag `v0.2.3` (`e3579bc8`) on GitHub, because the PlatformIO registry stopped serving `lewisxhe/SensorLib @ 0.2.3` on or before 2026-12-30. The source is the same as the registry's 0.2.3 apart from line endings. Drop both edits when upstream changes its pin.
 - `platformio.ini`: `-DGM_RELEASE_REPO` points the display's update check at this fork's releases.
 - `.github/workflows/fork-ci.yml`: CI for `downstream`.
 - `.github/workflows/build.yml`, `build-nightly.yml`, `pr-flash.yml`: one `if: github.repository == 'jniebuhr/gaggimate'` guard each, on the parts that need upstream's update server, signing key or gh-pages.
