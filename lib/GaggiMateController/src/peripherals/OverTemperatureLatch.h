@@ -18,6 +18,9 @@ class OverTemperatureLatch {
         return tripped;
     }
 
+    // Trip without a temperature to record: for a sample that says "too hot" but is no number (positive infinity).
+    void trip() { tripped = true; }
+
     bool isTripped() const { return tripped; }
 
     // The highest temperature observed from the trip onwards; 0 until it trips.
