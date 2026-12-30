@@ -1,0 +1,7 @@
+## 1. Non-finite samples
+
+- [ ] 1.1 `ThermocoupleReadings::accept` treats a sample that is not finite as a failed read; `test/test_thermocouple_readings/` covers NaN, positive and negative infinity, ten of them in the window, and a good sample after a NaN
+
+## 2. Checks and bookkeeping
+
+- [ ] 2.1 `pio test -e native`, `pio run -e controller`; `openspec validate nonfinite-sample --strict`
