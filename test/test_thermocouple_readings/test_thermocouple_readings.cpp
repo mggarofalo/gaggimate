@@ -3,6 +3,9 @@
 
 #include <unity.h>
 
+#include <cmath>
+#include <limits>
+
 #include "peripherals/ThermocoupleReadings.h"
 
 namespace {
@@ -12,6 +15,9 @@ void settle(ThermocoupleReadings &readings, float sample, int samples = 60) {
     for (int i = 0; i < samples; i++)
         readings.accept(sample);
 }
+
+constexpr float NOT_A_NUMBER = std::numeric_limits<float>::quiet_NaN();
+constexpr float INF = std::numeric_limits<float>::infinity();
 
 } // namespace
 
@@ -155,6 +161,84 @@ void test_failed_reads_after_a_trip_still_fail_the_sensor() {
     TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
 }
 
+// A sample that is not a finite number is a failed read like zero: counted, reported as 0, kept out of the filter.
+void test_a_sample_that_is_not_finite_is_a_failed_read() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    const float before = readings.filteredTemperature();
+    int failed = 0;
+    for (float sample : {NOT_A_NUMBER, -INF, INF}) {
+        TEST_ASSERT_FALSE(readings.accept(sample));
+        TEST_ASSERT_EQUAL(++failed, readings.failedReads());
+        TEST_ASSERT_EQUAL_FLOAT(before, readings.filteredTemperature());
+        TEST_ASSERT_EQUAL_FLOAT(before, readings.temperature());
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.diagnostics().rawTemperature);
+        TEST_ASSERT_TRUE(readings.diagnostics().readErrors);
+    }
+    TEST_ASSERT_FALSE(readings.isErrorState());
+    TEST_ASSERT_FALSE(readings.sensorFailed());
+}
+
+// The filter must not keep a NaN: the next good sample moves a finite temperature.
+void test_a_good_sample_after_nan_is_filtered_as_usual() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    readings.accept(NOT_A_NUMBER);
+    TEST_ASSERT_TRUE(readings.accept(98.0f));
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 94.0f, readings.temperature());
+    settle(readings, 98.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 98.0f, readings.temperature());
+}
+
+void test_nan_and_negative_infinity_do_not_trip() {
+    ThermocoupleReadings readings;
+    settle(readings, 169.0f);
+    readings.accept(NOT_A_NUMBER);
+    readings.accept(-INF);
+    TEST_ASSERT_FALSE(readings.overTemperature());
+}
+
+// Positive infinity tripped the latch when it went through the filter, and still trips it on the first sample; the
+// heater must not stay on where it went off before. The filter and the peak stay finite.
+void test_positive_infinity_trips_and_stays_out_of_the_filter() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    TEST_ASSERT_FALSE(readings.accept(INF));
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    TEST_ASSERT_TRUE(readings.diagnostics().overTemperature);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.diagnostics().peakSinceTrip);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 93.0f, readings.temperature());
+
+    // Readings go on after the trip, and the peak follows them.
+    settle(readings, 120.0f);
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 120.0f, readings.temperature());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 120.0f, readings.diagnostics().peakSinceTrip);
+}
+
+void test_ten_samples_that_are_not_finite_fail_the_sensor() {
+    for (float sample : {NOT_A_NUMBER, INF, -INF}) {
+        ThermocoupleReadings readings;
+        settle(readings, 93.0f);
+        for (int i = 0; i < MAX31855_MAX_ERRORS; i++) {
+            TEST_ASSERT_FALSE(readings.isErrorState());
+            readings.accept(sample);
+        }
+        TEST_ASSERT_TRUE(readings.isErrorState());
+        TEST_ASSERT_TRUE(readings.sensorFailed());
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
+        TEST_ASSERT_FLOAT_WITHIN(0.01f, 93.0f, readings.filteredTemperature());
+    }
+}
+
+// Before any good sample the sensor is in its error state, and samples that are not finite keep it there.
+void test_new_readings_stay_in_the_error_state_on_nan() {
+    ThermocoupleReadings readings;
+    TEST_ASSERT_FALSE(readings.accept(NOT_A_NUMBER));
+    TEST_ASSERT_TRUE(readings.isErrorState());
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_window_is_20_reads_and_half_may_fail);
@@ -168,5 +252,11 @@ int main(int, char **) {
     RUN_TEST(test_the_temperature_follows_a_boiler_that_keeps_heating_after_a_trip);
     RUN_TEST(test_the_trip_holds_while_readings_fall);
     RUN_TEST(test_failed_reads_after_a_trip_still_fail_the_sensor);
+    RUN_TEST(test_a_sample_that_is_not_finite_is_a_failed_read);
+    RUN_TEST(test_a_good_sample_after_nan_is_filtered_as_usual);
+    RUN_TEST(test_nan_and_negative_infinity_do_not_trip);
+    RUN_TEST(test_positive_infinity_trips_and_stays_out_of_the_filter);
+    RUN_TEST(test_ten_samples_that_are_not_finite_fail_the_sensor);
+    RUN_TEST(test_new_readings_stay_in_the_error_state_on_nan);
     return UNITY_END();
 }

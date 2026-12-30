@@ -4,7 +4,9 @@
 #include "BoilerDiagnostics.h"
 #include "OverTemperatureLatch.h"
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <limits>
 
 constexpr int MAX31855_ERROR_WINDOW = 20;
 constexpr float MAX31855_MAX_ERROR_RATE = 0.5f;
@@ -22,7 +24,9 @@ class ThermocoupleReadings {
     // temperature goes on following the boiler.
     bool overTemperature() const { return latch.isTripped(); }
 
-    // Take one sample in °C; zero or below is a failed read. Returns whether the filtered temperature was updated.
+    // Take one sample in °C; zero or below is a failed read, and so is a sample that is not a finite number (NaN or
+    // an infinity; NaN would pass a plain comparison and stay in the filter for good). Positive infinity also trips
+    // the latch, as it did when it went through the filter. Returns whether the filtered temperature was updated.
     bool accept(float sample) {
         // If the window has been filled up, remove its oldest result from the error count
         if (resultCount == MAX31855_ERROR_WINDOW) {
@@ -30,14 +34,17 @@ class ThermocoupleReadings {
         } else {
             ++resultCount;
         }
-        const bool failed = sample <= 0.0f;
+        const bool failed = !std::isfinite(sample) || sample <= 0.0f;
         lastSample = failed ? 0.0f : sample;
         resultBuffer[bufferIndex] = failed ? 1 : 0;
         errorCount += resultBuffer[bufferIndex];
         bufferIndex = (bufferIndex + 1) % MAX31855_ERROR_WINDOW;
 
-        if (failed)
+        if (failed) {
+            if (sample == std::numeric_limits<float>::infinity())
+                latch.trip();
             return false;
+        }
         filtered = 0.2f * sample + 0.8f * filtered;
         latch.observe(filtered);
         return true;

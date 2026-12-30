@@ -105,6 +105,16 @@ void test_the_peak_follows_a_rise_and_holds_through_a_fall() {
     TEST_ASSERT_EQUAL_FLOAT(181.5f, latch.peakSinceTrip());
 }
 
+// A trip with no temperature behind it holds like any other and records no peak until a temperature is observed.
+void test_a_trip_without_a_temperature_holds_and_has_no_peak() {
+    OverTemperatureLatch latch;
+    latch.trip();
+    TEST_ASSERT_TRUE(latch.isTripped());
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, latch.peakSinceTrip());
+    TEST_ASSERT_TRUE(latch.observe(120.0f));
+    TEST_ASSERT_EQUAL_FLOAT(120.0f, latch.peakSinceTrip());
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_limit_is_170_degrees);
@@ -118,5 +128,6 @@ int main(int, char **) {
     RUN_TEST(test_there_is_no_peak_before_a_trip);
     RUN_TEST(test_the_peak_starts_at_the_temperature_that_tripped);
     RUN_TEST(test_the_peak_follows_a_rise_and_holds_through_a_fall);
+    RUN_TEST(test_a_trip_without_a_temperature_holds_and_has_no_peak);
     return UNITY_END();
 }
