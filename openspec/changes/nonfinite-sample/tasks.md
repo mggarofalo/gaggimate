@@ -1,6 +1,7 @@
 ## 1. Non-finite samples
 
 - [ ] 1.1 `ThermocoupleReadings::accept` treats a sample that is not finite as a failed read; `test/test_thermocouple_readings/` covers NaN, positive and negative infinity, ten of them in the window, and a good sample after a NaN
+- [ ] 1.2 Positive infinity still trips the latch, through `OverTemperatureLatch::trip`, without becoming the filtered temperature or the peak; both suites cover it
 
 ## 2. Checks and bookkeeping
 
