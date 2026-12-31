@@ -27,6 +27,9 @@ class BleServerTransport : public Transport, public NimBLEServerCallbacks, publi
     bool isConnected() const override;
     size_t maxDatagram() const override { return BLE_MAX_DATAGRAM; }
     bool isUpdating() const { return _ota.isUpdating(); };
+    // Fork: least stack the BLE host task has had free since boot, in bytes, of hostStackSize(); 0 before init().
+    static size_t hostStackMinFree();
+    static constexpr size_t hostStackSize() { return CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE; }
 
     // Link-layer disconnect for the ping watchdog: LL_TERMINATE_IND propagates even when GATT writes silently drop.
     void disconnect();

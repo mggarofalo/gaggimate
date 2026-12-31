@@ -76,6 +76,10 @@ class GaggiMateServer {
     // Forget the paired display and advertise openly again (re-pairing escape hatch, e.g. after a screen swap).
     void clearBonds() { _ble.clearBonds(); }
 
+    // Fork: least stack the BLE host task has had free since boot, and the stack's size, in bytes.
+    size_t bleHostStackMinFree() const { return BleServerTransport::hostStackMinFree(); }
+    size_t bleHostStackSize() const { return BleServerTransport::hostStackSize(); }
+
     // Send a pre-built payload / batch of payloads (one frame).
     void send(const gm::Payload &payload) { _endpoint.send(payload); }
     void sendBatch(const gm::Payload *payloads, size_t count) { _endpoint.sendBatch(payloads, count); }
