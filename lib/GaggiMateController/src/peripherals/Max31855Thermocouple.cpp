@@ -49,8 +49,19 @@ void Max31855Thermocouple::loop() {
             callback(filtered);
         },
         [this]() {
-            ESP_LOGE(LOG_TAG, "Thermocouple failure! Error Count: %d, Temperature: %.2f\n", readings.failedReads(),
-                     readings.filteredTemperature());
+            // Fork: this runs four times a second for as long as the fault holds, which is until restart. Say which
+            // of the two it is, when it appears and then every FAULT_LOG_INTERVAL_MS.
+            const uint32_t now = millis();
+            if (readings.sensorFailed()) {
+                if (sensorFailedLog.due(now))
+                    ESP_LOGE(LOG_TAG, "Thermocouple failed: %d of the last %d reads failed. It is not read again until restart.",
+                             readings.failedReads(), MAX31855_ERROR_WINDOW);
+            } else if (overTemperatureLog.due(now)) {
+                ESP_LOGE(LOG_TAG,
+                         "Over-temperature latch is tripped (limit %.0f°C) and holds until restart. Temperature now: %.2f, "
+                         "peak since the trip: %.2f",
+                         MAX_SAFE_TEMP, readings.filteredTemperature(), readings.diagnostics().peakSinceTrip);
+            }
             error_callback();
         });
 }

@@ -456,7 +456,7 @@ void GaggiMateController::loop() {
     if (tankLevel != nullptr && now - lastTankLevelSend >= TANK_LEVEL_SEND_INTERVAL_MS) {
         sendTankLevel();
     }
-    if (errorState != ERROR_CODE_NONE && errorState != ERROR_CODE_TIMEOUT) {
+    if (errorState != ERROR_CODE_NONE && errorState != ERROR_CODE_TIMEOUT && errorStateLog.due(now)) {
         ESP_LOGW("GaggiMateController", "Error state: %d", errorState.code());
     }
     delay(_config.capabilites.dualBoiler ? 50 : 250);
