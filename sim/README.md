@@ -79,6 +79,9 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `controller diagnostics on` / `off` | the mock controller's sensor reports carry boiler diagnostics, as the fork's controller firmware sends them, or none, as stock |
   | `controller error N` | the mock controller reports error N; 4 is the thermal error, which also marks the diagnostics as tripped |
   | `nvs fail on` / `off` | makes every write to the simulated NVS fail, or work again |
+  | `wifi state` | prints the Wi-Fi mode (1 station, 3 access point plus station), whether the station is connected, and how many joins were started |
+  | `wifi misses N` | the next N joins get no address; `GAGGIMATE_SIM_WIFI_MISSES=N` does the same from the start, so the display boots into setup mode with credentials |
+  | `wifi clients N` | N clients are associated with the setup access point |
   | `quit` | exits |
 
 - **State** (settings, profiles, shot history) persists under `sim_data/`
