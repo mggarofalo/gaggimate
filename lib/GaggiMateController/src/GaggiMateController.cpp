@@ -438,6 +438,11 @@ void GaggiMateController::loop() {
     if (lastPingTime < now && (now - lastPingTime) / 1000 > PING_TIMEOUT_SECONDS) {
         handlePingTimeout();
     }
+    // Fork: a thermal fault holds every output off on every loop, as a ping timeout does. The handlers test the
+    // error state and then act, so one that read "no error" just before the fault can apply its command just
+    // after the shutdown; the heater would then regulate to that setpoint once the boiler cooled below it.
+    if (errorState == ERROR_CODE_RUNAWAY)
+        stopOutputs();
     if (_config.capabilites.dualBoiler)
         updateDualBoilerOutputs(now);
     if (!_config.capabilites.dualBoiler || lastSensorSend == 0 || now - lastSensorSend >= 250) {
