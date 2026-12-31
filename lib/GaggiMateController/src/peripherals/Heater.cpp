@@ -16,7 +16,7 @@ Heater::Heater(TemperatureSensor *sensor, uint8_t heaterPin, const heater_error_
 void Heater::setup() {
     pinMode(heaterPin, OUTPUT);
     setupPid();
-    xTaskCreate(loopTask, "Heater::loop", configMINIMAL_STACK_SIZE * 4, this, 1, &taskHandle);
+    xTaskCreate(loopTask, "Heater::loop", PERIPHERAL_TASK_STACK, this, 1, &taskHandle);
 }
 
 void Heater::setupPid() {

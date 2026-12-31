@@ -1,6 +1,7 @@
 #ifndef MAX31855THERMOCOUPLE_H
 #define MAX31855THERMOCOUPLE_H
 
+#include "TaskStack.h"
 #include "TemperatureSensor.h"
 #include "ThermocoupleReadings.h"
 #include <MAX31855.h>
@@ -19,6 +20,7 @@ class Max31855Thermocouple : public TemperatureSensor {
     float read() override;
     bool isErrorState() override;
     SensorDiagnostics diagnostics() const override { return readings.diagnostics(); }
+    size_t taskStackMinFree() const override { return ::taskStackMinFree(taskHandle); }
 
     void setup() override;
     void loop();

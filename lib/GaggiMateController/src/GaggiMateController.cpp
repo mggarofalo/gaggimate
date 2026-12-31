@@ -784,8 +784,23 @@ void GaggiMateController::handleSerialCommand(char c) {
         ESP_LOGI("Controller", "╠═ Memory");
         ESP_LOGI("Controller", "║  ├─ Heap: %d / %d (%.2f%%)", (total - free), total, (100.0f * (total - free)) / total);
         ESP_LOGI("Controller", "║  ├─ Fragmentation: %.2f%%", fragmentation);
-        ESP_LOGI("Controller", "║  └─ BLE Host Stack Min Free: %u / %u", static_cast<unsigned>(_comms.bleHostStackMinFree()),
+        ESP_LOGI("Controller", "║  ├─ BLE Host Stack Min Free: %u / %u", static_cast<unsigned>(_comms.bleHostStackMinFree()),
                  static_cast<unsigned>(_comms.bleHostStackSize()));
+        ESP_LOGI("Controller", "║  ├─ Pump Task Stack Min Free: %u / %u", static_cast<unsigned>(_comms.pumpStackMinFree()),
+                 static_cast<unsigned>(_comms.pumpStackSize()));
+        // The same 3,072 bytes each; a sensor type that does not report its task shows 0.
+        const auto peripheralStack = [](const char *name, size_t minFree, bool last = false) {
+            ESP_LOGI("Controller", "║  %s─ %s Task Stack Min Free: %u / %u", last ? "└" : "├", name,
+                     static_cast<unsigned>(minFree), static_cast<unsigned>(PERIPHERAL_TASK_STACK));
+        };
+        peripheralStack("Thermocouple", brewTemperature->taskStackMinFree());
+        peripheralStack("Heater", heater->taskStackMinFree());
+        peripheralStack("Brew Button", brewBtn->taskStackMinFree());
+        if (waterBtn)
+            peripheralStack("Water Button", waterBtn->taskStackMinFree());
+        if (tankLevel)
+            peripheralStack("Tank Level", tankLevel->taskStackMinFree());
+        peripheralStack("Steam Button", steamBtn->taskStackMinFree(), true);
         ESP_LOGI("Controller", "");
     } else {
         ESP_LOGI("Controller", "Unrecognized Input! Available commands: S (Status)");

@@ -3,6 +3,7 @@
 #include "Autotune/Autotune.h"
 #include "HeaterTelemetry.h"
 #include "Max31855Thermocouple.h"
+#include "TaskStack.h"
 #include "TemperatureSensor.h"
 #include <SimplePID/SimplePID.h>
 #include <atomic>
@@ -38,6 +39,7 @@ class Heater {
     void setTunings(float Kp, float Ki, float Kd);
     void autotune(int testTimeSec, int windowSize, int heaterWattage);
     bool isAutotuning() const { return autotuning; }
+    size_t taskStackMinFree() const { return ::taskStackMinFree(taskHandle); }
     // Safety off: clears the setpoint and aborts a running autotune.
     void stop();
     // Must be attached before setup() starts the heater task.
