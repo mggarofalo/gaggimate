@@ -5,6 +5,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <SDL.h>
+#include <WiFi.h>
 #include <cstdio>
 #include <deque>
 #include <display/core/Controller.h>
@@ -120,6 +121,16 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "controller" && first == "error" && !second.empty()) {
         controller.getClientController()->simulateError(atoi(second.c_str()));
+        reply("ok");
+    } else if (command == "wifi" && first == "state") {
+        reply("{\"mode\":" + std::to_string(static_cast<int>(WiFi.getMode())) +
+              ",\"connected\":" + (WiFi.status() == WL_CONNECTED ? "true" : "false") +
+              ",\"begins\":" + std::to_string(WiFi.simBegins) + "}");
+    } else if (command == "wifi" && first == "misses" && !second.empty()) {
+        WiFi.simMisses = atoi(second.c_str());
+        reply("ok");
+    } else if (command == "wifi" && first == "clients" && !second.empty()) {
+        WiFi.simApClients = atoi(second.c_str());
         reply("ok");
     } else if (command == "quit") {
         reply("ok");

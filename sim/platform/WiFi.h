@@ -110,6 +110,12 @@ class WiFiClass {
     bool begin(const char *ssid, const char *pass = nullptr) {
         (void)ssid;
         (void)pass;
+        simBegins++;
+        if (simMisses > 0) { // fork: a join that gets no address, see simMisses below
+            simMisses--;
+            _status = WL_DISCONNECTED;
+            return false;
+        }
         _status = WL_CONNECTED;
         _ip = IPAddress(192, 168, 1, 123);
         fireConnect();
@@ -135,7 +141,7 @@ class WiFiClass {
     }
     bool softAPConfig(IPAddress, IPAddress, IPAddress) { return true; }
     IPAddress softAPIP() { return IPAddress(4, 4, 4, 1); }
-    int softAPgetStationNum() { return 0; }
+    int softAPgetStationNum() { return simApClients; }
     String macAddress() { return String("AA:BB:CC:DD:EE:FF"); }
     // Fake neighbourhood for the setup wizard; results are ready immediately and SCAN_DONE fires synchronously.
     int16_t scanNetworks(bool = false) {
@@ -156,6 +162,13 @@ class WiFiClass {
     int32_t RSSI(uint8_t i) { return i < _scan.size() ? _scan[i].rssi : 0; }
     wifi_auth_mode_t encryptionType(uint8_t i) { return i < _scan.size() ? _scan[i].auth : WIFI_AUTH_OPEN; }
     int32_t channel(uint8_t i) { return i < _scan.size() ? _scan[i].channel : 0; }
+
+    // Fork (spec wifi-rejoin): lets a test make the simulator miss joins. The next simMisses calls of begin()
+    // do not connect (GAGGIMATE_SIM_WIFI_MISSES at start, `wifi misses <n>` on the console); simApClients is
+    // what softAPgetStationNum() reports (`wifi clients <n>`); simBegins counts the calls of begin().
+    int simMisses = 0;
+    int simApClients = 0;
+    int simBegins = 0;
 
   private:
     void fireConnect() {

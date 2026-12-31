@@ -33,6 +33,9 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (const char *misses = getenv("GAGGIMATE_SIM_WIFI_MISSES"))
+        WiFi.simMisses = atoi(misses); // the first joins get no address, so the display starts in setup mode with credentials
+
     controller.setup(); // builds the UI, installs the SDL driver, marks screen ready
 
     // The sim has a real network (the WebUI is reachable), so present as Wi-Fi
