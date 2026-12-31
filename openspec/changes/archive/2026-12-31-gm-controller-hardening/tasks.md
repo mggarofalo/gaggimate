@@ -18,4 +18,4 @@
 
 - [x] 4.1 FORK.md lists `SetpointLimit.h`, `test/test_setpoint_limit/` and the edits; `platformio.ini` names the new suite
 - [x] 4.2 `pio test -e native -i "test_ota_*"`, `pio run -e controller`; `openspec validate gm-controller-hardening --strict`
-- [ ] 4.3 After archiving, the Purpose of `boiler-temperature-limits` no longer says the controller trusts what it is sent
+- [x] 4.3 After archiving, the Purpose of `boiler-temperature-limits` no longer says the controller trusts what it is sent

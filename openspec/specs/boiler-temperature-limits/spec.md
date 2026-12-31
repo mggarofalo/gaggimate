@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the range of boiler temperatures the display may ask the controller for. Upstream bounded only the touch screen's up and down buttons; the fork bounds every source of a target. The range is in `src/display/core/TemperatureLimits.h` (limits in `constants.h`). This is a display-side rule. The controller still trusts what it is sent, so this is not the last line of defence.
+Defines the range of boiler temperatures the display may ask the controller for. Upstream bounded only the touch screen's up and down buttons; the fork bounds every source of a target. The range is in `src/display/core/TemperatureLimits.h` (limits in `constants.h`). The controller does not trust what it is sent: it limits every setpoint it receives with its own rule, in `lib/GaggiMateController/src/peripherals/SetpointLimit.h`, and shuts down at 170 °C whatever the setpoint.
 
 ## Requirements
 
@@ -64,3 +64,30 @@ The steam target the display uses SHALL be at most 145 °C as displayed, that is
 #### Scenario: Target below the cap
 - **WHEN** a client sets the steam target to 125
 - **THEN** the steam target is 125 °C
+
+### Requirement: The controller limits every boiler setpoint it receives
+A boiler setpoint the controller receives that is not a finite number or is negative SHALL be treated as 0, which means heater off. One above `MAX_BOILER_SETPOINT` (160 °C as the controller's sensor reads it, in `lib/GaggiMateController/src/peripherals/SetpointLimit.h`) SHALL be treated as that constant. The rule SHALL apply to every boiler, before the setpoint is stored or used.
+
+#### Scenario: Setpoint in range
+- **WHEN** the display sends a setpoint of 101 °C
+- **THEN** the controller regulates to 101 °C
+
+#### Scenario: Setpoint above the constant
+- **WHEN** a boiler command carries a setpoint of 500 °C
+- **THEN** the controller regulates to 160 °C and reports a setpoint of 160
+
+#### Scenario: Setpoint at the constant
+- **WHEN** a boiler command carries a setpoint of 160 °C
+- **THEN** the controller regulates to 160 °C
+
+#### Scenario: Not a number
+- **WHEN** a boiler command carries a setpoint of NaN
+- **THEN** the setpoint is 0 and the heater is off
+
+#### Scenario: Infinite
+- **WHEN** a boiler command carries a setpoint of positive infinity
+- **THEN** the setpoint is 0 and the heater is off
+
+#### Scenario: Negative
+- **WHEN** a boiler command carries a setpoint of -5 °C
+- **THEN** the setpoint is 0 and the heater is off
