@@ -435,7 +435,10 @@ void GaggiMateController::loop() {
         hardwareScale->setBrewingActive(scaleActivity);
     }
 
-    if (lastPingTime < now && (now - lastPingTime) / 1000 > PING_TIMEOUT_SECONDS) {
+    // Fork: the last ping is read before the clock, so a ping that arrives in between cannot look newer than "now"
+    // (PingWatchdog.h). The old guard for that case, lastPingTime < now, switched the watchdog off after millis() wrapped.
+    const uint32_t lastPing = lastPingTime;
+    if (pingOverdue(millis(), lastPing, PING_TIMEOUT_SECONDS)) {
         handlePingTimeout();
     }
     // Fork: a thermal fault holds every output off on every loop, as a ping timeout does. The handlers test the
@@ -539,8 +542,9 @@ void GaggiMateController::detectAddon() {
 }
 
 void GaggiMateController::handlePing() {
-    errorState.pingReceived();
+    // The time first: with the timeout ended and the old time still in place, the main loop would time out again.
     lastPingTime = millis();
+    errorState.pingReceived();
     ESP_LOGV(LOG_TAG, "Ping received, system is alive");
 }
 

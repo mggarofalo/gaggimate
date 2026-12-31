@@ -3,6 +3,7 @@
 #include "ControllerConfig.h"
 #include "ControllerFault.h"
 #include "GaggiMateServer.h"
+#include "PingWatchdog.h"
 #include <array>
 #include <atomic>
 #include <freertos/queue.h>
