@@ -32,6 +32,16 @@ constexpr char COLUMNS[] = "t_ms,mode,temp,target,pressure,heater_power,raw_temp
 inline bool startsRecord(int errorCode) { return errorCode == THERMAL_ERROR; }
 inline bool enoughSpace(size_t freeBytes) { return freeBytes >= MIN_FREE_BYTES; }
 
+// A report from before the controller tripped. Without diagnostics a report cannot say, so it counts.
+inline bool precedesTrip(const Report &report) { return !report.hasDiagnostics || !boiler_report::showsTrip(report.diagnostics); }
+
+// What Recorder::trip() did with a thermal error.
+enum class Trip {
+    Started,          // a record of the whole ring
+    AlreadyRecording, // the open record continues
+    NoHistory,        // no report in the ring precedes the trip: no record
+};
+
 // Holds the ring and what is still to be written. add() and trip() are called by the task that receives sensor
 // reports; take(), drained() and finish() by the task that writes. One lock covers both.
 class Recorder {
@@ -51,16 +61,24 @@ class Recorder {
         }
     }
 
-    // A thermal error was reported. Starts a record holding the whole ring, unless one is open: false then.
-    bool trip(uint32_t nowMs) {
+    // A thermal error was reported. Starts a record holding the whole ring, unless one is open or the ring holds
+    // nothing from before the trip. The second case is a trip that was latched before this display could see it: the
+    // controller stays tripped while the display restarts, and a record of each restart would push out the record of
+    // the trip itself.
+    Trip trip(uint32_t nowMs) {
         std::lock_guard<std::mutex> lock(mutex);
         if (recording_)
-            return false;
+            return Trip::AlreadyRecording;
+        bool history = false;
+        for (size_t i = 0; i < count && !history; i++)
+            history = precedesTrip(ring[(head + i) % RING_REPORTS]);
+        if (!history)
+            return Trip::NoHistory;
         recording_ = true;
         pending = count;
         postLeft = POST_TRIP_REPORTS;
         tripMs_ = nowMs;
-        return true;
+        return Trip::Started;
     }
 
     bool recording() const {

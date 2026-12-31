@@ -20,6 +20,13 @@ struct Diagnostics {
     uint8_t tripReason = 0;        // 0 none, 1 over temperature, 2 sensor fault, 3 autotune abort
 };
 
+constexpr uint8_t FAULT_OVER_TEMPERATURE = 4;
+
+// The controller has shut down for a thermal fault (it sets the reason before it sends error 4), or its
+// over-temperature latch has tripped and the shutdown follows within one sensor cycle. Neither clears until the
+// controller restarts.
+inline bool showsTrip(const Diagnostics &d) { return d.tripReason != 0 || (d.faults & FAULT_OVER_TEMPERATURE) != 0; }
+
 struct Report {
     uint32_t ms = 0;          // display uptime when the report arrived
     float temperature = 0.0f; // as displayed: the offset subtracted

@@ -82,8 +82,17 @@ void BoilerTelemetryPlugin::onReport(bool present, const boiler_report::Diagnost
 }
 
 void BoilerTelemetryPlugin::onError() {
-    if (!flight_recorder::startsRecord(controller->getError()) || !recorder.trip(millis()))
+    if (!flight_recorder::startsRecord(controller->getError()))
         return;
+    switch (recorder.trip(millis())) {
+    case flight_recorder::Trip::AlreadyRecording:
+        return;
+    case flight_recorder::Trip::NoHistory:
+        ESP_LOGW(LOG_TAG, "Thermal error with no report from before the trip: no flight record");
+        return;
+    case flight_recorder::Trip::Started:
+        break;
+    }
     ESP_LOGW(LOG_TAG, "Thermal error: writing a flight record");
 #ifndef GAGGIMATE_SIM
     if (task != nullptr)
