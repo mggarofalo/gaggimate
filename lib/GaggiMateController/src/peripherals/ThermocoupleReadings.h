@@ -45,7 +45,11 @@ class ThermocoupleReadings {
                 latch.trip();
             return false;
         }
-        filtered = 0.2f * sample + 0.8f * filtered;
+        // The first good sample is the temperature. Starting the filter at 0 made it read far below the boiler for
+        // about 5 s after every restart: a boiler already over the limit tripped 13 samples late, and a setpoint
+        // arriving in that time was regulated against a boiler that looked cold.
+        filtered = seeded ? 0.2f * sample + 0.8f * filtered : sample;
+        seeded = true;
         latch.observe(filtered);
         return true;
     }
@@ -67,6 +71,7 @@ class ThermocoupleReadings {
     size_t bufferIndex = 0;
 
     float filtered = .0f;
+    bool seeded = false; // whether `filtered` holds a sample yet
     float lastSample = .0f;
     OverTemperatureLatch latch;
 };
