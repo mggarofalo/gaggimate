@@ -19,6 +19,12 @@ static_assert(flight_recorder::THERMAL_ERROR == ERROR_CODE_RUNAWAY, "the recorde
 
 static String recordPath(uint32_t id) { return String(RECORD_DIR) + "/" + flight_recorder::fileName(id).c_str(); }
 
+// From the file's first bytes; reads them.
+static bool holdsRecord(File &file) {
+    char head[sizeof(flight_recorder::FORMAT_LINE)];
+    return flight_recorder::holdsRecord(head, file.read(reinterpret_cast<uint8_t *>(head), sizeof(head)));
+}
+
 void BoilerTelemetryPlugin::setup(Controller *_controller, PluginManager *pluginManager) {
     controller = _controller;
     controller->getClientController()->onBoilerDiagnostics([this](bool present, float rawTemperature, float setpoint,
@@ -139,7 +145,10 @@ void BoilerTelemetryPlugin::handleRecords(AsyncWebServerRequest *request) {
         return;
     }
     const String path = recordPath(id);
-    if (!LittleFS.exists(path)) {
+    File file = LittleFS.open(path); // a file that holds no record (a trip cut off before its first sync) is not one
+    const bool found = file && !file.isDirectory() && holdsRecord(file);
+    file.close();
+    if (!found) {
         request->send(404, "text/plain", "No such record");
         return;
     }
@@ -175,11 +184,11 @@ void BoilerTelemetryPlugin::prepareStorage() {
         ESP_LOGE(LOG_TAG, "Cannot create %s: flight records are off", RECORD_DIR);
         return;
     }
-    std::vector<uint32_t> ids;
-    for (const auto &record : listRecords())
-        ids.push_back(record.first);
-    nextId = flight_recorder::nextId(ids);
-    for (const uint32_t id : flight_recorder::surplus(ids)) {
+    std::vector<flight_recorder::StoredFile> files;
+    listRecords(&files);
+    const auto plan = flight_recorder::housekeeping(files);
+    nextId = plan.nextId;
+    for (const uint32_t id : plan.remove) {
         if (!LittleFS.remove(recordPath(id)))
             ESP_LOGW(LOG_TAG, "Cannot delete record %lu", static_cast<unsigned long>(id));
     }
@@ -191,15 +200,20 @@ void BoilerTelemetryPlugin::prepareStorage() {
         ESP_LOGW(LOG_TAG, "Only %u bytes free: flight records are off", static_cast<unsigned>(freeBytes));
 }
 
-std::vector<std::pair<uint32_t, size_t>> BoilerTelemetryPlugin::listRecords() {
+std::vector<std::pair<uint32_t, size_t>> BoilerTelemetryPlugin::listRecords(std::vector<flight_recorder::StoredFile> *files) {
     std::vector<std::pair<uint32_t, size_t>> records;
     File dir = LittleFS.open(RECORD_DIR);
     if (!dir || !dir.isDirectory())
         return records;
     for (File entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
         uint32_t id = 0;
-        if (!entry.isDirectory() && flight_recorder::parseFileName(entry.name(), &id))
-            records.emplace_back(id, entry.size());
+        if (!entry.isDirectory() && flight_recorder::parseFileName(entry.name(), &id)) {
+            const bool record = holdsRecord(entry);
+            if (record)
+                records.emplace_back(id, entry.size());
+            if (files != nullptr)
+                files->push_back({id, record});
+        }
         entry.close();
     }
     std::sort(records.begin(), records.end());
@@ -215,6 +229,7 @@ bool BoilerTelemetryPlugin::begin(flight_recorder::RecordInfo &info) {
         return false;
     }
     info.id = nextId;
+    firstSync = true;
     info.offset = controller->getSettings().getTemperatureOffset();
     info.firmware = BUILD_GIT_VERSION;
     const time_t now = time(nullptr);
@@ -234,7 +249,14 @@ bool BoilerTelemetryPlugin::write(const char *data, size_t length) {
 // commits (FORK.md names the sources).
 size_t BoilerTelemetryPlugin::sync() {
     file.flush();
-    return file.size();
+    const size_t stored = file.size();
+    if (firstSync) { // the write that matters: until it returns, a power cut leaves an empty file
+        firstSync = false;
+        ESP_LOGI(LOG_TAG, "Flight record %lu: first sync stored %u bytes, %lu ms after the trip",
+                 static_cast<unsigned long>(nextId), static_cast<unsigned>(stored),
+                 static_cast<unsigned long>(millis() - recorder.tripMs()));
+    }
+    return stored;
 }
 
 void BoilerTelemetryPlugin::end() {

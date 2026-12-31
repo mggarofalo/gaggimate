@@ -561,6 +561,51 @@ void test_the_oldest_records_are_the_surplus() {
     TEST_ASSERT_EQUAL_UINT32(6, three[2]);
 }
 
+// --- files that hold no record ---
+
+void test_a_file_holds_a_record_when_it_starts_with_the_format_line() {
+    RecordInfo info;
+    char header[MAX_HEADER];
+    const size_t length = formatHeader(info, header, sizeof(header));
+    TEST_ASSERT_TRUE(holdsRecord(header, length));
+    TEST_ASSERT_TRUE(holdsRecord(header, sizeof(FORMAT_LINE) - 1));
+    TEST_ASSERT_FALSE(holdsRecord(header, sizeof(FORMAT_LINE) - 2)); // cut short
+    TEST_ASSERT_FALSE(holdsRecord("", 0));                           // created at a trip, never synced
+    const char other[] = "t_ms,mode,temp,target,pressure,heater_power\n1,2,3,4,5,6\n";
+    TEST_ASSERT_FALSE(holdsRecord(other, sizeof(other) - 1));
+}
+
+// The bench, 2026-12-31: a reset 0.61 s after the trip left an empty 5.csv, and the next start deleted record 1.
+void test_an_empty_file_is_deleted_and_pushes_out_no_record() {
+    const auto plan = housekeeping({{1, true}, {2, true}, {3, true}, {4, true}, {5, false}});
+    TEST_ASSERT_EQUAL_size_t(1, plan.remove.size());
+    TEST_ASSERT_EQUAL_UINT32(5, plan.remove[0]);
+    TEST_ASSERT_EQUAL_UINT32(5, plan.nextId); // the number is free again
+}
+
+void test_housekeeping_prunes_only_among_records() {
+    auto plan = housekeeping({{1, true}, {2, true}, {3, true}, {4, true}, {5, true}});
+    TEST_ASSERT_EQUAL_size_t(1, plan.remove.size());
+    TEST_ASSERT_EQUAL_UINT32(1, plan.remove[0]);
+    TEST_ASSERT_EQUAL_UINT32(6, plan.nextId);
+
+    plan = housekeeping({{7, false}, {3, true}, {9, false}, {8, true}}); // any order, several without a record
+    TEST_ASSERT_EQUAL_size_t(2, plan.remove.size());
+    TEST_ASSERT_EQUAL_UINT32(7, plan.remove[0]);
+    TEST_ASSERT_EQUAL_UINT32(9, plan.remove[1]);
+    TEST_ASSERT_EQUAL_UINT32(9, plan.nextId);
+
+    plan = housekeeping({{2, true}, {3, true}, {4, true}, {5, true}, {6, true}, {7, false}});
+    TEST_ASSERT_EQUAL_size_t(2, plan.remove.size()); // the empty file, then the one record too many
+    TEST_ASSERT_EQUAL_UINT32(7, plan.remove[0]);
+    TEST_ASSERT_EQUAL_UINT32(2, plan.remove[1]);
+    TEST_ASSERT_EQUAL_UINT32(7, plan.nextId);
+
+    plan = housekeeping({});
+    TEST_ASSERT_TRUE(plan.remove.empty());
+    TEST_ASSERT_EQUAL_UINT32(1, plan.nextId);
+}
+
 // --- diagnostics for the web socket ---
 
 void test_no_diagnostics_before_any_report() {
@@ -649,6 +694,9 @@ int main(int, char **) {
     RUN_TEST(test_file_names);
     RUN_TEST(test_the_next_record_is_one_above_the_highest);
     RUN_TEST(test_the_oldest_records_are_the_surplus);
+    RUN_TEST(test_a_file_holds_a_record_when_it_starts_with_the_format_line);
+    RUN_TEST(test_an_empty_file_is_deleted_and_pushes_out_no_record);
+    RUN_TEST(test_housekeeping_prunes_only_among_records);
     RUN_TEST(test_no_diagnostics_before_any_report);
     RUN_TEST(test_fresh_diagnostics_are_returned_unchanged);
     RUN_TEST(test_a_report_without_diagnostics_clears_them);

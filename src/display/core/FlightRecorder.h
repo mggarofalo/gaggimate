@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <display/core/BoilerReport.h>
 #include <mutex>
 #include <string>
@@ -27,6 +28,7 @@ constexpr size_t MIN_FREE_BYTES = 160 * 1024;  // no record is started with less
 constexpr int THERMAL_ERROR = 4;               // ERROR_CODE_RUNAWAY: the only error that starts a record
 constexpr size_t MAX_LINE = 128;               // longest line formatLine() writes, with its newline
 constexpr size_t MAX_HEADER = 512;             // longest header formatHeader() writes
+constexpr char FORMAT_LINE[] = "# gaggimate flight record v1\n"; // how every record starts
 constexpr char COLUMNS[] = "t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak";
 
 inline bool startsRecord(int errorCode) { return errorCode == THERMAL_ERROR; }
@@ -168,13 +170,14 @@ struct RecordInfo {
 
 inline size_t formatHeader(const RecordInfo &info, char *out, size_t size) {
     return detail::written(snprintf(out, size,
-                                    "# gaggimate flight record v1\n"
+                                    "%s"
                                     "# id=%lu error=%d trip_ms=%lu utc=%s offset=%d firmware=%s\n"
                                     "# temp and target are as displayed; raw_temp, setpoint and peak are the controller's "
                                     "own values (displayed + offset)\n"
                                     "%s\n",
-                                    static_cast<unsigned long>(info.id), info.error, static_cast<unsigned long>(info.tripMs),
-                                    info.utc.c_str(), info.offset, info.firmware.c_str(), COLUMNS),
+                                    FORMAT_LINE, static_cast<unsigned long>(info.id), info.error,
+                                    static_cast<unsigned long>(info.tripMs), info.utc.c_str(), info.offset, info.firmware.c_str(),
+                                    COLUMNS),
                            size);
 }
 
@@ -300,6 +303,38 @@ inline std::vector<uint32_t> surplus(std::vector<uint32_t> ids) {
         return {};
     ids.resize(ids.size() - KEEP_RECORDS);
     return ids;
+}
+
+// Whether a file with a record's name holds a record, from its first `length` bytes: it starts with the format line.
+// A record's first sync commits the header and the whole ring together, so a file cut off before that sync is empty,
+// and one that starts with the format line holds the reports from before its trip.
+inline bool holdsRecord(const char *head, size_t length) {
+    const size_t need = sizeof(FORMAT_LINE) - 1;
+    return length >= need && memcmp(head, FORMAT_LINE, need) == 0;
+}
+
+// A file in the record directory that has a record's name.
+struct StoredFile {
+    uint32_t id;
+    bool holdsRecord;
+};
+
+// What to do with the directory before the next record: which files to delete and what number the record gets.
+// Files that hold no record go first and count for nothing, so an empty file can never push out a record.
+struct Housekeeping {
+    std::vector<uint32_t> remove;
+    uint32_t nextId = 1;
+};
+
+inline Housekeeping housekeeping(const std::vector<StoredFile> &files) {
+    Housekeeping plan;
+    std::vector<uint32_t> records;
+    for (const auto &file : files)
+        (file.holdsRecord ? records : plan.remove).push_back(file.id);
+    plan.nextId = nextId(records);
+    const auto old = surplus(records);
+    plan.remove.insert(plan.remove.end(), old.begin(), old.end());
+    return plan;
 }
 
 } // namespace flight_recorder

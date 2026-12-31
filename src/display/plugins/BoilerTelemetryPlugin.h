@@ -42,7 +42,8 @@ class BoilerTelemetryPlugin : public Plugin, private flight_recorder::Sink {
     static void writerTask(void *arg);
     void service();
     void prepareStorage();
-    std::vector<std::pair<uint32_t, size_t>> listRecords(); // id and size, lowest id first
+    // The records, id and size, lowest id first. With `files`, also every file that has a record's name, record or not.
+    std::vector<std::pair<uint32_t, size_t>> listRecords(std::vector<flight_recorder::StoredFile> *files = nullptr);
 
     // flight_recorder::Sink, called by the writer.
     bool begin(flight_recorder::RecordInfo &info) override;
@@ -57,6 +58,7 @@ class BoilerTelemetryPlugin : public Plugin, private flight_recorder::Sink {
     TaskHandle_t task = nullptr;
     File file;
     uint32_t nextId = 1;
+    bool firstSync = false;             // writer only: the open record has not been synced yet
     bool storagePrepared = false;       // writer only
     std::atomic<bool> storageOk{false}; // the directory exists and there is room for a record
     bool statusRegistered = false;
