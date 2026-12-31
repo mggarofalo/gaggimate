@@ -1,6 +1,9 @@
 #include "BleClientTransport.h"
 #include <Preferences.h>
 
+static_assert(CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE >= BLE_HOST_STACK_MIN,
+              "BLE host task stack is below BLE_HOST_STACK_MIN: set CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE in platformio.ini");
+
 // Paired controller address in our own NVS; NimBLE's bond store is shared with scales (3 slots, evicting) and can't gate this.
 static constexpr const char *NVS_NAMESPACE = "gmble";
 static constexpr const char *NVS_PEER_KEY = "peer";

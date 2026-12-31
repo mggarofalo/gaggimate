@@ -111,6 +111,11 @@ class Endpoint {
     static constexpr size_t HANDLER_SLOTS = 32;  // > highest Payload_*_tag
     static constexpr size_t RX_QUEUE_DEPTH = 12; // inbound payloads awaiting dispatch
     static constexpr uint32_t DISPATCH_STACK = 6144;
+    // Fork: the transport's callback thread is the BLE host task, and handleData() with the pump it may run there keeps
+    // up to four Payload copies in locals (never a Frame). A Payload that outgrows this needs BLE_HOST_STACK_MIN
+    // (ble/BleConstants.h) looked at again before the bound is raised.
+    static constexpr size_t MAX_PAYLOAD_BYTES = 192;
+    static_assert(sizeof(gm::Payload) <= MAX_PAYLOAD_BYTES, "Payload grew: recheck the BLE host task's stack budget");
 
     Transport &_transport;
     CoalescingPrioQueue<QUEUE_CAPACITY, uint16_t, gm::Payload, MAX_KEYS> _queue;

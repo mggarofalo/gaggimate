@@ -1,6 +1,9 @@
 #include "BleServerTransport.h"
 #include <Preferences.h>
 
+static_assert(CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE >= BLE_HOST_STACK_MIN,
+              "BLE host task stack is below BLE_HOST_STACK_MIN: set CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE in platformio.ini");
+
 // Paired display address in our own NVS; the pairing is strictly one PCB <-> one screen, unlike the bond store.
 static constexpr const char *NVS_NAMESPACE = "gmble";
 static constexpr const char *NVS_PEER_KEY = "peer";
