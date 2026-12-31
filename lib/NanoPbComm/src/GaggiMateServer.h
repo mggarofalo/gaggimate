@@ -142,6 +142,7 @@ class GaggiMateServer {
     void onLinkSelected(LinkType active);
 
     // Drains UART RX and drives the endpoint send pump / retransmit, independent of the slow 250ms main loop.
+    static constexpr uint32_t PUMP_TASK_STACK = 4096;
     TaskHandle_t _taskHandle = nullptr;
     static void pumpTask(void *arg);
 };
