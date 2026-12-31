@@ -1,5 +1,6 @@
 #include "BleServerTransport.h"
 #include <Preferences.h>
+#include <nimble/porting/npl/freertos/include/nimble/nimble_port_freertos.h>
 
 static_assert(CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE >= BLE_HOST_STACK_MIN,
               "BLE host task stack is below BLE_HOST_STACK_MIN: set CONFIG_BT_NIMBLE_HOST_TASK_STACK_SIZE in platformio.ini");
@@ -240,6 +241,8 @@ bool BleServerTransport::send(const uint8_t *data, size_t length) {
 }
 
 bool BleServerTransport::isConnected() const { return _connected; }
+
+size_t BleServerTransport::hostStackMinFree() { return nimble_port_freertos_get_hs_hwm(); }
 
 void BleServerTransport::onConnect(NimBLEServer *server) {
     _connected = true;

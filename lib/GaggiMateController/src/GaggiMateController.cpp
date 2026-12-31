@@ -783,7 +783,9 @@ void GaggiMateController::handleSerialCommand(char c) {
         float fragmentation = 100 - (largest * 100) / free;
         ESP_LOGI("Controller", "╠═ Memory");
         ESP_LOGI("Controller", "║  ├─ Heap: %d / %d (%.2f%%)", (total - free), total, (100.0f * (total - free)) / total);
-        ESP_LOGI("Controller", "║  └─ Fragmentation: %.2f%%", fragmentation);
+        ESP_LOGI("Controller", "║  ├─ Fragmentation: %.2f%%", fragmentation);
+        ESP_LOGI("Controller", "║  └─ BLE Host Stack Min Free: %u / %u", static_cast<unsigned>(_comms.bleHostStackMinFree()),
+                 static_cast<unsigned>(_comms.bleHostStackSize()));
         ESP_LOGI("Controller", "");
     } else {
         ESP_LOGI("Controller", "Unrecognized Input! Available commands: S (Status)");
