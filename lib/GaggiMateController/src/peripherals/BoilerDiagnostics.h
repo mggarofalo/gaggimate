@@ -1,6 +1,7 @@
 #ifndef BOILERDIAGNOSTICS_H
 #define BOILERDIAGNOSTICS_H
 
+#include <atomic>
 #include <cstdint>
 
 // What a boiler's temperature sensor and the controller know beyond the published temperature, as sent in
@@ -38,17 +39,29 @@ inline TripReason sensorTripReason(const SensorDiagnostics &sensor) {
     return sensor.overTemperature ? TripReason::OverTemperature : TripReason::SensorFault;
 }
 
-// Holds the first reason given and ignores every later one; only a restart clears it.
+// Holds the first reason given and ignores every later one; only a restart clears it. Several tasks record and
+// another reads, so taking the first is one atomic step.
 class TripRecord {
   public:
     void record(TripReason why) {
-        if (reason == TripReason::None)
-            reason = why;
+        TripReason none = TripReason::None;
+        reason.compare_exchange_strong(none, why);
     }
-    TripReason first() const { return reason; }
+    TripReason first() const { return reason.load(); }
 
   private:
-    TripReason reason = TripReason::None;
+    std::atomic<TripReason> reason{TripReason::None};
 };
+
+// The trip reason to put in a report, from the recorded reason and the sensor's diagnostics. The latch trips on the
+// thermocouple's task a moment before the shutdown records why, and a report built in between must not show the
+// over-temperature bit with no reason: it says over temperature, which is what the shutdown is about to record
+// unless an earlier reason is already there.
+//
+// Read the recorded reason before taking the sensor's diagnostics. The latch never clears, so a recorded
+// OverTemperature then always comes with the bit.
+inline TripReason reportedTripReason(TripReason recorded, const SensorDiagnostics &sensor) {
+    return recorded == TripReason::None && sensor.overTemperature ? TripReason::OverTemperature : recorded;
+}
 
 #endif // BOILERDIAGNOSTICS_H

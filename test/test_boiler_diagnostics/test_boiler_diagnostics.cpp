@@ -102,6 +102,60 @@ void test_the_first_trip_reason_is_kept() {
     TEST_ASSERT_TRUE(trip.first() == TripReason::OverTemperature);
 }
 
+// A report built after the latch tripped and before the shutdown recorded why still names the reason.
+void test_a_tripped_latch_without_a_recorded_reason_reports_over_temperature() {
+    ThermocoupleReadings readings;
+    settle(readings, 180.0f);
+    const TripRecord trip;
+    const SensorDiagnostics sensor = readings.diagnostics();
+    TEST_ASSERT_EQUAL_UINT32(BOILER_FAULT_OVER_TEMPERATURE, boilerFaultBits(sensor) & BOILER_FAULT_OVER_TEMPERATURE);
+    TEST_ASSERT_TRUE(TripReason::OverTemperature == reportedTripReason(trip.first(), sensor));
+}
+
+void test_no_trip_reports_no_reason() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    TEST_ASSERT_TRUE(TripReason::None == reportedTripReason(TripReason::None, readings.diagnostics()));
+    TEST_ASSERT_TRUE(TripReason::None == reportedTripReason(TripReason::None, SensorDiagnostics{}));
+}
+
+// The first reason stays the reported one when the latch trips later, and when it never does.
+void test_a_recorded_reason_is_reported_whatever_the_sensor_says() {
+    ThermocoupleReadings tripped;
+    settle(tripped, 180.0f);
+    for (TripReason recorded : {TripReason::OverTemperature, TripReason::SensorFault, TripReason::AutotuneAbort}) {
+        TEST_ASSERT_TRUE(recorded == reportedTripReason(recorded, tripped.diagnostics()));
+        if (recorded != TripReason::OverTemperature)
+            TEST_ASSERT_TRUE(recorded == reportedTripReason(recorded, SensorDiagnostics{}));
+    }
+}
+
+// The two rules of the report, over every combination the controller can produce by reading the reason first:
+// the bit implies a reason, and reason 1 implies the bit.
+void test_the_over_temperature_bit_and_the_reason_agree() {
+    ThermocoupleReadings healthy, tripped;
+    settle(healthy, 93.0f);
+    settle(tripped, 180.0f);
+    struct Case {
+        TripReason recorded;
+        const ThermocoupleReadings *readings;
+    };
+    // Recorded OverTemperature with a healthy sensor cannot happen: the reason is recorded after the latch trips.
+    const Case cases[] = {
+        {TripReason::None, &healthy},         {TripReason::None, &tripped},        {TripReason::OverTemperature, &tripped},
+        {TripReason::SensorFault, &healthy},  {TripReason::SensorFault, &tripped}, {TripReason::AutotuneAbort, &healthy},
+        {TripReason::AutotuneAbort, &tripped}};
+    for (const Case &c : cases) {
+        const SensorDiagnostics sensor = c.readings->diagnostics();
+        const bool bit = (boilerFaultBits(sensor) & BOILER_FAULT_OVER_TEMPERATURE) != 0;
+        const TripReason reported = reportedTripReason(c.recorded, sensor);
+        if (bit)
+            TEST_ASSERT_FALSE(reported == TripReason::None);
+        if (reported == TripReason::OverTemperature)
+            TEST_ASSERT_TRUE(bit);
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_sensor_without_diagnostics_reports_nothing);
@@ -112,5 +166,9 @@ int main(int, char **) {
     RUN_TEST(test_a_failed_sensor_sets_the_error_bit);
     RUN_TEST(test_a_trip_reports_the_bit_and_the_peak_since);
     RUN_TEST(test_the_first_trip_reason_is_kept);
+    RUN_TEST(test_a_tripped_latch_without_a_recorded_reason_reports_over_temperature);
+    RUN_TEST(test_no_trip_reports_no_reason);
+    RUN_TEST(test_a_recorded_reason_is_reported_whatever_the_sensor_says);
+    RUN_TEST(test_the_over_temperature_bit_and_the_reason_agree);
     return UNITY_END();
 }
