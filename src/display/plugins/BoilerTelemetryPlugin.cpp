@@ -79,6 +79,10 @@ void BoilerTelemetryPlugin::onReport(bool present, const boiler_report::Diagnost
     report.diagnostics = diagnostics;
     latest.set(present, diagnostics, report.ms);
     recorder.add(report);
+    // The controller says it has tripped. Its Error frame is sent once, with retries, and can be lost; the reports keep
+    // coming. The handler ignores an error the display already holds, and this is the task the Error frame arrives on.
+    if (present && boiler_report::showsTrip(diagnostics))
+        controller->onControllerError(ERROR_CODE_RUNAWAY);
 }
 
 void BoilerTelemetryPlugin::onError() {

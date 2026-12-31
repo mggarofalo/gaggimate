@@ -154,6 +154,8 @@ class GaggiMateClient {
         if (_errorCb)
             _errorCb(code);
     }
+    // Sim only: the controller trips and its Error frame is lost: only the diagnostics say so.
+    void simulateSilentTrip() { _simTripped = true; }
     // Sim only: inject a physical button edge as if the controller board reported it.
     void simulateButton(uint8_t index, bool pressed) {
         if (_buttonCb)

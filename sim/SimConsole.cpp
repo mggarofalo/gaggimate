@@ -119,6 +119,9 @@ void run(const std::string &line) {
     } else if (command == "controller" && first == "diagnostics" && (second == "on" || second == "off")) {
         controller.getClientController()->simulateDiagnostics(second == "on");
         reply("ok");
+    } else if (command == "controller" && first == "trip") {
+        controller.getClientController()->simulateSilentTrip();
+        reply("ok");
     } else if (command == "controller" && first == "error" && !second.empty()) {
         controller.getClientController()->simulateError(atoi(second.c_str()));
         reply("ok");

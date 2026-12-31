@@ -6,7 +6,7 @@ Starts the simulator with a fresh data folder and its console (sim/README.md). T
 and raises errors on console commands, as the fork's controller firmware would. Checks the `bd` object in the fast
 status frame with and without diagnostics, the capped steam target and the setpoint the controller is sent, that a
 record appears after error 4 and only then, its content, that it is refused without pairing when pairing is required,
-and that old records are deleted. The specs are openspec/specs/boiler-telemetry, flight-recorder and
+that old records are deleted, and that a trip only the diagnostics show becomes error 4 and writes one record. The specs are openspec/specs/boiler-telemetry, flight-recorder and
 boiler-temperature-limits.
 
     pio run -e display-sim
@@ -211,6 +211,34 @@ def retention(device):
     check(status == 200 and b"id=5 error=4" in body, "record 5 names itself", body[:80])
 
 
+def controller_error(device):
+    return json.loads(device.request("GET", "/api/settings")[1])["controllerError"]
+
+
+def a_trip_whose_error_frame_is_lost(device):
+    section("A trip the controller reports only in its diagnostics")
+    device.stop()
+    device.start()
+    before = [record[0] for record in records(device)[1]]
+    check(controller_error(device) == 0, "no error to begin with", controller_error(device))
+    device.console("controller trip")  # diagnostics are off after a restart, as from stock firmware
+    time.sleep(1.2)
+    check(controller_error(device) == 0, "a trip no report shows changes nothing", controller_error(device))
+    check([record[0] for record in records(device)[1]] == before, "and writes no record")
+
+    device.console("controller diagnostics on")
+    time.sleep(1.5)
+    check(controller_error(device) == 4, "reports that show the trip make it error 4", controller_error(device))
+    listed = [record[0] for record in records(device)[1]]
+    check(listed[-1:] == [before[-1] + 1] and len(listed) == len(before) + 1, "and one record is written", listed)
+    text = device.request("GET", f"{ROUTE}?id={listed[-1]}")[1].decode()
+    rows = rows_of(text)
+    check(any(row[10] == "" for row in rows) and rows[-1][10] == "1",
+          "holding the reports from before the trip and those that show it", rows[-1:])
+    time.sleep(1.5)
+    check([record[0] for record in records(device)[1]] == listed, "further reports of the trip start no other record")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--program", default=sim.ROOT / ".pio" / "build" / "display-sim" / "program", type=pathlib.Path)
@@ -234,6 +262,7 @@ def main():
         a_record_after_a_thermal_error(device)
         pairing(device)
         retention(device)
+        a_trip_whose_error_frame_is_lost(device)
     finally:
         device.stop()
         shutil.rmtree(workdir, ignore_errors=True)
