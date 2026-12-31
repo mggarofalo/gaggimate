@@ -60,6 +60,13 @@ void WebUIPlugin::setup(Controller *_controller, PluginManager *_pluginManager) 
         OTA_DISPLAY_FIRMWARE, OTA_DISPLAY_FILESYSTEM, "board-firmware.bin");
     pluginManager->on("controller:wifi:connect", [this](Event const &event) {
         apMode = event.getInt("AP");
+        // Fork (spec wifi-rejoin): the display left setup mode after the server started. start() returns early
+        // then, and the catch-all DNS would go on answering every name, now to the home network.
+        if (!apMode && dnsServer != nullptr) {
+            dnsServer->stop();
+            dnsServer.reset();
+            ESP_LOGI("WebUIPlugin", "Stopped catchall DNS: no longer in setup mode");
+        }
         start();
     });
     // Intentionally do NOT stop the server on a WiFi disconnect: the listen

@@ -570,6 +570,7 @@ void Controller::setupWifi() {
             startTimeSync();
         } else {
             WiFi.disconnect(true, true);
+            wifiRejoin.arm(millis()); // fork: keep trying from setup mode, see WifiRejoin.h
             ESP_LOGI(LOG_TAG, "Timed out while connecting to WiFi");
             Serial.println("Timed out while connecting to WiFi");
         }
@@ -616,8 +617,10 @@ void Controller::loop() {
         wifiDisconnectedPending = false;
         pluginManager->trigger("controller:wifi:disconnect");
     }
+    retryHomeWifi(); // fork: a display that missed the boot window keeps trying
     if (wifiConnectedPending) {
         wifiConnectedPending = false;
+        leaveAccessPoint(); // fork: a late join ends setup mode, so the event below says AP=0
         pluginManager->trigger("controller:wifi:connect", "AP", isApConnection ? 1 : 0);
     }
 
