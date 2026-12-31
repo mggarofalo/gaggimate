@@ -46,7 +46,7 @@ class BoilerTelemetryPlugin : public Plugin, private flight_recorder::Sink {
     // flight_recorder::Sink, called by the writer.
     bool begin(flight_recorder::RecordInfo &info) override;
     bool write(const char *data, size_t length) override;
-    bool sync() override;
+    size_t sync() override;
     void end() override;
 
     Controller *controller = nullptr;
