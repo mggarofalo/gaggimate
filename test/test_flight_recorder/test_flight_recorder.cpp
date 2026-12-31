@@ -76,6 +76,15 @@ Report report(uint32_t ms) {
     return r;
 }
 
+// A report from a controller that has tripped: it says so by the trip reason, or by the fault bit alone.
+Report trippedReport(uint32_t ms, bool byReason) {
+    Report r = report(ms);
+    r.hasDiagnostics = true;
+    r.diagnostics.tripReason = byReason ? 1 : 0;
+    r.diagnostics.faults = byReason ? 0 : boiler_report::FAULT_OVER_TEMPERATURE;
+    return r;
+}
+
 void addReports(Recorder &recorder, uint32_t from, size_t count) {
     for (size_t i = 0; i < count; i++)
         recorder.add(report(from + static_cast<uint32_t>(i)));
@@ -121,7 +130,7 @@ void test_nothing_is_written_without_a_trip() {
 
 void test_a_trip_writes_the_ring_and_syncs_in_one_service() {
     addReports(*recorder, 1000, 300);
-    TEST_ASSERT_TRUE(recorder->trip(5000));
+    TEST_ASSERT_TRUE(recorder->trip(5000) == Trip::Started);
     writer->service(*recorder, *sink);
     TEST_ASSERT_EQUAL_INT(1, sink->begins);
     TEST_ASSERT_EQUAL_INT(1, sink->syncs);
@@ -133,20 +142,84 @@ void test_a_trip_writes_the_ring_and_syncs_in_one_service() {
     TEST_ASSERT_TRUE(writer->isOpen());
 }
 
-void test_a_trip_with_an_empty_ring_still_makes_a_record() {
-    TEST_ASSERT_TRUE(recorder->trip(5));
+void test_a_trip_writes_the_header_first() {
+    addReports(*recorder, 0, 1);
+    TEST_ASSERT_TRUE(recorder->trip(5) == Trip::Started);
     writer->service(*recorder, *sink);
-    TEST_ASSERT_EQUAL_INT(1, sink->begins);
-    TEST_ASSERT_EQUAL_INT(1, sink->syncs);
-    TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find("# gaggimate flight record v1\n"));
+    TEST_ASSERT_EQUAL_size_t(0, sink->synced.find("# gaggimate flight record v1\n"));
     TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find("id=7 error=4 trip_ms=5 utc=unknown offset=8"));
+}
+
+// --- a trip that was latched before the display could see it ---
+
+void test_a_trip_with_an_empty_ring_makes_no_record() {
+    TEST_ASSERT_TRUE(recorder->trip(5) == Trip::NoHistory);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(0, sink->begins);
+    TEST_ASSERT_FALSE(recorder->recording());
+}
+
+// The display restarted while the controller stayed tripped: every report it has says so.
+void test_a_ring_of_tripped_reports_makes_no_record() {
+    for (uint32_t i = 0; i < 40; i++)
+        recorder->add(trippedReport(i, i % 2 == 0)); // by the reason, or by the fault bit alone
+    TEST_ASSERT_TRUE(recorder->trip(50) == Trip::NoHistory);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(0, sink->begins);
+    for (uint32_t i = 40; i < 60; i++)
+        recorder->add(trippedReport(i, true));
+    writer->service(*recorder, *sink); // and later reports do not start one
+    TEST_ASSERT_EQUAL_INT(0, sink->begins);
+}
+
+void test_one_report_from_before_the_trip_is_enough() {
+    Report healthy = report(0);
+    healthy.hasDiagnostics = true;
+    healthy.diagnostics.faults = 1 | 2; // failed reads and a sensor in error are not the trip
+    recorder->add(healthy);
+    for (uint32_t i = 1; i < 5; i++)
+        recorder->add(trippedReport(i, true));
+    TEST_ASSERT_TRUE(recorder->trip(9) == Trip::Started);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_size_t(5, sink->rows().size());
+}
+
+void test_history_that_has_left_the_ring_does_not_count() {
+    addReports(*recorder, 0, 10);
+    for (uint32_t i = 0; i < RING_REPORTS; i++)
+        recorder->add(trippedReport(10 + i, true));
+    TEST_ASSERT_TRUE(recorder->trip(1) == Trip::NoHistory);
+}
+
+void test_reports_without_diagnostics_count_as_history() { // stock controller firmware
+    addReports(*recorder, 0, 3);
+    TEST_ASSERT_TRUE(recorder->trip(1) == Trip::Started);
+}
+
+void test_what_shows_a_trip() {
+    Diagnostics d;
+    TEST_ASSERT_FALSE(boiler_report::showsTrip(d));
+    d.faults = 1 | 2 | 8;
+    TEST_ASSERT_FALSE(boiler_report::showsTrip(d));
+    d.faults = 4;
+    TEST_ASSERT_TRUE(boiler_report::showsTrip(d));
+    d.faults = 0;
+    for (uint8_t reason = 1; reason <= 3; reason++) { // over temperature, sensor fault, autotune abort
+        d.tripReason = reason;
+        TEST_ASSERT_TRUE(boiler_report::showsTrip(d));
+    }
+    Report stale = trippedReport(0, true);
+    stale.hasDiagnostics = false; // the diagnostics of a report that carried none mean nothing
+    TEST_ASSERT_TRUE(precedesTrip(stale));
+    TEST_ASSERT_FALSE(precedesTrip(trippedReport(0, true)));
+    TEST_ASSERT_FALSE(precedesTrip(trippedReport(0, false)));
 }
 
 void test_a_second_trip_while_recording_does_not_start_another_record() {
     addReports(*recorder, 0, 10);
-    TEST_ASSERT_TRUE(recorder->trip(1));
+    TEST_ASSERT_TRUE(recorder->trip(1) == Trip::Started);
     writer->service(*recorder, *sink);
-    TEST_ASSERT_FALSE(recorder->trip(2));
+    TEST_ASSERT_TRUE(recorder->trip(2) == Trip::AlreadyRecording);
     addReports(*recorder, 10, 5);
     writer->service(*recorder, *sink);
     TEST_ASSERT_EQUAL_INT(1, sink->begins);
@@ -229,12 +302,13 @@ void test_the_record_ends_after_the_post_trip_reports() {
 }
 
 void test_a_finished_record_lets_the_next_trip_start_a_new_one() {
+    addReports(*recorder, 0, 1);
     recorder->trip(1);
     writer->service(*recorder, *sink);
     addReports(*recorder, 0, POST_TRIP_REPORTS);
     writer->service(*recorder, *sink);
     TEST_ASSERT_FALSE(recorder->recording());
-    TEST_ASSERT_TRUE(recorder->trip(9));
+    TEST_ASSERT_TRUE(recorder->trip(9) == Trip::Started);
     writer->service(*recorder, *sink);
     TEST_ASSERT_EQUAL_INT(2, sink->begins);
 }
@@ -247,9 +321,12 @@ void test_a_record_never_passes_its_size_limit() {
     wide.diagnostics.rawTemperature = wide.diagnostics.setpoint = wide.diagnostics.peakSinceTrip = -5000.0f;
     wide.diagnostics.heaterOnFraction = -5000.0f;
     wide.diagnostics.faults = wide.diagnostics.tripReason = 255;
-    for (size_t i = 0; i < RING_REPORTS; i++)
+    Report before = wide; // one report from before the trip, or there is no record
+    before.diagnostics.faults = before.diagnostics.tripReason = 0;
+    recorder->add(before);
+    for (size_t i = 1; i < RING_REPORTS; i++)
         recorder->add(wide);
-    recorder->trip(1);
+    TEST_ASSERT_TRUE(recorder->trip(1) == Trip::Started);
     writer->service(*recorder, *sink);
     for (size_t i = 0; i < POST_TRIP_REPORTS && recorder->recording(); i += 4) {
         for (int j = 0; j < 4; j++)
@@ -540,7 +617,13 @@ int main(int, char **) {
     RUN_TEST(test_only_the_thermal_error_starts_a_record);
     RUN_TEST(test_nothing_is_written_without_a_trip);
     RUN_TEST(test_a_trip_writes_the_ring_and_syncs_in_one_service);
-    RUN_TEST(test_a_trip_with_an_empty_ring_still_makes_a_record);
+    RUN_TEST(test_a_trip_writes_the_header_first);
+    RUN_TEST(test_a_trip_with_an_empty_ring_makes_no_record);
+    RUN_TEST(test_a_ring_of_tripped_reports_makes_no_record);
+    RUN_TEST(test_one_report_from_before_the_trip_is_enough);
+    RUN_TEST(test_history_that_has_left_the_ring_does_not_count);
+    RUN_TEST(test_reports_without_diagnostics_count_as_history);
+    RUN_TEST(test_what_shows_a_trip);
     RUN_TEST(test_a_second_trip_while_recording_does_not_start_another_record);
     RUN_TEST(test_the_ring_keeps_the_newest_reports_oldest_first);
     RUN_TEST(test_take_hands_out_each_report_once);
