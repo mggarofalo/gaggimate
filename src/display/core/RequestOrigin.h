@@ -16,10 +16,13 @@ inline bool requestOriginAllowed(AsyncWebServerRequest *request, const Settings 
     if (origin.isEmpty())
         return true;
     const std::string name = settings.getMdnsName().c_str();
+    // The access point's address is a routable public one, so it names this device only while the access point is up.
+    // The mode is read on every request: the access point can come and go while the display runs.
+    const bool accessPointUp = (WiFi.getMode() & WIFI_MODE_AP) != 0;
+    const std::string accessPoint = accessPointUp ? WIFI_AP_IP.toString().c_str() : "";
     // localhost: the phone app's web view and the desktop simulator.
-    return origin_policy::isAllowed(origin.c_str(),
-                                    {name, name + ".local", WiFi.localIP().toString().c_str(), WIFI_AP_IP.toString().c_str(),
-                                     "localhost", settings.getAllowedOrigin().c_str()});
+    return origin_policy::isAllowed(origin.c_str(), {name, name + ".local", WiFi.localIP().toString().c_str(), accessPoint,
+                                                     "localhost", settings.getAllowedOrigin().c_str()});
 }
 
 #endif // REQUESTORIGIN_H

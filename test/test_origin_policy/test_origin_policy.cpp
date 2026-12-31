@@ -22,6 +22,15 @@ void test_device_names_and_addresses_pass() {
     TEST_ASSERT_TRUE(isAllowed("http://4.4.4.1", DEVICE));
 }
 
+// The access point's address is listed only while the access point is up (RequestOrigin.h): 4.4.4.1 is a public
+// address, and on the home network it is somebody else's.
+void test_the_access_point_address_is_refused_when_it_is_not_listed() {
+    const std::vector<std::string> onHomeNetwork = {"gaggimate", "gaggimate.local", "192.168.1.50", "", "localhost", ""};
+    TEST_ASSERT_FALSE(isAllowed("http://4.4.4.1", onHomeNetwork));
+    TEST_ASSERT_TRUE(isAllowed("http://192.168.1.50", onHomeNetwork));
+    TEST_ASSERT_TRUE(isAllowed("http://gaggimate.local", onHomeNetwork));
+}
+
 void test_host_compare_ignores_case_scheme_and_port() {
     TEST_ASSERT_TRUE(isAllowed("http://GaggiMate.LOCAL", DEVICE));
     TEST_ASSERT_TRUE(isAllowed("http://localhost:8080", DEVICE));
@@ -62,6 +71,7 @@ int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_no_origin_passes);
     RUN_TEST(test_device_names_and_addresses_pass);
+    RUN_TEST(test_the_access_point_address_is_refused_when_it_is_not_listed);
     RUN_TEST(test_host_compare_ignores_case_scheme_and_port);
     RUN_TEST(test_foreign_origins_are_refused);
     RUN_TEST(test_opaque_and_malformed_origins_are_refused);
