@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <peripherals/NtcThermistor.h>
+#include <peripherals/SetpointLimit.h>
 #include <utility>
 
 constexpr uint32_t ADDON_GEARPUMP = 7;
@@ -260,6 +261,7 @@ void GaggiMateController::setup() {
             return;
         Heater *target = index == 0 ? this->heater.get() : this->heater2.get();
         handlePing();
+        setpoint = acceptedBoilerSetpoint(setpoint); // Fork: never trust the sender (SetpointLimit.h)
         if (errorState != ERROR_CODE_NONE || _comms.isUartUpdating()) {
             return;
         }
