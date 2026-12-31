@@ -51,11 +51,14 @@ void GaggiMateServer::init(const String &deviceName, const String &hardware, con
                  static_cast<unsigned>(_uartBaud));
     }
 
-    if (xTaskCreatePinnedToCore(pumpTask, "GaggiMateServer", 4096, this, 1, &_taskHandle, 0) != pdPASS) {
+    if (xTaskCreatePinnedToCore(pumpTask, "GaggiMateServer", PUMP_TASK_STACK, this, 1, &_taskHandle, 0) != pdPASS) {
         _taskHandle = nullptr;
         ESP_LOGE("GaggiMateServer", "Failed to create pump task; comms will not run");
         return;
     }
+    // Fork: senders and the BLE host task only wake this task, as on the display. Pumping on the caller's stack put
+    // the whole send path (about 1,350 bytes) on the 3,072-byte thermocouple, heater and button tasks (FORK.md).
+    _endpoint.setPumpTask(_taskHandle);
     if (_uart) {
         TaskHandle_t task = _taskHandle;
         _uartPort->onReceive([task]() { xTaskNotifyGive(task); });
@@ -82,7 +85,7 @@ void GaggiMateServer::pumpTask(void *arg) {
         if (self->_uart)
             self->_uart->loop();
         self->_endpoint.loop();
-        // Woken early by UART RX; the timeout paces keepalives and the retransmit check.
+        // Woken at once by a send, an ACK or UART RX; the timeout paces keepalives and the retransmit check.
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(15));
     }
 }
