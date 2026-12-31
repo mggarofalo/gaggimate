@@ -5,6 +5,9 @@
 
 #include "ControllerFault.h"
 
+#include <atomic>
+#include <thread>
+
 void setUp() {}
 void tearDown() {}
 
@@ -82,6 +85,31 @@ void test_a_thermal_fault_survives_every_later_event() {
     }
 }
 
+// Two tasks send pings and ping timeouts as fast as they can while a third raises a thermal fault. With a state
+// that was tested and then assigned, one of them could write NONE or TIMEOUT over the fault.
+void test_a_thermal_fault_survives_pings_and_timeouts_from_other_threads() {
+    for (int round = 0; round < 200; round++) {
+        ControllerFault fault;
+        std::atomic<bool> stop{false};
+        std::thread pings([&] {
+            while (!stop)
+                fault.pingReceived();
+        });
+        std::thread timeouts([&] {
+            while (!stop)
+                fault.pingTimedOut();
+        });
+        std::this_thread::yield();
+        TEST_ASSERT_TRUE(fault.thermalFault());
+        for (int i = 0; i < 2000; i++)
+            TEST_ASSERT_EQUAL(ERROR_CODE_RUNAWAY, fault.code());
+        stop = true;
+        pings.join();
+        timeouts.join();
+        TEST_ASSERT_EQUAL(ERROR_CODE_RUNAWAY, fault.code());
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_a_new_controller_has_no_error);
@@ -93,5 +121,6 @@ int main(int, char **) {
     RUN_TEST(test_a_ping_does_not_clear_a_thermal_fault);
     RUN_TEST(test_a_ping_timeout_does_not_replace_a_thermal_fault);
     RUN_TEST(test_a_thermal_fault_survives_every_later_event);
+    RUN_TEST(test_a_thermal_fault_survives_pings_and_timeouts_from_other_threads);
     return UNITY_END();
 }
