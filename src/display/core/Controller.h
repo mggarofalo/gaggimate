@@ -208,6 +208,7 @@ class Controller {
     // the legacy INFO characteristic contents (hardware/version/capabilities).
     void onIncompatibleController(const String &infoJson);
     void setupWifi();
+    void startTimeSync();
 
     // Functional methods
     void updateControl();
