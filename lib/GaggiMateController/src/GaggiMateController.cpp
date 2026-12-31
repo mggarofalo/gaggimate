@@ -577,12 +577,12 @@ void GaggiMateController::handlePingTimeout() {
 
 void GaggiMateController::thermalRunawayShutdown(TripReason reason) {
     thermalTrip.record(reason);
-    if (errorState == ERROR_CODE_RUNAWAY)
+    // The fault is raised before the outputs are stopped, so no handler accepts a command in between.
+    if (!errorState.thermalFault())
         return;
     ESP_LOGE(LOG_TAG, "Thermal runaway detected! Turning off heater and pump!\n");
     // Turn off the heater and pump immediately
     stopOutputs();
-    errorState.thermalFault();
     _comms.sendError(ERROR_CODE_RUNAWAY);
 }
 
