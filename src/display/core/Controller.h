@@ -10,6 +10,7 @@
 #include <display/core/ButtonHandler.h>
 #include <display/core/ProfileManager.h>
 #include <display/core/WarningManager.h>
+#include <display/core/WifiRejoin.h>
 #include <display/core/process/Process.h>
 #include <display/drivers/Driver.h>
 #include <memory>
@@ -209,6 +210,9 @@ class Controller {
     void onIncompatibleController(const String &infoJson);
     void setupWifi();
     void startTimeSync();
+    // Fork (spec wifi-rejoin), defined in ControllerWifiRejoin.cpp.
+    void retryHomeWifi();
+    void leaveAccessPoint();
 
     // Functional methods
     void updateControl();
@@ -315,6 +319,7 @@ class Controller {
     bool updating = false;
     bool autotuning = false;
     bool isApConnection = false;
+    wifi_rejoin::Rejoin wifiRejoin; // fork: armed when the boot window is missed with credentials stored
     // WiFi up/down is signalled (flag only) from the Arduino WiFi event task and
     // acted on in loop(): doing server/socket/mDNS start-stop in that small-stack
     // callback corrupted the heap under load. See setupWifi() + loop().
