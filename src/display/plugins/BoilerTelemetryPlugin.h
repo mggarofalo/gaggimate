@@ -18,6 +18,7 @@
 //  - publishes the controller's diagnostics on the web socket, as `bd` in the fast status frame;
 //  - keeps the recent reports in memory and, on a thermal error, writes them to the internal filesystem and appends
 //    what follows; serves the records at GET /api/flight-records.
+//  - takes a report whose diagnostics show a trip as the controller's thermal error, in case its Error frame was lost.
 // The rules are in display/core/BoilerReport.h and FlightRecorder.h. This class ties them to the controller link, a
 // writer task, LittleFS and the web server. Nothing here waits on the filesystem except the writer task and the two
 // HTTP handlers.
