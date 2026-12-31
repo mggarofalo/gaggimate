@@ -584,21 +584,9 @@ void GaggiMateController::thermalRunawayShutdown(TripReason reason) {
     thermalTrip.record(reason);
     if (errorState == ERROR_CODE_RUNAWAY)
         return;
-    clearRetainedOutputDemands();
     ESP_LOGE(LOG_TAG, "Thermal runaway detected! Turning off heater and pump!\n");
     // Turn off the heater and pump immediately
-    this->heater->stop();
-    this->pump->setPower(0);
-    this->valve->set(false);
-    if (_config.capabilites.dualBoiler) {
-        this->heater2->stop();
-        this->refill->set(false);
-        this->aux->set(false);
-        if (baristaLight)
-            baristaLight->stop();
-    } else {
-        this->alt->set(false);
-    }
+    stopOutputs();
     errorState = ERROR_CODE_RUNAWAY;
     _comms.sendError(ERROR_CODE_RUNAWAY);
 }
