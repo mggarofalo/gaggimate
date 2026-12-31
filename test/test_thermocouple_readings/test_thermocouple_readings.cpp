@@ -63,15 +63,53 @@ void test_new_readings_are_in_the_error_state_until_a_good_sample() {
     TEST_ASSERT_FALSE(readings.isErrorState());
 }
 
-// The filter starts at 0 and takes a fifth of each new sample.
+// The first good sample is the temperature; each later one moves it a fifth of the way.
 void test_good_samples_are_filtered() {
     ThermocoupleReadings readings;
     readings.accept(100.0f);
-    TEST_ASSERT_EQUAL_FLOAT(20.0f, readings.temperature());
-    readings.accept(100.0f);
-    TEST_ASSERT_EQUAL_FLOAT(36.0f, readings.temperature());
-    settle(readings, 100.0f);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 100.0f, readings.temperature());
+    TEST_ASSERT_EQUAL_FLOAT(100.0f, readings.temperature());
+    readings.accept(110.0f);
+    TEST_ASSERT_EQUAL_FLOAT(102.0f, readings.temperature());
+    readings.accept(110.0f);
+    TEST_ASSERT_EQUAL_FLOAT(103.6f, readings.temperature());
+}
+
+// After a restart the first sample is all there is: a boiler already over the limit trips on it.
+void test_a_first_sample_above_170_trips_at_once() {
+    ThermocoupleReadings readings;
+    readings.accept(175.0f);
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    TEST_ASSERT_EQUAL_FLOAT(175.0f, readings.temperature());
+    TEST_ASSERT_EQUAL_FLOAT(175.0f, readings.diagnostics().peakSinceTrip);
+}
+
+void test_a_first_sample_at_the_limit_does_not_trip() {
+    ThermocoupleReadings readings;
+    readings.accept(170.0f);
+    TEST_ASSERT_FALSE(readings.overTemperature());
+}
+
+// Failed reads do not start the filter: the first good sample after them does.
+void test_failed_reads_before_the_first_good_sample_do_not_seed_the_filter() {
+    ThermocoupleReadings readings;
+    for (float failed : {0.0f, -3.0f, NOT_A_NUMBER}) {
+        TEST_ASSERT_FALSE(readings.accept(failed));
+        TEST_ASSERT_TRUE(readings.isErrorState());
+        TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
+    }
+    TEST_ASSERT_TRUE(readings.accept(95.0f));
+    TEST_ASSERT_FALSE(readings.isErrorState());
+    TEST_ASSERT_EQUAL_FLOAT(95.0f, readings.temperature());
+}
+
+// Positive infinity trips without becoming the temperature, and the first finite sample after it seeds the filter.
+void test_an_infinite_first_sample_trips_and_the_next_good_one_seeds_the_filter() {
+    ThermocoupleReadings readings;
+    readings.accept(INF);
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.filteredTemperature());
+    readings.accept(120.0f);
+    TEST_ASSERT_EQUAL_FLOAT(120.0f, readings.filteredTemperature());
 }
 
 void test_a_failed_read_leaves_the_temperature_alone() {
@@ -346,6 +384,10 @@ int main(int, char **) {
     RUN_TEST(test_the_window_is_20_reads_and_half_may_fail);
     RUN_TEST(test_new_readings_are_in_the_error_state_until_a_good_sample);
     RUN_TEST(test_good_samples_are_filtered);
+    RUN_TEST(test_a_first_sample_above_170_trips_at_once);
+    RUN_TEST(test_a_first_sample_at_the_limit_does_not_trip);
+    RUN_TEST(test_failed_reads_before_the_first_good_sample_do_not_seed_the_filter);
+    RUN_TEST(test_an_infinite_first_sample_trips_and_the_next_good_one_seeds_the_filter);
     RUN_TEST(test_a_failed_read_leaves_the_temperature_alone);
     RUN_TEST(test_half_the_window_failing_is_an_error_and_stops_the_loop);
     RUN_TEST(test_failed_reads_leave_the_window_after_20_samples);
