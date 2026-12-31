@@ -1,4 +1,5 @@
 #include "Endpoint.h"
+#include "AckFrame.h"
 #include <cstring>
 #include <esp_log.h>
 #include <pb_decode.h>
@@ -137,13 +138,10 @@ bool Endpoint::encodeFrame(const gm::Frame &frame, uint8_t *buf, size_t bufSize,
 }
 
 void Endpoint::sendAck(uint32_t id) {
-    gm::Frame frame = gaggimate_Frame_init_zero;
-    frame.id = 0; // ACKs are never themselves acknowledged
-    frame.ack = id;
-    frame.payloads_count = 0;
-    uint8_t buf[16];
-    size_t len = 0;
-    if (encodeFrame(frame, buf, sizeof(buf), &len))
+    // Fork: no Frame here. This runs on the BLE host task, whose stack a Frame-sized local overflowed (FORK.md).
+    uint8_t buf[gm_proto::ACK_FRAME_MAX_BYTES];
+    const size_t len = gm_proto::encodeAckFrame(id, buf, sizeof(buf)); // id 0: ACKs are never themselves acknowledged
+    if (len > 0)
         _transport.send(buf, len);
 }
 
