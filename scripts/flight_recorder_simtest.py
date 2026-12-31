@@ -6,7 +6,8 @@ Starts the simulator with a fresh data folder and its console (sim/README.md). T
 and raises errors on console commands, as the fork's controller firmware would. Checks the `bd` object in the fast
 status frame with and without diagnostics, the capped steam target and the setpoint the controller is sent, that a
 record appears after error 4 and only then, its content, that it is refused without pairing when pairing is required,
-that old records are deleted, and that a trip only the diagnostics show becomes error 4 and writes one record. The specs are openspec/specs/boiler-telemetry, flight-recorder and
+that old records are deleted, that a trip only the diagnostics show becomes error 4 and writes one record, and that
+a file holding no record is neither listed nor allowed to push a record out. The specs are openspec/specs/boiler-telemetry, flight-recorder and
 boiler-temperature-limits.
 
     pio run -e display-sim
@@ -239,6 +240,23 @@ def a_trip_whose_error_frame_is_lost(device):
     check([record[0] for record in records(device)[1]] == listed, "further reports of the trip start no other record")
 
 
+def files_that_hold_no_record(device):
+    section("Files that hold no record")
+    folder = device.workdir / "sim_data" / "littlefs" / "fr"
+    ids = lambda: [record[0] for record in records(device)[1]]  # noqa: E731
+    before = ids()
+    (folder / "90.csv").write_text("")  # what a reset before the first sync leaves
+    check(ids() == before, "an empty file is not listed", ids())
+    check(device.request("GET", ROUTE + "?id=90")[0] == 404, "and is not served")
+    device.stop()
+    (folder / "91.csv").write_text("not a record\n")
+    device.start()
+    kept = before[-4:]  # the record that was open at the restart may have been a fifth
+    check(ids() == kept, "after a restart the newest four records are all still there", ids())
+    left = sorted(path.name for path in folder.iterdir())
+    check(left == [f"{record}.csv" for record in kept], "and the files that held none are deleted", left)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--program", default=sim.ROOT / ".pio" / "build" / "display-sim" / "program", type=pathlib.Path)
@@ -263,6 +281,7 @@ def main():
         pairing(device)
         retention(device)
         a_trip_whose_error_frame_is_lost(device)
+        files_that_hold_no_record(device)
     finally:
         device.stop()
         shutil.rmtree(workdir, ignore_errors=True)
