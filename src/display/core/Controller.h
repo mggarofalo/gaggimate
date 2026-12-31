@@ -105,6 +105,8 @@ class Controller {
 #endif
     bool isErrorState() const { return error > 0; }
     int getError() const { return error; }
+    // Fork: what the controller's Error frame does. Runs on the comms dispatch task.
+    void onControllerError(int error);
     SystemState getSystemState() const;
     String getSystemStateMessage() const;
     // Drop the paired controller and pair with the next one found; safe from any task.

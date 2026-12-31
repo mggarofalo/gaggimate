@@ -362,24 +362,7 @@ void Controller::setupBluetooth() {
         buttons.setConfig(buttonConfig()); // settings may have changed since the last edge
         buttons.onRawState(index, pressed, millis());
     });
-    comms.onError([this](int error) {
-        // Autotune timeout = info-level, not runaway. Controller already
-        // preserved NVS PID. Clear autotuning flag, fire dedicated Web UI
-        // event. Don't latch this->error (would gate future setupBluetooth).
-        if (error == ERROR_CODE_AUTOTUNE_TIMEOUT) {
-            ESP_LOGW(LOG_TAG, "Autotune timed out — previous PID preserved");
-            autotuning = false;
-            pluginManager->trigger("controller:autotune:failed");
-            return;
-        }
-        if (error != ERROR_CODE_TIMEOUT && error != this->error) {
-            this->error = error;
-            deactivate();
-            setMode(MODE_STANDBY);
-            pluginManager->trigger(F("controller:error"));
-            ESP_LOGE(LOG_TAG, "Received error %d", error);
-        }
-    });
+    comms.onError([this](int error) { onControllerError(error); });
     comms.onAutotuneResult([this](float Kp, float Ki, float Kd, float Kf) {
         ESP_LOGI(LOG_TAG, "Received autotune values: Kp=%.3f, Ki=%.3f, Kd=%.3f, Kf=%.3f (combined)", Kp, Ki, Kd, Kf);
         // Guard: older controller firmware could emit zero/NaN gains (#672
@@ -471,6 +454,26 @@ void Controller::onSystemInfo(const char *hardware, const char *version, uint32_
         setMode(settings.getStartupMode());
     }
     pluginManager->trigger("controller:bluetooth:connect");
+}
+
+// Fork: the comms.onError handler as a method, so a trip read from the diagnostics takes the same path (FORK.md).
+void Controller::onControllerError(int error) {
+    // Autotune timeout = info-level, not runaway. Controller already
+    // preserved NVS PID. Clear autotuning flag, fire dedicated Web UI
+    // event. Don't latch this->error (would gate future setupBluetooth).
+    if (error == ERROR_CODE_AUTOTUNE_TIMEOUT) {
+        ESP_LOGW(LOG_TAG, "Autotune timed out — previous PID preserved");
+        autotuning = false;
+        pluginManager->trigger("controller:autotune:failed");
+        return;
+    }
+    if (error != ERROR_CODE_TIMEOUT && error != this->error) {
+        this->error = error;
+        deactivate();
+        setMode(MODE_STANDBY);
+        pluginManager->trigger(F("controller:error"));
+        ESP_LOGE(LOG_TAG, "Received error %d", error);
+    }
 }
 
 void Controller::onIncompatibleController(const String &infoJson) {
