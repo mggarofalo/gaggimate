@@ -1,6 +1,7 @@
 #ifndef GAGGIMATECONTROLLER_H
 #define GAGGIMATECONTROLLER_H
 #include "ControllerConfig.h"
+#include "ControllerFault.h"
 #include "GaggiMateServer.h"
 #include <array>
 #include <atomic>
@@ -106,7 +107,7 @@ class GaggiMateController {
     unsigned long lastPingTime = 0;
     unsigned long lastLedHealthCheck = 0;
     unsigned long lastTankLevelSend = 0;
-    size_t errorState = ERROR_CODE_NONE;
+    ControllerFault errorState;
     TripRecord thermalTrip;              // why errorState became ERROR_CODE_RUNAWAY
     TrailingOnFraction heaterOnFraction; // of the brew heater, over the last sensor reports
 
