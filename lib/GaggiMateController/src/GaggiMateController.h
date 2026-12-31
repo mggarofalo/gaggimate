@@ -18,6 +18,7 @@
 #include <peripherals/PressureSensor.h>
 #include <peripherals/Pump.h>
 #include <peripherals/PwmLight.h>
+#include <peripherals/RepeatInterval.h>
 #include <peripherals/SimpleRelay.h>
 #include <peripherals/addons/GearpumpAddon.h>
 #include <vector>
@@ -108,6 +109,8 @@ class GaggiMateController {
     unsigned long lastLedHealthCheck = 0;
     unsigned long lastTankLevelSend = 0;
     ControllerFault errorState;
+    // Limits the main loop's "Error state" log line.
+    RepeatInterval errorStateLog{FAULT_LOG_INTERVAL_MS};
     TripRecord thermalTrip;              // why errorState became ERROR_CODE_RUNAWAY
     TrailingOnFraction heaterOnFraction; // of the brew heater, over the last sensor reports
 

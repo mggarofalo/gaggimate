@@ -1,6 +1,7 @@
 #ifndef MAX31855THERMOCOUPLE_H
 #define MAX31855THERMOCOUPLE_H
 
+#include "RepeatInterval.h"
 #include "TaskStack.h"
 #include "TemperatureSensor.h"
 #include "ThermocoupleReadings.h"
@@ -30,6 +31,8 @@ class Max31855Thermocouple : public TemperatureSensor {
     xTaskHandle taskHandle;
 
     ThermocoupleReadings readings;
+    RepeatInterval sensorFailedLog{FAULT_LOG_INTERVAL_MS};
+    RepeatInterval overTemperatureLog{FAULT_LOG_INTERVAL_MS};
 
     int csPin = 0;
     int misoPin = 0;
