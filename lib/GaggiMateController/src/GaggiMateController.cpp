@@ -640,6 +640,7 @@ void GaggiMateController::sendSensorData() {
     p.content.sensor.pump_power = pumpPower;
     p.content.sensor.water_pumped = waterPumped;
     if (heater) {
+        const TripReason recordedTrip = thermalTrip.first(); // before the diagnostics: see reportedTripReason
         const SensorDiagnostics sensor = this->brewTemperature->diagnostics();
         const uint32_t now = millis();
         gaggimate_BoilerDiagnostics &diagnostics = p.content.sensor.diagnostics;
@@ -648,7 +649,7 @@ void GaggiMateController::sendSensorData() {
         diagnostics.setpoint = heater->getSetpoint();
         diagnostics.heater_on_fraction = heaterOnFraction.sample(now, heater->getOnTimeMs(now));
         diagnostics.faults = boilerFaultBits(sensor);
-        diagnostics.trip_reason = static_cast<gaggimate_TripReason>(thermalTrip.first());
+        diagnostics.trip_reason = static_cast<gaggimate_TripReason>(reportedTripReason(recordedTrip, sensor));
         diagnostics.peak_since_trip = sensor.peakSinceTrip;
     }
     batch[n++] = p;
@@ -761,13 +762,14 @@ void GaggiMateController::handleSerialCommand(char c) {
         }
         ESP_LOGI("Controller", "║  └─ Temperature: %.2f", heater->getSetpoint());
         ESP_LOGI("Controller", "║");
+        const TripReason recordedTrip = thermalTrip.first(); // before the diagnostics: see reportedTripReason
         const SensorDiagnostics sensor = brewTemperature->diagnostics();
         ESP_LOGI("Controller", "╠═ Diagnostics");
         ESP_LOGI("Controller", "║  ├─ Raw Temperature: %.2f", sensor.rawTemperature);
         ESP_LOGI("Controller", "║  ├─ Heater Power: %.2f", heater->getDutyCycle());
         ESP_LOGI("Controller", "║  ├─ Heater On Time (ms): %u", static_cast<unsigned>(heater->getOnTimeMs(millis())));
         ESP_LOGI("Controller", "║  ├─ Faults: %u", static_cast<unsigned>(boilerFaultBits(sensor)));
-        ESP_LOGI("Controller", "║  ├─ Trip Reason: %d", static_cast<int>(thermalTrip.first()));
+        ESP_LOGI("Controller", "║  ├─ Trip Reason: %d", static_cast<int>(reportedTripReason(recordedTrip, sensor)));
         ESP_LOGI("Controller", "║  └─ Peak Since Trip: %.2f", sensor.peakSinceTrip);
         ESP_LOGI("Controller", "║");
 
