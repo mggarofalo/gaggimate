@@ -27,33 +27,32 @@ void Max31855Thermocouple::setup() {
 }
 
 void Max31855Thermocouple::loop() {
-    if (readings.sensorFailed() || readings.overTemperature()) {
-        ESP_LOGE(LOG_TAG, "Thermocouple failure! Error Count: %d, Temperature: %.2f\n", readings.failedReads(),
-                 readings.filteredTemperature());
-        error_callback();
-        // A failed sensor is not read again. After an over-temperature trip the readings go on, so the published
-        // temperature follows the boiler; the trip holds until restart and is reported again on every cycle.
-        if (readings.sensorFailed())
-            return;
-    }
+    runThermocoupleCycle(
+        readings,
+        [this]() {
+            float temp;
+            int status = max31855->read();
+            if (status != STATUS_OK) {
+                ESP_LOGE(LOG_TAG, "Failed to read temperature: %d\n", status);
+                temp = 0.0f;
+            } else {
+                temp = max31855->getTemperature();
+            }
 
-    float temp;
-    int status = max31855->read();
-    if (status != STATUS_OK) {
-        ESP_LOGE(LOG_TAG, "Failed to read temperature: %d\n", status);
-        temp = 0.0f;
-    } else {
-        temp = max31855->getTemperature();
-    }
-
-    if (temp <= 0.0f) {
-        ESP_LOGE(LOG_TAG, "Temperature reported below 0°C: %.2f\n", temp);
-    }
-
-    if (!readings.accept(temp))
-        return;
-    ESP_LOGV(LOG_TAG, "Updated temperature: %2f\n", readings.filteredTemperature());
-    callback(readings.filteredTemperature());
+            if (temp <= 0.0f) {
+                ESP_LOGE(LOG_TAG, "Temperature reported below 0°C: %.2f\n", temp);
+            }
+            return temp;
+        },
+        [this](float filtered) {
+            ESP_LOGV(LOG_TAG, "Updated temperature: %2f\n", filtered);
+            callback(filtered);
+        },
+        [this]() {
+            ESP_LOGE(LOG_TAG, "Thermocouple failure! Error Count: %d, Temperature: %.2f\n", readings.failedReads(),
+                     readings.filteredTemperature());
+            error_callback();
+        });
 }
 
 [[noreturn]] void Max31855Thermocouple::monitorTask(void *arg) {

@@ -71,4 +71,22 @@ class ThermocoupleReadings {
     OverTemperatureLatch latch;
 };
 
+// One cycle of the thermocouple loop, which runs every MAX31855_UPDATE_INTERVAL. `readSample()` returns the
+// sample in °C (zero or below for a failed read), `onTemperature(filtered)` is called after a good sample, and
+// `onFault()` is called while the sensor has failed or the over-temperature latch is tripped, once per cycle.
+// A failed sensor is not read again.
+template <typename ReadSample, typename OnTemperature, typename OnFault>
+void runThermocoupleCycle(ThermocoupleReadings &readings, ReadSample &&readSample, OnTemperature &&onTemperature,
+                          OnFault &&onFault) {
+    if (readings.sensorFailed() || readings.overTemperature()) {
+        onFault();
+        // After an over-temperature trip the readings go on, so the published temperature follows the boiler; the
+        // trip holds until restart and is reported again on every cycle.
+        if (readings.sensorFailed())
+            return;
+    }
+    if (readings.accept(readSample()))
+        onTemperature(readings.filteredTemperature());
+}
+
 #endif // THERMOCOUPLEREADINGS_H
