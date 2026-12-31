@@ -23,7 +23,7 @@ void Max31855Thermocouple::setup() {
     max31855->begin();
     max31855->setSPIspeed(1000000);
 
-    xTaskCreate(monitorTask, "Max31855Thermocouple::monitor", configMINIMAL_STACK_SIZE * 4, this, 1, &taskHandle);
+    xTaskCreate(monitorTask, "Max31855Thermocouple::monitor", PERIPHERAL_TASK_STACK, this, 1, &taskHandle);
 }
 
 void Max31855Thermocouple::loop() {

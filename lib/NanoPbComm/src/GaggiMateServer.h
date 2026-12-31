@@ -79,6 +79,9 @@ class GaggiMateServer {
     // Fork: least stack the BLE host task has had free since boot, and the stack's size, in bytes.
     size_t bleHostStackMinFree() const { return BleServerTransport::hostStackMinFree(); }
     size_t bleHostStackSize() const { return BleServerTransport::hostStackSize(); }
+    // Fork: the same for the task that runs the send pump.
+    size_t pumpStackMinFree() const { return _taskHandle != nullptr ? uxTaskGetStackHighWaterMark(_taskHandle) : 0; }
+    size_t pumpStackSize() const { return PUMP_TASK_STACK; }
 
     // Send a pre-built payload / batch of payloads (one frame).
     void send(const gm::Payload &payload) { _endpoint.send(payload); }

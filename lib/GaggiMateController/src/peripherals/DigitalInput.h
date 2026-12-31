@@ -1,6 +1,7 @@
 #ifndef DIGITALINPUT_H
 #define DIGITALINPUT_H
 
+#include "TaskStack.h"
 #include <Arduino.h>
 
 constexpr int INPUT_CHECK_INTERVAL_MS = 100;
@@ -13,6 +14,7 @@ class DigitalInput {
     void setup();
     void loop();
     bool getState() const { return !_current_state; };
+    size_t taskStackMinFree() const { return ::taskStackMinFree(taskHandle); }
 
   private:
     uint8_t _pin;
@@ -21,7 +23,7 @@ class DigitalInput {
     uint8_t _stable_counter = 0;
     int _current_state = 2;
     int _last_state = 2;
-    xTaskHandle taskHandle;
+    xTaskHandle taskHandle = nullptr;
     input_callback_t _callback;
 
     const char *LOG_TAG = "Heater";
