@@ -166,7 +166,10 @@ struct Sink {
     // Creates the record and fills in what the header needs (id, utc, offset, firmware). Must not do anything slow.
     virtual bool begin(RecordInfo &info) = 0;
     virtual bool write(const char *data, size_t length) = 0;
-    virtual bool sync() = 0; // what was written survives a power cut once this returns true
+    // Makes what was written survive a power cut and returns how many bytes of the record storage then holds. The
+    // writer ends the record when that is not every byte it wrote: the only sign of a write or sync that failed
+    // without saying so.
+    virtual size_t sync() = 0;
     virtual void end() = 0;
 };
 
@@ -189,6 +192,8 @@ class Writer {
             }
             open = true;
             bytes = 0;
+            stored = 0;
+            lost_ = false;
             char header[MAX_HEADER];
             const size_t length = formatHeader(info, header, sizeof(header));
             stop = !put(sink, header, length);
@@ -204,8 +209,11 @@ class Writer {
                 dirty = dirty || !stop;
             }
         }
-        if (dirty && !sink.sync())
-            stop = true;
+        if (dirty) {
+            stored = sink.sync();
+            if (stored != bytes)
+                stop = lost_ = true;
+        }
         if (stop || recorder.drained()) {
             sink.end();
             recorder.finish();
@@ -214,21 +222,30 @@ class Writer {
     }
 
     bool isOpen() const { return open; }
+    // About the record that is open or was last closed; valid inside Sink::end().
     size_t bytesWritten() const { return bytes; }
+    size_t bytesStored() const { return stored; } // as of its last sync
+    bool lostData() const { return lost_; }       // the sink refused a write, or a sync stored less than was written
 
   private:
     static constexpr size_t BATCH = 16;
 
     // False when the record is full or the sink refused: either way the record ends here.
     bool put(Sink &sink, const char *data, size_t length) {
-        if (bytes + length > MAX_RECORD_BYTES || !sink.write(data, length))
+        if (bytes + length > MAX_RECORD_BYTES)
             return false;
+        if (!sink.write(data, length)) {
+            lost_ = true;
+            return false;
+        }
         bytes += length;
         return true;
     }
 
     bool open = false;
     size_t bytes = 0;
+    size_t stored = 0;
+    bool lost_ = false;
 };
 
 // Record numbers. A record's file is "<id>.csv"; ids start at 1 and only grow.

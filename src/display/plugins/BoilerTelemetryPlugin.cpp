@@ -216,12 +216,21 @@ bool BoilerTelemetryPlugin::write(const char *data, size_t length) {
     return file.write(reinterpret_cast<const uint8_t *>(data), length) == length;
 }
 
-bool BoilerTelemetryPlugin::sync() {
+// File::flush() calls fflush and fsync and drops both results, and nothing sets the file's write-error flag. The size
+// is the one honest answer: it is read from the file's directory entry, which LittleFS rewrites only when a sync
+// commits (FORK.md names the sources).
+size_t BoilerTelemetryPlugin::sync() {
     file.flush();
-    return !file.getWriteError();
+    return file.size();
 }
 
 void BoilerTelemetryPlugin::end() {
     file.close();
-    ESP_LOGI(LOG_TAG, "Flight record closed after %u bytes", static_cast<unsigned>(writer.bytesWritten()));
+    const auto id = static_cast<unsigned long>(nextId);
+    const auto written = static_cast<unsigned>(writer.bytesWritten());
+    if (writer.lostData())
+        ESP_LOGE(LOG_TAG, "Flight record %lu is incomplete: %u bytes written, %u reached storage", id, written,
+                 static_cast<unsigned>(writer.bytesStored()));
+    else
+        ESP_LOGI(LOG_TAG, "Flight record %lu closed after %u bytes", id, written);
 }

@@ -21,6 +21,7 @@ struct FakeSink : Sink {
     bool failBegin = false;
     size_t failWriteAfter = SIZE_MAX; // writes that succeed before one fails
     bool failSync = false;
+    size_t dropWritesAfter = SIZE_MAX; // writes that are kept before the rest are lost without an error
     int begins = 0;
     int syncs = 0;
     int ends = 0;
@@ -39,17 +40,17 @@ struct FakeSink : Sink {
     bool write(const char *data, size_t length) override {
         if (writes >= failWriteAfter)
             return false;
-        writes++;
-        unsynced.append(data, length);
+        if (writes++ < dropWritesAfter)
+            unsynced.append(data, length);
         return true;
     }
-    bool sync() override {
+    size_t sync() override {
         syncs++;
-        if (failSync)
-            return false;
-        synced += unsynced;
-        unsynced.clear();
-        return true;
+        if (!failSync) {
+            synced += unsynced;
+            unsynced.clear();
+        }
+        return synced.size();
     }
     void end() override { ends++; }
 
@@ -260,6 +261,7 @@ void test_a_record_never_passes_its_size_limit() {
     TEST_ASSERT_TRUE(sink->synced.size() <= MAX_RECORD_BYTES);
     TEST_ASSERT_TRUE(sink->synced.size() > MAX_RECORD_BYTES - MAX_LINE);
     TEST_ASSERT_TRUE(sink->rows().size() < RING_REPORTS + POST_TRIP_REPORTS);
+    TEST_ASSERT_FALSE(writer->lostData()); // full, not failed
 }
 
 void test_worst_case_sizes() {
@@ -292,6 +294,7 @@ void test_a_failed_write_closes_the_record() {
     TEST_ASSERT_EQUAL_INT(1, sink->ends);
     TEST_ASSERT_FALSE(recorder->recording());
     TEST_ASSERT_EQUAL_size_t(20, sink->rows().size()); // what was written is still synced
+    TEST_ASSERT_TRUE(writer->lostData());
     addReports(*recorder, 50, 10);
     writer->service(*recorder, *sink);
     TEST_ASSERT_EQUAL_size_t(21, sink->writes);
@@ -300,10 +303,57 @@ void test_a_failed_write_closes_the_record() {
 void test_a_failed_sync_closes_the_record() {
     addReports(*recorder, 0, 5);
     recorder->trip(1);
-    sink->failSync = true;
+    sink->failSync = true; // nothing reaches storage
     writer->service(*recorder, *sink);
     TEST_ASSERT_EQUAL_INT(1, sink->ends);
     TEST_ASSERT_FALSE(recorder->recording());
+    TEST_ASSERT_TRUE(writer->lostData());
+    TEST_ASSERT_EQUAL_size_t(0, writer->bytesStored());
+    TEST_ASSERT_TRUE(writer->bytesWritten() > 0);
+}
+
+void test_a_sync_that_fails_later_keeps_what_was_stored() {
+    addReports(*recorder, 0, 5);
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    const size_t stored = sink->synced.size();
+    TEST_ASSERT_FALSE(writer->lostData());
+    sink->failSync = true;
+    addReports(*recorder, 5, 4);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->ends);
+    TEST_ASSERT_TRUE(writer->lostData());
+    TEST_ASSERT_EQUAL_size_t(stored, writer->bytesStored());
+    TEST_ASSERT_TRUE(writer->bytesWritten() > stored);
+    addReports(*recorder, 9, 4);
+    writer->service(*recorder, *sink); // nothing more goes to it
+    TEST_ASSERT_EQUAL_INT(2, sink->syncs);
+}
+
+// A write the filesystem accepts into a buffer and then cannot place: no call reports it, only the size does.
+void test_a_write_lost_without_an_error_is_caught_at_the_sync() {
+    addReports(*recorder, 0, 50);
+    recorder->trip(1);
+    sink->dropWritesAfter = 21; // the header and 20 lines are kept
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->ends);
+    TEST_ASSERT_FALSE(recorder->recording());
+    TEST_ASSERT_TRUE(writer->lostData());
+    TEST_ASSERT_EQUAL_size_t(sink->synced.size(), writer->bytesStored());
+    TEST_ASSERT_EQUAL_size_t(20, sink->rows().size());
+    TEST_ASSERT_TRUE(writer->bytesWritten() > writer->bytesStored());
+}
+
+void test_a_complete_record_lost_nothing() {
+    addReports(*recorder, 0, 5);
+    recorder->trip(1);
+    writer->service(*recorder, *sink);
+    addReports(*recorder, 5, POST_TRIP_REPORTS);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->ends);
+    TEST_ASSERT_FALSE(writer->lostData());
+    TEST_ASSERT_EQUAL_size_t(sink->synced.size(), writer->bytesWritten());
+    TEST_ASSERT_EQUAL_size_t(sink->synced.size(), writer->bytesStored());
 }
 
 // --- format ---
@@ -504,6 +554,9 @@ int main(int, char **) {
     RUN_TEST(test_a_record_that_cannot_be_created_is_abandoned);
     RUN_TEST(test_a_failed_write_closes_the_record);
     RUN_TEST(test_a_failed_sync_closes_the_record);
+    RUN_TEST(test_a_sync_that_fails_later_keeps_what_was_stored);
+    RUN_TEST(test_a_write_lost_without_an_error_is_caught_at_the_sync);
+    RUN_TEST(test_a_complete_record_lost_nothing);
     RUN_TEST(test_line_with_diagnostics);
     RUN_TEST(test_line_without_diagnostics_has_six_empty_columns);
     RUN_TEST(test_every_line_has_as_many_columns_as_the_header);
