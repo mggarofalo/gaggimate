@@ -308,6 +308,39 @@ void test_cycles_after_the_sensor_failed_report_without_reading() {
     }
 }
 
+// The shutdown must not wait for the next cycle: the sample that trips the latch is reported in its own cycle.
+void test_the_cycle_whose_sample_trips_reports_the_fault() {
+    ThermocoupleReadings readings;
+    settle(readings, 169.0f);
+    TEST_ASSERT_EQUAL(0, runCycle(readings, 169.0f).faults);
+
+    const CycleCounts counts = runCycle(readings, 180.0f); // filtered 171.2
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    TEST_ASSERT_EQUAL(1, counts.reads);
+    TEST_ASSERT_EQUAL(1, counts.temperatures);
+    TEST_ASSERT_EQUAL(1, counts.faults);
+}
+
+void test_the_cycle_with_an_infinite_sample_reports_the_fault() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    const CycleCounts counts = runCycle(readings, INF);
+    TEST_ASSERT_EQUAL(0, counts.temperatures);
+    TEST_ASSERT_EQUAL(1, counts.faults);
+}
+
+void test_the_cycle_whose_read_fails_the_sensor_reports_the_fault() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    for (int i = 0; i < MAX31855_MAX_ERRORS - 1; i++)
+        TEST_ASSERT_EQUAL(0, runCycle(readings, 0.0f).faults);
+
+    const CycleCounts counts = runCycle(readings, 0.0f);
+    TEST_ASSERT_TRUE(readings.sensorFailed());
+    TEST_ASSERT_EQUAL(1, counts.reads);
+    TEST_ASSERT_EQUAL(1, counts.faults);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_window_is_20_reads_and_half_may_fail);
@@ -331,5 +364,8 @@ int main(int, char **) {
     RUN_TEST(test_a_cycle_with_a_failed_read_publishes_no_temperature);
     RUN_TEST(test_cycles_after_a_trip_read_and_report_once_each);
     RUN_TEST(test_cycles_after_the_sensor_failed_report_without_reading);
+    RUN_TEST(test_the_cycle_whose_sample_trips_reports_the_fault);
+    RUN_TEST(test_the_cycle_with_an_infinite_sample_reports_the_fault);
+    RUN_TEST(test_the_cycle_whose_read_fails_the_sensor_reports_the_fault);
     return UNITY_END();
 }

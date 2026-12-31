@@ -75,18 +75,18 @@ class ThermocoupleReadings {
 // sample in °C (zero or below for a failed read), `onTemperature(filtered)` is called after a good sample, and
 // `onFault()` is called while the sensor has failed or the over-temperature latch is tripped, once per cycle.
 // A failed sensor is not read again.
+//
+// The fault is reported after the sample, so the cycle whose sample trips the latch (or whose read fails the
+// sensor) is the cycle that shuts the controller down, not the next one 250 ms later.
 template <typename ReadSample, typename OnTemperature, typename OnFault>
 void runThermocoupleCycle(ThermocoupleReadings &readings, ReadSample &&readSample, OnTemperature &&onTemperature,
                           OnFault &&onFault) {
-    if (readings.sensorFailed() || readings.overTemperature()) {
-        onFault();
-        // After an over-temperature trip the readings go on, so the published temperature follows the boiler; the
-        // trip holds until restart and is reported again on every cycle.
-        if (readings.sensorFailed())
-            return;
-    }
-    if (readings.accept(readSample()))
+    // After an over-temperature trip the readings go on, so the published temperature follows the boiler.
+    if (!readings.sensorFailed() && readings.accept(readSample()))
         onTemperature(readings.filteredTemperature());
+    // The trip holds until restart and is reported again on every cycle.
+    if (readings.sensorFailed() || readings.overTemperature())
+        onFault();
 }
 
 #endif // THERMOCOUPLEREADINGS_H
