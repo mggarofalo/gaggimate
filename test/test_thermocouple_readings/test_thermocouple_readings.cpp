@@ -19,6 +19,30 @@ void settle(ThermocoupleReadings &readings, float sample, int samples = 60) {
 constexpr float NOT_A_NUMBER = std::numeric_limits<float>::quiet_NaN();
 constexpr float INF = std::numeric_limits<float>::infinity();
 
+// Runs cycles of the thermocouple loop and counts what each one did.
+struct CycleCounts {
+    int reads = 0;
+    int temperatures = 0;
+    int faults = 0;
+    float lastTemperature = 0.0f;
+};
+
+CycleCounts runCycle(ThermocoupleReadings &readings, float sample) {
+    CycleCounts counts;
+    runThermocoupleCycle(
+        readings,
+        [&] {
+            counts.reads++;
+            return sample;
+        },
+        [&](float filtered) {
+            counts.temperatures++;
+            counts.lastTemperature = filtered;
+        },
+        [&] { counts.faults++; });
+    return counts;
+}
+
 } // namespace
 
 void setUp() {}
@@ -239,6 +263,51 @@ void test_new_readings_stay_in_the_error_state_on_nan() {
     TEST_ASSERT_EQUAL_FLOAT(0.0f, readings.temperature());
 }
 
+void test_a_healthy_cycle_reads_once_and_reports_no_fault() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    const CycleCounts counts = runCycle(readings, 93.0f);
+    TEST_ASSERT_EQUAL(1, counts.reads);
+    TEST_ASSERT_EQUAL(1, counts.temperatures);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 93.0f, counts.lastTemperature);
+    TEST_ASSERT_EQUAL(0, counts.faults);
+}
+
+void test_a_cycle_with_a_failed_read_publishes_no_temperature() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    const CycleCounts counts = runCycle(readings, 0.0f);
+    TEST_ASSERT_EQUAL(1, counts.reads);
+    TEST_ASSERT_EQUAL(0, counts.temperatures);
+    TEST_ASSERT_EQUAL(0, counts.faults);
+}
+
+// After a trip the loop reads on, and tells the controller again on every cycle.
+void test_cycles_after_a_trip_read_and_report_once_each() {
+    ThermocoupleReadings readings;
+    settle(readings, 180.0f);
+    TEST_ASSERT_TRUE(readings.overTemperature());
+    for (float sample : {180.0f, 150.0f, 90.0f, 0.0f, 90.0f}) {
+        const CycleCounts counts = runCycle(readings, sample);
+        TEST_ASSERT_EQUAL(1, counts.reads);
+        TEST_ASSERT_EQUAL(1, counts.faults);
+    }
+}
+
+void test_cycles_after_the_sensor_failed_report_without_reading() {
+    ThermocoupleReadings readings;
+    settle(readings, 93.0f);
+    for (int i = 0; i < MAX31855_MAX_ERRORS; i++)
+        readings.accept(0.0f);
+    TEST_ASSERT_TRUE(readings.sensorFailed());
+    for (int i = 0; i < 5; i++) {
+        const CycleCounts counts = runCycle(readings, 93.0f);
+        TEST_ASSERT_EQUAL(0, counts.reads);
+        TEST_ASSERT_EQUAL(0, counts.temperatures);
+        TEST_ASSERT_EQUAL(1, counts.faults);
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_window_is_20_reads_and_half_may_fail);
@@ -258,5 +327,9 @@ int main(int, char **) {
     RUN_TEST(test_positive_infinity_trips_and_stays_out_of_the_filter);
     RUN_TEST(test_ten_samples_that_are_not_finite_fail_the_sensor);
     RUN_TEST(test_new_readings_stay_in_the_error_state_on_nan);
+    RUN_TEST(test_a_healthy_cycle_reads_once_and_reports_no_fault);
+    RUN_TEST(test_a_cycle_with_a_failed_read_publishes_no_temperature);
+    RUN_TEST(test_cycles_after_a_trip_read_and_report_once_each);
+    RUN_TEST(test_cycles_after_the_sensor_failed_report_without_reading);
     return UNITY_END();
 }
