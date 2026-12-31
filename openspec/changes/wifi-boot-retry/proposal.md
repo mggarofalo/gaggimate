@@ -38,4 +38,4 @@ None. `client-pairing` and `web-request-policy` already make no distinction betw
 ## Impact
 
 - New: `src/display/core/WifiRejoin.h` (the rule, no Arduino types), `src/display/core/ControllerWifiRejoin.cpp` (the two `Controller` methods that apply it), `test/test_wifi_rejoin/`, `scripts/wifi_rejoin_simtest.py`.
-- Edited upstream files: `src/display/core/Controller.h` and `.cpp`, `src/display/plugins/WebUIPlugin.cpp`, `sim/platform/WiFi.h`, `platformio.ini` (the native suite's line in the comment). See design.
+- Edited upstream files: `src/display/core/Controller.h` and `.cpp`, `src/display/plugins/WebUIPlugin.cpp`, the simulator (`sim/platform/WiFi.h`, `sim/main.cpp`, `sim/SimConsole.cpp`, `sim/README.md`), `platformio.ini` (the native suite's line in the comment). See design.

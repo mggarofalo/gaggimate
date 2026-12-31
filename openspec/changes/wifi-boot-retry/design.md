@@ -33,6 +33,8 @@ An independent reviewer who was given the situation without this leaning recomme
 
 **`controller:wifi:disconnect` is not suppressed in fallback.** Each failed attempt raises it. Its listeners there do nothing that matters (mDNS is not running, the web UI drops dead sockets, the network watchdog is already stopped by the disconnect at the end of the boot window). Suppressing it would be one more edit to an upstream function.
 
+**The web UI's status may show the old addresses for a moment.** `WebSocketHandler` sends a new socket the last slow status message it built, and builds one only while a socket is open. A browser that connects after the join can therefore first be told the access point's address, and is corrected by the next message, within a status period. That is upstream's caching and is so for every slow value; it is left alone.
+
 **The requests admitted do not change with the mode.** Nothing in this change touches `ClientAuth.h`, `OriginPolicy.h` or `RequestOrigin.h`. What does differ between the modes, and how each follows the change:
 
 | In setup mode | After the join | How it follows |
@@ -51,7 +53,7 @@ The per-boot value is not redrawn, so a browser's key and its tokens stay valid 
 - `src/display/core/Controller.h`: two private method declarations, one for the extracted time sync, and the `wifi_rejoin::Rejoin` member. They are members of an upstream class.
 - `src/display/core/Controller.cpp`: `startTimeSync()` extracted from `setupWifi` (refactor, own commit); one line in `setupWifi` that arms the retry when the boot window is missed; in `loop`, one call to `retryHomeWifi()` and one to `leaveAccessPoint()` before the connect event is sent. Call sites.
 - `src/display/plugins/WebUIPlugin.cpp`: the connect handler stops the captive DNS when `AP=0`. `start()` returns early once the server runs, so nothing else would.
-- `sim/platform/WiFi.h`: the first `GAGGIMATE_SIM_WIFI_MISSES` calls of `begin()` do not connect; `softAPgetStationNum()` reads `GAGGIMATE_SIM_AP_CLIENTS`. Without them the simulator cannot miss a join.
+- `sim/platform/WiFi.h`, `sim/main.cpp`, `sim/SimConsole.cpp`, `sim/README.md`: the simulator's `begin()` can be told to miss (`GAGGIMATE_SIM_WIFI_MISSES` at start, `wifi misses N` on the console), `softAPgetStationNum()` reports what `wifi clients N` set, and `wifi state` prints the mode, the connection and the number of joins started. Without them the simulator cannot miss a join.
 - `platformio.ini`: the new suite's line in the comment above `[env:native]`.
 
 ## Risks
