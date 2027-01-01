@@ -30,7 +30,7 @@ class BoilerTelemetryPlugin : public Plugin, private flight_recorder::Sink {
   private:
     // Comms task.
     void onReport(bool present, const boiler_report::Diagnostics &diagnostics);
-    void onError();
+    void startRecord(int error);
 
     // Loop task.
     void addStatus(JsonDocument &status);

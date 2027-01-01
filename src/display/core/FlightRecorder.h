@@ -63,11 +63,11 @@ class Recorder {
         }
     }
 
-    // A thermal error was reported. Starts a record holding the whole ring, unless one is open or the ring holds
-    // nothing from before the trip. The second case is a trip that was latched before this display could see it: the
-    // controller stays tripped while the display restarts, and a record of each restart would push out the record of
-    // the trip itself.
-    Trip trip(uint32_t nowMs) {
+    // `error` was raised. Starts a record holding the whole ring, unless one is open or the ring holds nothing from
+    // before the trip. The second case is a trip that was latched before this display could see it: the controller
+    // stays tripped while the display restarts, and a record of each restart would push out the record of the trip
+    // itself.
+    Trip trip(uint32_t nowMs, int error = THERMAL_ERROR) {
         std::lock_guard<std::mutex> lock(mutex);
         if (recording_)
             return Trip::AlreadyRecording;
@@ -80,6 +80,7 @@ class Recorder {
         pending = count;
         postLeft = POST_TRIP_REPORTS;
         tripMs_ = nowMs;
+        error_ = error;
         return Trip::Started;
     }
 
@@ -91,6 +92,12 @@ class Recorder {
     uint32_t tripMs() const {
         std::lock_guard<std::mutex> lock(mutex);
         return tripMs_;
+    }
+
+    // The error that started the open record, or the last one.
+    int error() const {
+        std::lock_guard<std::mutex> lock(mutex);
+        return error_;
     }
 
     // Moves up to `max` unwritten reports to `out`, oldest first.
@@ -128,6 +135,7 @@ class Recorder {
     size_t pending = 0;
     size_t postLeft = 0;
     uint32_t tripMs_ = 0;
+    int error_ = THERMAL_ERROR;
     bool recording_ = false;
 };
 
@@ -205,7 +213,7 @@ class Writer {
         bool dirty = false;
         if (!open) {
             RecordInfo info;
-            info.error = THERMAL_ERROR;
+            info.error = recorder.error();
             info.tripMs = recorder.tripMs();
             if (!sink.begin(info)) {
                 recorder.finish();
