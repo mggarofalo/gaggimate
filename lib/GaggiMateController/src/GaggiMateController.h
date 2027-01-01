@@ -4,6 +4,7 @@
 #include "ControllerFault.h"
 #include "GaggiMateServer.h"
 #include "PingWatchdog.h"
+#include <ImageConfirmation.h>
 #include <array>
 #include <atomic>
 #include <freertos/queue.h>
@@ -39,7 +40,14 @@ class GaggiMateController {
 
     void registerBoardConfig(ControllerConfig config);
 
+    // Fork (spec image-rollback): call first thing in setup(), before this object's setup(). A pending image that
+    // has not reached its temperature and heater tasks CONTROLLER_STARTUP_GUARD_MS later is reverted.
+    static void armStartupGuard();
+
   private:
+    // Fork (spec image-rollback), in GaggiMateControllerImage.cpp. They only read what the controller keeps anyway.
+    void beginImageSelfTest();
+    void checkPendingImage();
     void clearRetainedOutputDemands();
     void detectBoard();
     void detectAddon();
@@ -112,6 +120,11 @@ class GaggiMateController {
     ControllerFault errorState;
     // Limits the main loop's "Error state" log line.
     RepeatInterval errorStateLog{FAULT_LOG_INTERVAL_MS};
+    // Fork (spec image-rollback): the self-test of an image that booted for the first time after an update.
+    image_rollback::DisplaySession displaySession;
+    image_rollback::HealthHold imageHold{image_rollback::CONTROLLER_HOLD_MS};
+    RepeatInterval pendingImageLog{image_rollback::PENDING_LOG_INTERVAL_MS};
+    bool imagePending = false;
     TripRecord thermalTrip;              // why errorState became ERROR_CODE_RUNAWAY
     TrailingOnFraction heaterOnFraction; // of the brew heater, over the last sensor reports
 

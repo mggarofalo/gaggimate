@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <ExtensionIOXL9555.hpp>
 #include <Preferences.h>
+#include <RunningImage.h>
 #include <peripherals/DimmedPump.h>
 #include <peripherals/SimplePump.h>
 
@@ -184,6 +185,7 @@ void GaggiMateController::setup() {
     // Flash writes stall the control loops, so a UART update starts from all outputs off.
     _comms.onUpdateStart([this]() { stopOutputs(); });
     // Steam switch held at power-on opens the BLE pairing window; read it here since steamBtn->setup() runs later.
+    _comms.setImageState(static_cast<gaggimate_ImageState>(running_image::state())); // fork (spec image-rollback)
     _comms.init("GPBLS", _config.name.c_str(), _version, capabilities, isBondingSwitchOn());
 
     if (_config.capabilites.ledControls) {
@@ -212,6 +214,8 @@ void GaggiMateController::setup() {
             else if (channel < SYSTEM_LED_CHANNEL && ledController)
                 ledController->setChannel(channel, brightness);
         });
+    // Fork (spec image-rollback): the start-up guard ends here, before the first temperature or heater task exists.
+    running_image::cancelDeadline();
     brewTemperature->setup();
     heater->setup();
     valve->setup();
@@ -375,6 +379,8 @@ void GaggiMateController::setup() {
         if (connected) {
             lastPingTime = millis();
             controllerErrorPending = true;
+        } else {
+            displaySession.linkDown(); // fork (spec image-rollback)
         }
     });
     _comms.onAutotune([this](uint32_t testTimeSec, uint32_t windowSize, uint32_t heaterWattage) {
@@ -405,6 +411,7 @@ void GaggiMateController::setup() {
             }
             hardwareScale->setConfiguration(scaleFactor1, scaleFactor2, sampleRateSps, idleFilterAlpha, activeFilterAlpha);
         });
+    beginImageSelfTest(); // fork (spec image-rollback)
     ESP_LOGI(LOG_TAG, "Initialization done");
 }
 
@@ -462,6 +469,8 @@ void GaggiMateController::loop() {
     if (errorState != ERROR_CODE_NONE && errorState != ERROR_CODE_TIMEOUT && errorStateLog.due(now)) {
         ESP_LOGW("GaggiMateController", "Error state: %d", errorState.code());
     }
+    if (imagePending) // fork (spec image-rollback)
+        checkPendingImage();
     delay(_config.capabilites.dualBoiler ? 50 : 250);
     if (Serial.available()) {
         while (Serial.available()) {
@@ -545,6 +554,7 @@ void GaggiMateController::handlePing() {
     // The time first: with the timeout ended and the old time still in place, the main loop would time out again.
     lastPingTime = millis();
     errorState.pingReceived();
+    displaySession.message(millis()); // fork (spec image-rollback): read by the pending image's self-test only
     ESP_LOGV(LOG_TAG, "Ping received, system is alive");
 }
 
@@ -732,6 +742,7 @@ void GaggiMateController::handleSerialCommand(char c) {
         ESP_LOGI("Controller", "║");
         ESP_LOGI("Controller", "╠═ Error codes");
         ESP_LOGI("Controller", "║  ├─ Controller Error: %d", errorState.code());
+        ESP_LOGI("Controller", "║  ├─ Image: %s", image_rollback::imageStateKey(running_image::state()));
         ESP_LOGI("Controller", "║  └─ Thermocouple Error: %d", brewTemperature->isErrorState());
         ESP_LOGI("Controller", "║");
         ESP_LOGI("Controller", "╠═ Readings");

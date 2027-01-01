@@ -1,4 +1,5 @@
 #include "UartOtaReceiver.h"
+#include <RunningImage.h>
 #include <Update.h>
 #include <cstdio>
 #include <cstring>
@@ -78,6 +79,12 @@ void UartOtaReceiver::handleBegin(const uint8_t *data, size_t length) {
     }
     if (_finished) { // already verified and about to reboot; don't tear that down
         respond(CMD_BEGIN, STATUS_BAD_STATE, 0);
+        return;
+    }
+    // Fork (spec image-rollback): the other slot holds the image a pending one falls back to, and Update does not check.
+    if (running_image::pending()) {
+        ESP_LOGE(LOG_TAG, "Update refused: the running image is not confirmed yet");
+        respond(CMD_BEGIN, STATUS_BEGIN_FAILED, 0);
         return;
     }
     if (_updating)

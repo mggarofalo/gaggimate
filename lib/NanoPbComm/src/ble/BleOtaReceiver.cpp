@@ -1,5 +1,6 @@
 /* Copyright 2022 Vincent Stragier */
 #include "BleOtaReceiver.h"
+#include <RunningImage.h>
 #include <cstring>
 #include <esp_log.h>
 #include <string>
@@ -34,6 +35,11 @@ void BleOtaReceiver::notify(const uint8_t *value, size_t size) {
 }
 
 bool BleOtaReceiver::beginUpdate() {
+    // Fork (spec image-rollback): the other slot holds the image a pending one falls back to.
+    if (running_image::pending()) {
+        abortUpdate("Running image is not confirmed yet");
+        return false;
+    }
     if (_finishing) {
         ESP_LOGW(LOG_TAG, "Previous update is still being finalized");
         return false;
