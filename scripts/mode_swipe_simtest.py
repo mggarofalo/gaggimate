@@ -2,7 +2,7 @@
 """End-to-end check of the mode swipe (openspec/specs/mode-swipe) against the desktop simulator.
 
 Starts the simulator with a fresh data folder and its console (sim/README.md), drags a simulated finger across the
-real screens and reads the mode and the screen back (`modes`). Checks the order in both directions with a grinder
+real screens and reads the mode and the screen back (`modes`). Checks the pages in both directions and that a swipe stops at each end with a grinder
 configured, that no swipe reaches Grind once "Alt Relay / SSR2 Function" is None, that a swipe from the grind screen
 then leads to brew, that a drag starting on the start button changes mode without starting anything, that a swipe
 on standby only wakes the display as any touch does, that one does nothing on the menu, while water runs and during
@@ -90,36 +90,41 @@ def main():
         check(state["screen"] == BREW and state["mode"] == MODE_BREW,
               "a swipe left wakes it into brew as any touch does, and no further", json.dumps(state))
 
-        section("Grinder configured (the default): brew, steam, water, grind")
-        check(state["offered"] == [MODE_BREW, MODE_STEAM, MODE_WATER, MODE_GRIND], "the menu offers all four",
+        section("Grinder configured (the default): grind, water, brew, steam")
+        check(state["offered"] == [MODE_GRIND, MODE_WATER, MODE_BREW, MODE_STEAM], "the menu offers all four",
               json.dumps(state))
-        shot("1-brew")
-        for number, screen in ((2, STEAM), (3, WATER), (4, GRIND), (5, BREW)):
-            walk(device, LEFT, [screen], "swipe left")
-            if screen != BREW:
-                shot(f"{number}-{NAMES[screen]}")
-        walk(device, RIGHT, [GRIND, WATER, STEAM, BREW], "swipe right")
-
-        section("No grinder (Alt Relay / SSR2 Function: None): brew, steam, water")
+        shot("2-brew")
+        walk(device, LEFT, [STEAM], "swipe left")
+        shot("3-steam")
+        walk(device, LEFT, [STEAM], "at the right-hand end, swipe left stays on")
+        walk(device, RIGHT, [BREW, WATER], "swipe right")
+        shot("1-water")
         walk(device, RIGHT, [GRIND], "swipe right")
+        shot("0-grind")
+        walk(device, RIGHT, [GRIND], "at the left-hand end, swipe right stays on")
+        walk(device, LEFT, [WATER, BREW, STEAM], "swipe left")
+        walk(device, RIGHT, [BREW, WATER, GRIND], "swipe right")
+
+        section("No grinder (Alt Relay / SSR2 Function: None): water, brew, steam")
         device.console("altrelay 0")
         device.console("wait 3000")  # the display reads its settings when it redraws, every 2.5 s when idle
         state = modes(device)
-        check(state["offered"] == [MODE_BREW, MODE_STEAM, MODE_WATER], "the menu no longer offers grind",
+        check(state["offered"] == [MODE_WATER, MODE_BREW, MODE_STEAM], "the menu no longer offers grind",
               json.dumps(state))
-        walk(device, LEFT, [BREW], "from the grind screen, swipe left")
-        walk(device, LEFT, [STEAM, WATER, BREW], "swipe left")
-        walk(device, RIGHT, [WATER, STEAM, BREW], "swipe right")
+        walk(device, RIGHT, [BREW], "from the grind screen, swipe right")
+        walk(device, RIGHT, [WATER], "swipe right")
+        walk(device, RIGHT, [WATER], "at the left-hand end, swipe right stays on")
+        walk(device, LEFT, [BREW, STEAM, STEAM], "swipe left")
+        walk(device, RIGHT, [BREW, WATER], "swipe right")
 
         section("A drag that starts on the start button")
-        walk(device, RIGHT, [WATER], "swipe right")
         state = swipe(device, LEFT_FROM_START)
         check(state["screen"] == BREW and not state["active"], "changes mode and starts nothing", json.dumps(state))
 
         section("Swipe up and the menu")
         state = swipe(device, UP)
         check(state["screen"] == MENU, "swipe up opens the menu", json.dumps(state))
-        shot("6-menu-without-grind")
+        shot("4-menu-without-grind")
         state = swipe(device, MENU_LEFT)
         check(state["screen"] == MENU and state["mode"] == MODE_BREW, "a swipe left leaves the menu alone",
               json.dumps(state))
@@ -133,7 +138,7 @@ def main():
         device.console("wait 1000")
         device.console("tap " + WAKE)
         device.console("wait 1500")
-        walk(device, RIGHT, [GRIND, WATER], "swipe right")
+        walk(device, RIGHT, [WATER], "swipe right")
         device.console("tap " + START)
         device.console("wait 500")
         state = modes(device)
@@ -146,7 +151,7 @@ def main():
         device.console("wait 500")
         state = modes(device)
         check(not state["active"] and state["screen"] == WATER, "a tap stops it", json.dumps(state))
-        walk(device, LEFT, [GRIND, BREW], "swipe left again")
+        walk(device, LEFT, [BREW], "swipe left again")
         device.console("tap " + START)
         device.console("wait 2000")
         state = modes(device)

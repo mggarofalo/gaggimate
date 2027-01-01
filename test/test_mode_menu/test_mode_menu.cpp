@@ -17,14 +17,14 @@ static void assertModes(const Modes &modes, const int *expected, int count) {
     TEST_ASSERT_EQUAL_INT_ARRAY(expected, modes.mode, count);
 }
 
-// The four combinations of the menu's two rules: Water is hidden on a dual boiler, Grind without a grinder.
+// The four combinations of the menu's two rules, as pages from left to right.
 void test_single_boiler_with_grinder_offers_all_four() {
-    const int expected[] = {MODE_BREW, MODE_STEAM, MODE_WATER, MODE_GRIND};
+    const int expected[] = {MODE_GRIND, MODE_WATER, MODE_BREW, MODE_STEAM};
     assertModes(offered(false, true), expected, 4);
 }
 
 void test_single_boiler_without_grinder_has_no_grind() {
-    const int expected[] = {MODE_BREW, MODE_STEAM, MODE_WATER};
+    const int expected[] = {MODE_WATER, MODE_BREW, MODE_STEAM};
     assertModes(offered(false, false), expected, 3);
 }
 
@@ -34,34 +34,40 @@ void test_dual_boiler_has_no_water() {
 }
 
 void test_dual_boiler_with_smart_grind() {
-    const int expected[] = {MODE_BREW, MODE_STEAM, MODE_GRIND};
+    const int expected[] = {MODE_GRIND, MODE_BREW, MODE_STEAM};
     assertModes(offered(true, true), expected, 3);
 }
 
-constexpr int LEFT = 1;   // a swipe left: next
-constexpr int RIGHT = -1; // a swipe right: previous
+constexpr int LEFT = 1;   // a swipe left: the page to the right
+constexpr int RIGHT = -1; // a swipe right: the page to the left
 
-void test_swipe_left_goes_through_the_menus_order_and_wraps() {
-    const Modes all = offered(false, true);
-    TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(all, MODE_BREW, LEFT));
-    TEST_ASSERT_EQUAL_INT(MODE_WATER, afterSwipe(all, MODE_STEAM, LEFT));
-    TEST_ASSERT_EQUAL_INT(MODE_GRIND, afterSwipe(all, MODE_WATER, LEFT));
-    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(all, MODE_GRIND, LEFT));
+// The owner's machine with the spare relay set to None: water, brew, steam, with brew in the middle.
+void test_brew_sits_between_water_and_steam() {
+    const Modes modes = offered(false, false);
+    TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(modes, MODE_BREW, LEFT));
+    TEST_ASSERT_EQUAL_INT(MODE_WATER, afterSwipe(modes, MODE_BREW, RIGHT));
+    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(modes, MODE_STEAM, RIGHT));
+    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(modes, MODE_WATER, LEFT));
 }
 
-void test_swipe_right_goes_back_and_wraps() {
-    const Modes all = offered(false, true);
-    TEST_ASSERT_EQUAL_INT(MODE_GRIND, afterSwipe(all, MODE_BREW, RIGHT));
-    TEST_ASSERT_EQUAL_INT(MODE_WATER, afterSwipe(all, MODE_GRIND, RIGHT));
-    TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(all, MODE_WATER, RIGHT));
-    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(all, MODE_STEAM, RIGHT));
+void test_a_swipe_at_an_end_stays() {
+    const Modes modes = offered(false, false);
+    TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(modes, MODE_STEAM, LEFT));
+    TEST_ASSERT_EQUAL_INT(MODE_WATER, afterSwipe(modes, MODE_WATER, RIGHT));
 }
 
-// The owner's machine with the spare relay set to None: no swipe reaches grind.
+void test_grind_is_the_far_left_page() {
+    const Modes modes = offered(false, true);
+    TEST_ASSERT_EQUAL_INT(MODE_GRIND, afterSwipe(modes, MODE_WATER, RIGHT));
+    TEST_ASSERT_EQUAL_INT(MODE_GRIND, afterSwipe(modes, MODE_GRIND, RIGHT));
+    TEST_ASSERT_EQUAL_INT(MODE_WATER, afterSwipe(modes, MODE_GRIND, LEFT));
+    // Brew's neighbours are the same with and without a grinder.
+    TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(modes, MODE_BREW, LEFT));
+    TEST_ASSERT_EQUAL_INT(MODE_WATER, afterSwipe(modes, MODE_BREW, RIGHT));
+}
+
 void test_without_grinder_no_swipe_reaches_grind() {
     const Modes modes = offered(false, false);
-    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(modes, MODE_WATER, LEFT));
-    TEST_ASSERT_EQUAL_INT(MODE_WATER, afterSwipe(modes, MODE_BREW, RIGHT));
     for (int i = 0; i < modes.count; i++) {
         TEST_ASSERT_NOT_EQUAL(MODE_GRIND, afterSwipe(modes, modes.mode[i], LEFT));
         TEST_ASSERT_NOT_EQUAL(MODE_GRIND, afterSwipe(modes, modes.mode[i], RIGHT));
@@ -71,20 +77,20 @@ void test_without_grinder_no_swipe_reaches_grind() {
 void test_dual_boiler_swipes_between_brew_and_steam() {
     const Modes modes = offered(true, false);
     TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(modes, MODE_BREW, LEFT));
-    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(modes, MODE_STEAM, LEFT));
-    TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(modes, MODE_BREW, RIGHT));
+    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(modes, MODE_STEAM, RIGHT));
+    TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(modes, MODE_BREW, RIGHT));
+    TEST_ASSERT_EQUAL_INT(MODE_STEAM, afterSwipe(modes, MODE_STEAM, LEFT));
 }
 
-// Left and right are inverses wherever the shown mode is offered.
-void test_left_then_right_returns() {
+// Away from the ends, left and right are inverses; at an end the swipe stays, so the pair comes back one page short.
+void test_left_then_right_returns_away_from_the_ends() {
     for (int dual = 0; dual < 2; dual++) {
         for (int grind = 0; grind < 2; grind++) {
             const Modes modes = offered(dual, grind);
-            for (int i = 0; i < modes.count; i++) {
-                const int shown = modes.mode[i];
-                TEST_ASSERT_EQUAL_INT(shown, afterSwipe(modes, afterSwipe(modes, shown, LEFT), RIGHT));
-                TEST_ASSERT_EQUAL_INT(shown, afterSwipe(modes, afterSwipe(modes, shown, RIGHT), LEFT));
-            }
+            for (int i = 0; i + 1 < modes.count; i++)
+                TEST_ASSERT_EQUAL_INT(modes.mode[i], afterSwipe(modes, afterSwipe(modes, modes.mode[i], LEFT), RIGHT));
+            for (int i = 1; i < modes.count; i++)
+                TEST_ASSERT_EQUAL_INT(modes.mode[i], afterSwipe(modes, afterSwipe(modes, modes.mode[i], RIGHT), LEFT));
         }
     }
 }
@@ -104,11 +110,12 @@ int main(int, char **) {
     RUN_TEST(test_single_boiler_without_grinder_has_no_grind);
     RUN_TEST(test_dual_boiler_has_no_water);
     RUN_TEST(test_dual_boiler_with_smart_grind);
-    RUN_TEST(test_swipe_left_goes_through_the_menus_order_and_wraps);
-    RUN_TEST(test_swipe_right_goes_back_and_wraps);
+    RUN_TEST(test_brew_sits_between_water_and_steam);
+    RUN_TEST(test_a_swipe_at_an_end_stays);
+    RUN_TEST(test_grind_is_the_far_left_page);
     RUN_TEST(test_without_grinder_no_swipe_reaches_grind);
     RUN_TEST(test_dual_boiler_swipes_between_brew_and_steam);
-    RUN_TEST(test_left_then_right_returns);
+    RUN_TEST(test_left_then_right_returns_away_from_the_ends);
     RUN_TEST(test_from_a_mode_not_offered_both_directions_lead_to_brew);
     return UNITY_END();
 }
