@@ -5,7 +5,8 @@ import { WarningIcon } from '../../components/WarningIcon.jsx';
 import { WARNING_LEVEL } from '../../utils/warnings.js';
 
 // Portaled to <body> and lifted above the sidebar (z-9999) so the backdrop dims the whole page.
-export function BrewConfirmModal({ warnings, onBack, onIgnore }) {
+// `onFlush` is given when "Flush recommended" is listed: a third answer, with what a flush needs.
+export function BrewConfirmModal({ warnings, onBack, onIgnore, onFlush }) {
   const { t } = useLingui();
   return createPortal(
     <div
@@ -32,10 +33,28 @@ export function BrewConfirmModal({ warnings, onBack, onIgnore }) {
             </li>
           ))}
         </ul>
+        {onFlush && (
+          <p className='text-base-content/70 pt-4 text-sm'>
+            <Trans>
+              Before flushing, make sure the drip tray is in place and no portafilter is locked in.
+            </Trans>
+          </p>
+        )}
         <div className='modal-action'>
           <button type='button' className='btn' onClick={onBack}>
             <Trans>Back</Trans>
           </button>
+          {onFlush && (
+            // Pointer down, not click: a hold-to-flush runs while the press lasts. A click without a press is the keyboard.
+            <button
+              type='button'
+              className='btn btn-outline'
+              onPointerDown={() => onFlush(true)}
+              onClick={e => e.detail === 0 && onFlush(false)}
+            >
+              <Trans context='action'>Flush</Trans>
+            </button>
+          )}
           <button type='button' className='btn btn-error' onClick={onIgnore}>
             <Trans>Start anyway</Trans>
           </button>
@@ -51,4 +70,5 @@ BrewConfirmModal.propTypes = {
   warnings: PropTypes.array.isRequired,
   onBack: PropTypes.func.isRequired,
   onIgnore: PropTypes.func.isRequired,
+  onFlush: PropTypes.func,
 };

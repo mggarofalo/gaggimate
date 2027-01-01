@@ -614,6 +614,10 @@ msgstr "Tipo de grão"
 msgid "Beans"
 msgstr "Grãos"
 
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Before flushing, make sure the drip tray is in place and no portafilter is locked in."
+msgstr ""
+
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotDetailsCard.jsx
 #: src/pages/ShotHistory/ShotNotesCard.jsx
 msgid "Bitter"
@@ -2104,6 +2108,7 @@ msgstr "Alvo de fluxo"
 msgid "Flow Target"
 msgstr "Alvo de fluxo"
 
+#: src/pages/Home/BrewConfirmModal.jsx
 #: src/pages/Home/FlushButton.jsx
 msgctxt "action"
 msgid "Flush"
