@@ -13,8 +13,9 @@ context: |
 
   Flashing cost differs. The display updates from this fork's releases
   through the normal update flow and is easy to recover over USB. A
-  controller image that fails means opening the machine. Neither board has
-  rollback.
+  controller image that cannot be replaced over the air means opening the
+  machine. Both boards revert a new image that does not come up properly
+  (spec image-rollback); an image that runs and misbehaves is not caught.
 
   A protocol version change means both boards must be flashed together.
 

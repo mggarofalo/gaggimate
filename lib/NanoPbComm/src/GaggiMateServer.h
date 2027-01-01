@@ -47,6 +47,11 @@ class GaggiMateServer {
     LinkType getLinkType() const { return _link.activeType(); }
 
     void setSystemInfo(const String &hardware, const String &version, const gm::DeviceCapabilities &capabilities);
+    // Fork (spec image-rollback): the image state the next SystemInfo carries; call before init().
+    void setImageState(gaggimate_ImageState state) {
+        _imageState = state;
+        _systemInfo.image_state = state;
+    }
 
     // Build a payload without sending; sendSensorData reports boiler 0 (the wire format supports several).
     gm::Payload buildSensorData(float temperature, float pressure, float puckFlow, float pumpFlow, float puckResistance,
@@ -122,6 +127,7 @@ class GaggiMateServer {
     Endpoint _endpoint{_link};
     std::function<void()> _updateStartCb;
     gm::SystemInfo _systemInfo = gaggimate_SystemInfo_init_zero;
+    gaggimate_ImageState _imageState = gaggimate_ImageState_IMAGE_STATE_UNKNOWN; // fork
     // The connect-time SystemInfo can go out before the display is listening; the first ping proves the session is ready.
     bool _sentSystemInfoAfterHandshake = false;
 

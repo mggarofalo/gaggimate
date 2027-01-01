@@ -8,7 +8,10 @@
 #include "MachineHardwareSettings.h"
 #include "MockController.h"
 #include <Arduino.h>
+#include <ImageConfirmation.h>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <vector>
 
@@ -142,6 +145,16 @@ class GaggiMateClient {
     void onConnectionChanged(ConnectionCallback cb) { _connCb = std::move(cb); }
     void onSendFailed(std::function<void()>) {} // the mocked link never drops a frame
     void onSystemInfo(SystemInfoCallback cb) { _systemInfoCb = std::move(cb); }
+    // Fork (spec image-rollback). Sim only: GAGGIMATE_SIM_CONTROLLER_IMAGE=rolled-back (or pending) makes the mock
+    // controller report that state; otherwise confirmed.
+    image_rollback::ImageState controllerImageState() const {
+        const char *value = std::getenv("GAGGIMATE_SIM_CONTROLLER_IMAGE");
+        if (value != nullptr && std::strcmp(value, "rolled-back") == 0)
+            return image_rollback::ImageState::RolledBack;
+        if (value != nullptr && std::strcmp(value, "pending") == 0)
+            return image_rollback::ImageState::Pending;
+        return image_rollback::ImageState::Confirmed;
+    }
     void onSensorData(SensorCallback cb) { _sensorCb = std::move(cb); }
     void onBoilerDiagnostics(BoilerDiagnosticsCallback cb) { _boilerDiagnosticsCb = std::move(cb); }
     void onButtonState(ButtonCallback cb) { _buttonCb = std::move(cb); }

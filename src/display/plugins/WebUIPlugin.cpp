@@ -3,6 +3,7 @@
 #include <esp_timer.h>
 #include <DNSServer.h>
 #include <LittleFS.h>
+#include <RunningImage.h>
 #include <SD_MMC.h>
 #include <algorithm>
 #include <display/core/Controller.h>
@@ -14,6 +15,7 @@
 #include <display/models/profile.h>
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/plugins/ClientAuthPlugin.h>
+#include <display/plugins/ImageRollbackPlugin.h>
 #include <display/plugins/ShotHistoryPlugin.h>
 #include <display/webassets/web_ui_manifest.h>
 #include <esp32-hal-psram.h>
@@ -107,8 +109,13 @@ void WebUIPlugin::loop() {
     // must not have the control loop stalled for the duration of the handshake, nor compete
     // with it for memory. isActive() is the reliable "a process is running" signal. Subtraction
     // (not now > last + interval) keeps the interval check millis()-rollover-safe.
-    if (!controller->isActive() && (lastUpdateCheck == 0 || now - lastUpdateCheck > UPDATE_CHECK_INTERVAL)) {
+    // Fork (spec image-rollback): a pending image needs a successful check to confirm, so it checks sooner.
+    const unsigned long updateCheckInterval =
+        image_rollback::updateCheckIntervalMs(running_image::pending(), UPDATE_CHECK_INTERVAL);
+    if (!controller->isActive() && (lastUpdateCheck == 0 || now - lastUpdateCheck > updateCheckInterval)) {
         ota->checkForUpdates();
+        // Fork (spec image-rollback): the version is empty until a check has read one.
+        pluginManager->trigger("ota:update:checked", "ok", ota->getCurrentVersion().length() > 0 ? 1 : 0);
         pluginManager->trigger("ota:update:status", "value", ota->isUpdateAvailable() || ota->isUpdateAvailable(true));
         lastUpdateCheck = now;
         updateOTAStatus(ota->getCurrentVersion());
@@ -330,6 +337,13 @@ void WebUIPlugin::handleOTASettings(JsonDocument &request) {
 }
 
 void WebUIPlugin::handleOTAStart(JsonDocument &request) {
+    // Fork (spec image-rollback): no update of either board while this image is pending. Its other slot holds the
+    // image it falls back to, and its deadline could restart it in the middle of a controller transfer.
+    if (!image_rollback::updateAllowed(running_image::state())) {
+        ESP_LOGW("WebUIPlugin", "Update refused: the running image is not confirmed yet");
+        updateOTAProgress(PHASE_FAILED, 0);
+        return;
+    }
     updating = true;
     if (request["cp"].is<String>()) {
         updateComponent = request["cp"].as<String>();
@@ -978,6 +992,11 @@ void WebUIPlugin::updateOTAStatus(const String &version) {
     doc["displayUpdateAvailable"] = ota->isUpdateAvailable(false);
     doc["controllerUpdateAvailable"] = ota->isUpdateAvailable(true);
     doc["displayVersion"] = BUILD_GIT_VERSION;
+    // Fork (spec image-rollback)
+    doc["displayImage"] = image_rollback::imageStateKey(running_image::state());
+    if (ImageRollback.revertReason()[0] != '\0')
+        doc["displayRevertReason"] = ImageRollback.revertReason();
+    doc["controllerImage"] = image_rollback::imageStateKey(controller->getClientController()->controllerImageState());
     doc["controllerVersion"] = controller->getSystemInfo().version;
     doc["hardware"] = controller->getSystemInfo().hardware;
     doc["displayUptime"] = static_cast<uint32_t>(esp_timer_get_time() / 1000000LL);

@@ -17,6 +17,7 @@
 #include "gaggimate.pb.h"
 #include "gaggimate_stock.pb.h"
 
+#include "ImageConfirmation.h"
 #include "ble/BleConstants.h"
 #include "peripherals/BoilerDiagnostics.h"
 
@@ -274,6 +275,74 @@ void test_sensor_frames_fit_the_link() {
     TEST_ASSERT_LESS_OR_EQUAL_UINT32(FRAME_LIMIT, worst);
 }
 
+// --- SystemInfo.image_state (spec image-rollback), the same proof for the controller's image state ---
+
+gaggimate_SystemInfo forkSystemInfo(gaggimate_ImageState state) {
+    gaggimate_SystemInfo info = gaggimate_SystemInfo_init_zero;
+    snprintf(info.hardware, sizeof(info.hardware), "GaggiMate Standard 1.x");
+    snprintf(info.version, sizeof(info.version), "v1.10.0-fork7");
+    info.protocol_version = 16;
+    info.has_capabilities = true;
+    info.capabilities.pressure = true;
+    info.image_state = state;
+    return info;
+}
+
+// encode() takes a pointer; this keeps the message alive for the call.
+const gaggimate_SystemInfo &forkSystemInfoRef(gaggimate_ImageState state) {
+    static gaggimate_SystemInfo info;
+    info = forkSystemInfo(state);
+    return info;
+}
+
+void test_the_image_states_match_the_firmwares_enum() {
+    TEST_ASSERT_EQUAL(static_cast<int>(image_rollback::ImageState::Unknown), gaggimate_ImageState_IMAGE_STATE_UNKNOWN);
+    TEST_ASSERT_EQUAL(static_cast<int>(image_rollback::ImageState::Confirmed), gaggimate_ImageState_IMAGE_STATE_CONFIRMED);
+    TEST_ASSERT_EQUAL(static_cast<int>(image_rollback::ImageState::Pending), gaggimate_ImageState_IMAGE_STATE_PENDING);
+    TEST_ASSERT_EQUAL(static_cast<int>(image_rollback::ImageState::RolledBack), gaggimate_ImageState_IMAGE_STATE_ROLLED_BACK);
+}
+
+void test_the_fork_reads_back_its_own_image_state() {
+    const Encoded wire = encode(&gaggimate_SystemInfo_msg, &forkSystemInfoRef(gaggimate_ImageState_IMAGE_STATE_ROLLED_BACK));
+    gaggimate_SystemInfo seen = gaggimate_SystemInfo_init_zero;
+    decode(wire, &gaggimate_SystemInfo_msg, &seen);
+    TEST_ASSERT_EQUAL(gaggimate_ImageState_IMAGE_STATE_ROLLED_BACK, seen.image_state);
+    TEST_ASSERT_EQUAL_STRING("v1.10.0-fork7", seen.version);
+}
+
+// Fork controller -> stock display: the stock decoder skips field 5 and reads the rest.
+void test_stock_decodes_system_info_with_an_image_state() {
+    const Encoded wire = encode(&gaggimate_SystemInfo_msg, &forkSystemInfoRef(gaggimate_ImageState_IMAGE_STATE_PENDING));
+    gaggimate_stock_SystemInfo seen = gaggimate_stock_SystemInfo_init_zero;
+    decode(wire, &gaggimate_stock_SystemInfo_msg, &seen);
+    TEST_ASSERT_EQUAL_STRING("GaggiMate Standard 1.x", seen.hardware);
+    TEST_ASSERT_EQUAL_STRING("v1.10.0-fork7", seen.version);
+    TEST_ASSERT_EQUAL_UINT32(16, seen.protocol_version);
+    TEST_ASSERT_TRUE(seen.has_capabilities);
+    TEST_ASSERT_TRUE(seen.capabilities.pressure);
+}
+
+// Stock controller -> fork display: no field, so the state reads as unknown.
+void test_the_fork_decodes_stock_system_info_as_unknown() {
+    gaggimate_stock_SystemInfo stock = gaggimate_stock_SystemInfo_init_zero;
+    snprintf(stock.version, sizeof(stock.version), "v1.10.0");
+    stock.protocol_version = 16;
+    const Encoded wire = encode(&gaggimate_stock_SystemInfo_msg, &stock);
+    gaggimate_SystemInfo seen = gaggimate_SystemInfo_init_zero;
+    decode(wire, &gaggimate_SystemInfo_msg, &seen);
+    TEST_ASSERT_EQUAL_STRING("v1.10.0", seen.version);
+    TEST_ASSERT_EQUAL(gaggimate_ImageState_IMAGE_STATE_UNKNOWN, seen.image_state);
+    TEST_ASSERT_TRUE(image_rollback::imageStateFromWire(seen.image_state) == image_rollback::ImageState::Unknown);
+}
+
+// The field must not grow the Payload: the BLE host task's stack budget counts Payload copies (Endpoint.h).
+void test_the_image_state_does_not_grow_the_payload() {
+    printf("in RAM: SystemInfo %u bytes (stock %u), SensorData %u, Payload %u\n",
+           static_cast<unsigned>(sizeof(gaggimate_SystemInfo)), static_cast<unsigned>(sizeof(gaggimate_stock_SystemInfo)),
+           static_cast<unsigned>(sizeof(gaggimate_SensorData)), static_cast<unsigned>(sizeof(gaggimate_Payload)));
+    TEST_ASSERT_LESS_OR_EQUAL_UINT32(sizeof(gaggimate_SensorData), sizeof(gaggimate_SystemInfo));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_both_definitions_use_the_same_tags_for_the_report);
@@ -284,5 +353,10 @@ int main(int, char **) {
     RUN_TEST(test_the_fork_decodes_a_stock_report_without_diagnostics);
     RUN_TEST(test_stock_decodes_empty_diagnostics);
     RUN_TEST(test_sensor_frames_fit_the_link);
+    RUN_TEST(test_the_image_states_match_the_firmwares_enum);
+    RUN_TEST(test_the_fork_reads_back_its_own_image_state);
+    RUN_TEST(test_stock_decodes_system_info_with_an_image_state);
+    RUN_TEST(test_the_fork_decodes_stock_system_info_as_unknown);
+    RUN_TEST(test_the_image_state_does_not_grow_the_payload);
     return UNITY_END();
 }

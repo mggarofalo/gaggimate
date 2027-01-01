@@ -7,6 +7,8 @@
 
 class OtaSender;
 
+constexpr uint8_t PHASE_FAILED = 5; // as in lib/OTA/src/GitHubOTA.h; sent when an update is refused
+
 using phase_callback_t = std::function<void(uint8_t phase)>;
 using progress_callback_t = std::function<void(uint8_t phase, int progress)>;
 

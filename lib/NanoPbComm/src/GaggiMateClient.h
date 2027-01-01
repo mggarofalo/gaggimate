@@ -9,6 +9,8 @@
 #include "uart/UartOtaSender.h"
 #include "uart/UartTransport.h"
 #include <Arduino.h>
+#include <ImageConfirmation.h>
+#include <atomic>
 #include <functional>
 #include <memory>
 
@@ -138,6 +140,8 @@ class GaggiMateClient {
     // A reliable frame was dropped after its retries; may fire on the BLE thread, so keep the callback trivial.
     void onSendFailed(std::function<void()> cb) { _endpoint.onSendFailed(std::move(cb)); }
     void onSystemInfo(SystemInfoCallback cb) { _systemInfoCb = std::move(cb); }
+    // Fork (spec image-rollback): the image state in the controller's last SystemInfo; unknown from a stock one.
+    image_rollback::ImageState controllerImageState() const { return _controllerImageState.load(); }
     void onSensorData(SensorCallback cb) { _sensorCb = std::move(cb); }
     void onBoilerDiagnostics(BoilerDiagnosticsCallback cb) { _boilerDiagnosticsCb = std::move(cb); }
     void onButtonState(ButtonCallback cb) { _buttonCb = std::move(cb); }
@@ -178,6 +182,7 @@ class GaggiMateClient {
     ConnectionCallback _connCb;
     IncompatibleCallback _incompatibleCb;
     SystemInfoCallback _systemInfoCb;
+    std::atomic<image_rollback::ImageState> _controllerImageState{image_rollback::ImageState::Unknown}; // fork
     SensorCallback _sensorCb;
     BoilerDiagnosticsCallback _boilerDiagnosticsCb;
     TankLevelCallback _tankLevelCb;

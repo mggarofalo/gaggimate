@@ -13,6 +13,7 @@
   "platforms": ["esp32"],
   "dependencies": {
     "NanoPbComm": "file://lib/NanoPbComm",
+    "ImageRollback": "file://lib/ImageRollback",
     "nanopb/Nanopb": "0.4.93",
     "overrides": "file://lib/overrides",
     "h2zero/NimBLE-Arduino": "1.4.3",

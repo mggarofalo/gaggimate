@@ -21,6 +21,7 @@
 #include <display/plugins/BoilerTelemetryPlugin.h>
 #include <display/plugins/CleaningSchedulePlugin.h>
 #include <display/plugins/ClientAuthPlugin.h>
+#include <display/plugins/ImageRollbackPlugin.h>
 #include <display/plugins/LedControlPlugin.h>
 #include <display/plugins/SetupWizardPlugin.h>
 #include <display/plugins/ShotHistoryPlugin.h>
@@ -121,6 +122,7 @@ void Controller::setup() {
     pluginManager->registerPlugin(&ClientAuth);
     pluginManager->registerPlugin(new BoilerTelemetryPlugin());
     pluginManager->registerPlugin(new StackMonitorPlugin());
+    pluginManager->registerPlugin(&ImageRollback); // fork (spec image-rollback)
 #ifndef GAGGIMATE_SIM
     pluginManager->registerPlugin(&BLEScales);
 #endif
