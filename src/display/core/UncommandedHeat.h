@@ -1,0 +1,296 @@
+#ifndef UNCOMMANDEDHEAT_H
+#define UNCOMMANDEDHEAT_H
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <mutex>
+
+#include "BoilerReport.h"
+
+// Whether the boiler is being heated although the heater is commanded off (openspec/specs/uncommanded-heat). No
+// Arduino types, so it is unit-tested on the host (test/test_uncommanded_heat), where it is replayed against the
+// machine's own records.
+//
+// On 2027-01-01 the front-panel steam switch fed mains to the heater around the relay: the boiler went to 195 °C with
+// the controller commanding nothing and its 170 °C trip latched. Firmware cannot cut that power. It can notice, say
+// so, and refuse to command heat again until the owner has looked.
+//
+// Neither board measures what the heater draws. The display knows what the controller commanded (the on-fraction in
+// its diagnostics) and what the boiler did (the raw temperature). Heat shows at the sensor late: after 12 s at full
+// power the reading went on climbing for 20 s, by 15 °C (2026-12-31 20:20). So a rise is weighed against everything
+// the heater was commanded to do over the time that could still be arriving:
+//
+//   the boiler is now at least MIN_EXCESS hotter than at any time from `lag` seconds ago back to the end of the
+//   history, after allowing DEGREES_PER_ON_SECOND for every second the heater was commanded on in the last
+//   lag + COAST_S seconds, and it got there as a ramp: half-way back it was in between.
+//
+// The rule is asked at two lags. The short one finds a heater at full power soonest; the long one finds a heater at
+// part power (a relay half shorted), which the short one never does. A second the display knows nothing about (no
+// report, or a controller that sends no diagnostics) counts as the heater commanded on, so silence can never look
+// like a heater that was off. The numbers and what they were checked against are in the design notes of the
+// uncommanded-heat change under openspec/changes/archive/; change them here and replay the data again.
+namespace uncommanded_heat {
+
+// The display's own error, beside the controller's (ERROR_CODE_* stop at 6): shown as the system error code and
+// written as `error=` in a flight record.
+constexpr int ERROR_CODE = 100;
+
+constexpr uint32_t BIN_MS = 1000;   // the history is kept by the second
+constexpr size_t HISTORY_S = 90;    // seconds of history the rule looks at
+constexpr size_t NOW_S = 3;         // "now" is the lowest reading of this many seconds: one high sample is not a rise
+constexpr size_t LAGS[] = {20, 45}; // seconds back to where the rise is measured from
+constexpr size_t LAG_COUNT = sizeof(LAGS) / sizeof(LAGS[0]);
+constexpr size_t COAST_S = 20;                // heat commanded this long before the lag can still be arriving
+constexpr float DEGREES_PER_ON_SECOND = 2.0f; // most the reading rises for a second of commanded full power
+constexpr float MIN_EXCESS = 8.0f;            // °C of rise the commanded heat does not explain
+constexpr float MIN_RAMP = 2.0f;              // °C between the old readings, the half-way ones and now
+constexpr size_t REST_LAG = 1;                // at rest is judged at LAGS[REST_LAG]
+constexpr float REST_RISE = 1.0f;             // °C: at most this much rise is "at rest"
+constexpr uint32_t REST_S = 120;              // at rest for this long before the alarm can be acknowledged
+constexpr uint32_t MAX_REPORT_AGE_MS = 3000;  // without a report for this long nothing is known about now
+
+// A report's boiler temperature, when it has one that can be trusted: the controller's own latest sample. The
+// published temperature is filtered, which turns a step of the sensor into a ramp. Fault value 2 is the sensor in its
+// error state. Values 1 (a read failed lately) and 4 (the over-temperature latch) leave the newest sample good: the
+// fault has to be seen after a trip too.
+inline bool reading(const boiler_report::Report &report, float *celsius) {
+    if (!report.hasDiagnostics || (report.diagnostics.faults & 2) != 0)
+        return false;
+    const float raw = report.diagnostics.rawTemperature;
+    if (!std::isfinite(raw) || raw <= 0.0f)
+        return false;
+    *celsius = raw;
+    return true;
+}
+
+// The share of the time before a report the heater was commanded on. Without diagnostics nothing says, so: all of it.
+inline float commandedOn(const boiler_report::Report &report) {
+    if (!report.hasDiagnostics || !std::isfinite(report.diagnostics.heaterOnFraction))
+        return 1.0f;
+    return std::min(std::max(report.diagnostics.heaterOnFraction, 0.0f), 1.0f);
+}
+
+// What the history says at one lag.
+struct Rise {
+    bool known = false;     // there are readings now and at least one from the lag back
+    bool ramp = false;      // the readings half-way back lie in between, MIN_RAMP from both
+    float rise = 0.0f;      // the lowest of the last NOW_S seconds minus the highest from the lag back
+    float onSeconds = 0.0f; // commanded full-power seconds over lag + COAST_S, unknown seconds included
+    float excess() const { return rise - DEGREES_PER_ON_SECOND * onSeconds; }
+    bool heating() const { return known && ramp && excess() >= MIN_EXCESS; }
+};
+
+// What the history says up to the last whole second.
+struct Evidence {
+    Rise lags[LAG_COUNT];
+    bool heating() const {
+        for (const Rise &r : lags)
+            if (r.heating())
+                return true;
+        return false;
+    }
+    // Shown not to be heating: the reading is no more than REST_RISE above any from the long lag back.
+    bool atRest() const { return lags[REST_LAG].known && lags[REST_LAG].rise <= REST_RISE; }
+    // The largest unexplained rise at any lag, ramp or not: how far the history is from a finding. False when no lag
+    // has readings. The tests state their margins with it.
+    bool excess(float *celsius) const {
+        bool any = false;
+        for (const Rise &r : lags) {
+            if (!r.known)
+                continue;
+            *celsius = any ? std::max(*celsius, r.excess()) : r.excess();
+            any = true;
+        }
+        return any;
+    }
+};
+
+// The history and the rule. Not thread-safe: Monitor holds the lock.
+class Detector {
+  public:
+    // One sensor report, in the order they arrive. True when it is the first of a new second, which is when there is
+    // new evidence to ask for.
+    bool add(const boiler_report::Report &report) {
+        const uint32_t second = report.ms / BIN_MS;
+        const uint32_t advance = started ? second - lastSecond : 0; // huge when the uptime wraps: nothing is kept
+        if (!started || advance > HISTORY_S) {
+            for (Bin &b : bins)
+                b = Bin{};
+        } else {
+            for (uint32_t i = 1; i <= advance; i++)
+                bin(tick + i) = Bin{};
+            tick += advance;
+        }
+        const bool opened = !started || advance != 0;
+        started = true;
+        lastSecond = second;
+        lastMs = report.ms;
+
+        Bin &open = bin(tick);
+        open.command = open.reported ? std::max(open.command, commandedOn(report)) : commandedOn(report);
+        open.reported = true;
+        float celsius;
+        if (reading(report, &celsius)) {
+            open.low = open.read ? std::min(open.low, celsius) : celsius;
+            open.high = open.read ? std::max(open.high, celsius) : celsius;
+            open.read = true;
+        }
+        return opened;
+    }
+
+    // Ages count back from the last whole second: the one before the newest report's.
+    Evidence evidence() const {
+        Evidence e;
+        if (!started)
+            return e;
+        float now = 0.0f;
+        for (size_t age = 0; age < NOW_S; age++) {
+            const Bin &b = aged(age);
+            if (!b.read)
+                return e;
+            now = age == 0 ? b.low : std::min(now, b.low);
+        }
+        for (size_t i = 0; i < LAG_COUNT; i++) {
+            const size_t lag = LAGS[i];
+            Rise &r = e.lags[i];
+            float reference = 0.0f;
+            for (size_t age = lag; age < HISTORY_S; age++) {
+                const Bin &b = aged(age);
+                if (!b.read)
+                    continue;
+                reference = r.known ? std::max(reference, b.high) : b.high;
+                r.known = true;
+            }
+            if (!r.known)
+                continue;
+            r.rise = now - reference;
+            for (size_t age = 0; age < lag + COAST_S; age++)
+                r.onSeconds += aged(age).reported ? aged(age).command : 1.0f;
+            r.ramp = true;
+            for (size_t age = lag / 2; age < lag / 2 + NOW_S; age++) {
+                const Bin &b = aged(age);
+                r.ramp = r.ramp && b.read && b.low - reference >= MIN_RAMP && now - b.high >= MIN_RAMP;
+            }
+        }
+        return e;
+    }
+
+    uint32_t lastReportMs() const { return lastMs; }
+    bool hasReport() const { return started; }
+
+  private:
+    struct Bin {
+        float low = 0.0f;      // of the readings in this second
+        float high = 0.0f;     //
+        float command = 0.0f;  // the highest on-fraction reported in this second
+        bool read = false;     // it has a reading
+        bool reported = false; // it has a report: without one the command is unknown
+    };
+    static constexpr size_t RING = HISTORY_S + 1; // the whole seconds and the one the newest report is in
+    static_assert(LAGS[LAG_COUNT - 1] + COAST_S <= HISTORY_S && LAGS[LAG_COUNT - 1] < HISTORY_S, "the ring holds it");
+
+    Bin &bin(uint32_t at) { return bins[at % RING]; }
+    const Bin &aged(size_t age) const { return bins[(tick - 1 - static_cast<uint32_t>(age)) % RING]; }
+
+    Bin bins[RING];
+    // The ring position of the newest report's second. It counts seconds of history, not uptime, so that it neither
+    // wraps nor goes below the ages subtracted from it.
+    uint32_t tick = 2 * RING;
+    uint32_t lastSecond = 0; // the uptime second of the newest report
+    uint32_t lastMs = 0;
+    bool started = false;
+};
+
+// What the display can say about the alarm at a given moment.
+struct Status {
+    bool latched = false;        // the alarm is up: the display commands no heating
+    bool canAcknowledge = false; // latched, and the boiler has been at rest for REST_S
+    uint32_t waitSeconds = 0;    // until it can be, once the boiler is at rest; 0 when it is not, or when it can be now
+};
+
+// What an acknowledgement did.
+enum class Ack : uint8_t {
+    Cleared,
+    NotLatched,
+    NotAtRest, // refused: the boiler is not shown to have stopped heating
+};
+
+// Why an acknowledgement was refused, for the web UI; null when it was not.
+inline const char *reason(Ack ack) {
+    switch (ack) {
+    case Ack::NotAtRest:
+        return "notAtRest";
+    case Ack::NotLatched:
+        return "notLatched";
+    default:
+        return nullptr;
+    }
+}
+
+// The alarm: latched by a finding, kept until the owner acknowledges it with the boiler at rest. Nothing else clears
+// it: not a restart (the caller stores it), not time, not cooling. Fed by the comms task, asked by the tasks that
+// draw the screen, build the status frame and handle requests.
+class Monitor {
+  public:
+    // One sensor report, in the order they arrive. True when this report raised the alarm.
+    bool add(const boiler_report::Report &report) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!detector.add(report))
+            return false;
+        const Evidence evidence = detector.evidence();
+        restSeconds = evidence.atRest() ? std::min(restSeconds + 1, REST_S) : 0;
+        if (!evidence.heating() || latched_)
+            return false;
+        latched_ = true;
+        return true;
+    }
+
+    // The alarm as it was stored before the display restarted.
+    void restore(bool latched) { latched_ = latched; }
+
+    // Lock-free: asked on every pass of the control loop.
+    bool latched() const { return latched_; }
+
+    Status status(uint32_t nowMs) const {
+        std::lock_guard<std::mutex> lock(mutex);
+        return statusLocked(nowMs);
+    }
+
+    Ack acknowledge(uint32_t nowMs) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!latched_)
+            return Ack::NotLatched;
+        if (!statusLocked(nowMs).canAcknowledge)
+            return Ack::NotAtRest;
+        latched_ = false;
+        return Ack::Cleared;
+    }
+
+  private:
+    Status statusLocked(uint32_t nowMs) const {
+        Status s;
+        s.latched = latched_;
+        if (!s.latched || !detector.hasReport())
+            return s;
+        // A report can arrive between the caller reading the clock and this taking the lock; it is not from the future.
+        if (static_cast<int32_t>(nowMs - detector.lastReportMs()) < 0)
+            nowMs = detector.lastReportMs();
+        if (nowMs - detector.lastReportMs() > MAX_REPORT_AGE_MS || restSeconds == 0)
+            return s;
+        s.canAcknowledge = restSeconds >= REST_S;
+        s.waitSeconds = REST_S - restSeconds;
+        return s;
+    }
+
+    mutable std::mutex mutex;
+    Detector detector;
+    std::atomic<bool> latched_{false};
+    uint32_t restSeconds = 0; // whole seconds in a row at rest, up to REST_S
+};
+
+} // namespace uncommanded_heat
+
+#endif // UNCOMMANDEDHEAT_H
