@@ -10,6 +10,7 @@
 #include <display/core/AutotuneStart.h>
 #include <display/core/ButtonHandler.h>
 #include <display/core/ProfileManager.h>
+#include <display/core/StandbyAfterRefill.h>
 #include <display/core/SteamValveReminder.h>
 #include <display/core/WarningManager.h>
 #include <display/core/WifiRejoin.h>
@@ -139,6 +140,14 @@ class Controller {
     void activateGrind();
     void deactivateGrind();
     void activateStandby();
+    // Standby that someone asked for: it leaves steam mode through the boiler refill and waits for a refill that
+    // runs. activateStandby() is immediate and stays the firmware's own way in (errors, updates, autotune).
+    void requestStandby();
+    bool isRefilling() const;
+    // For the entries to a mode: stops the process of the mode that is left, but not a boiler refill, which belongs
+    // to no mode and has to run to its end.
+    void stopForModeChange();
+    bool isStandbyAfterRefill() const { return standbyAfterRefill.isWaiting(); }
     void deactivateStandby();
     void onOTAUpdate();
     void onScreenReady();
@@ -351,6 +360,7 @@ class Controller {
     bool steamSwitchOn = false;
     bool flushPending = false; // no flush since entering brew mode, waking up, or the last shot
     SteamValveReminder steamValveReminder;
+    standby_after_refill::Latch standbyAfterRefill;
     bool waterValveActive = false;
     bool waterButtonPressed = false;
     bool sdcard = false;

@@ -760,6 +760,8 @@ void Controller::loopLogic() {
     if (grindActiveUntil != 0 && now > grindActiveUntil)
         deactivateGrind();
     if (mode != MODE_STANDBY && settings.getStandbyTimeout() > 0 && now > lastAction + settings.getStandbyTimeout())
+        requestStandby();
+    if (standbyAfterRefill.due(isRefilling()))
         activateStandby();
 
     loopControl();
@@ -1408,6 +1410,27 @@ void Controller::activateStandby() {
     deactivate();
 }
 
+void Controller::requestStandby() {
+    const bool refillsAfterSteam =
+        !systemInfo.capabilities.dualBoiler && settings.isBoilerFillActive() && settings.getSteamFillTime() > 0;
+    if (standby_after_refill::leavesSteamFirst(mode, refillsAfterSteam)) {
+        deactivate();
+        setMode(MODE_BREW); // the Boiler Refill plugin starts the refill on this change, as for any exit to brew
+    }
+    if (standbyAfterRefill.request(isRefilling()))
+        activateStandby();
+}
+
+void Controller::stopForModeChange() {
+    if (!isRefilling())
+        deactivate();
+}
+
+bool Controller::isRefilling() const {
+    std::lock_guard<std::recursive_mutex> guard(processMutex);
+    return isActiveLocked() && currentProcess->isRefill();
+}
+
 void Controller::deactivateStandby() {
     deactivate();
     setMode(MODE_BREW);
@@ -1437,6 +1460,8 @@ void Controller::setMode(int newMode) {
         waterValveActive = false;
         waterButtonPressed = false;
     }
+    if (newMode != mode)
+        standbyAfterRefill.cancel(); // another mode wins over a standby that waits for the refill
     Event modeEvent = pluginManager->trigger("controller:mode:change", "value", newMode);
     const int previousMode = mode;
     mode = modeEvent.getInt("value");

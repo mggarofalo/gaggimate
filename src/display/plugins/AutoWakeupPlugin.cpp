@@ -45,7 +45,7 @@ void AutoWakeupPlugin::loop() {
         } else if (!controller->isActive() && now - controller->getLastActionAt() >= SWITCH_OFF_IDLE_MS) {
             ESP_LOGI(LOG_TAG.c_str(), "Auto-wakeup off time reached, switching to standby");
             switchOffPending = false;
-            controller->activateStandby();
+            controller->requestStandby();
             pluginManager->trigger("autowakeup:deactivated");
         }
     }
