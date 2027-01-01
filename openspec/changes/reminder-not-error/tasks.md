@@ -12,4 +12,4 @@
 ## 3. Checks and bookkeeping
 
 - [x] 3.1 FORK.md
-- [ ] 3.2 The checks in FORK.md under "CI"; `openspec validate reminder-not-error --strict`
+- [x] 3.2 The checks in FORK.md under "CI"; `openspec validate reminder-not-error --strict`
