@@ -23,7 +23,7 @@ void StackMonitorPlugin::loop() {
         return;
     lastReport = now;
 #ifndef GAGGIMATE_SIM // the simulator has no tasks
-    ESP_LOGI(LOG_TAG, "Stack min free: nimble_host %d, GmDispatch %d, FlightRecorder %d", minFree("nimble_host"),
-             minFree("GmDispatch"), minFree("FlightRecorder"));
+    ESP_LOGI(LOG_TAG, "Stack min free: nimble_host %d, GmDispatch %d, FlightRecorder %d, DefaultUI::loop %d",
+             minFree("nimble_host"), minFree("GmDispatch"), minFree("FlightRecorder"), minFree("DefaultUI::loop"));
 #endif
 }
