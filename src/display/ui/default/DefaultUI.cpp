@@ -21,6 +21,7 @@
 #include <display/ui/default/eez/actions.h>
 #include <display/ui/default/HomeControls.h>
 #include <display/ui/default/ModeSwipe.h>
+#include <display/ui/default/WarningRowIcons.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/RefillNotice.h>
@@ -903,9 +904,8 @@ void DefaultUI::updateWarnings() {
     warnings.waterError(wm.isError(WARNING_WATER));
     warnings.flushWarn(wm.isWarn(WARNING_FLUSH));
     warnings.flushError(wm.isError(WARNING_FLUSH));
-    // The generated screens have no icon for the steam valve reminder; it lights the steam switch's.
-    warnings.switchWarn(wm.isWarn(WARNING_SWITCH) || wm.isWarn(WARNING_STEAM_VALVE));
-    warnings.switchError(wm.isError(WARNING_SWITCH) || wm.isError(WARNING_STEAM_VALVE));
+    warnings.switchWarn(wm.isWarn(WARNING_SWITCH));
+    warnings.switchError(wm.isError(WARNING_SWITCH));
     warnings.scaleConnectedWarn(wm.isWarn(WARNING_SCALE_CONNECTED));
     warnings.scaleConnectedError(wm.isError(WARNING_SCALE_CONNECTED));
     warnings.scaleBatteryWarn(wm.isWarn(WARNING_SCALE_BATTERY));
@@ -914,6 +914,7 @@ void DefaultUI::updateWarnings() {
     warnings.temperatureError(wm.isError(WARNING_TEMPERATURE));
     warnings.cleanWarn(wm.isWarn(WARNING_BACKFLUSH) || wm.isWarn(WARNING_DESCALING));
     warnings.cleanError(wm.isError(WARNING_BACKFLUSH) || wm.isError(WARNING_DESCALING));
+    warning_row_icons::update(wm); // fork: the icons the generated row has none for
     const String labels = wm.getLabels();
     if (stringChanged(warnings.labels(), labels.c_str()))
         warnings.labels(labels.c_str());
