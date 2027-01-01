@@ -22,6 +22,10 @@ Let now be the lowest sample of the last 3 whole seconds and, for a lag of 20 s 
 - **WHEN** the boiler has been at rest with nothing commanded for two minutes and then rises by 1 °C a second with nothing commanded
 - **THEN** the finding holds within 20 s
 
+#### Scenario: Heater on in a boiler that was cooling
+- **WHEN** the boiler has been cooling by 0.2 °C a second with nothing commanded and then rises by 1 °C a second
+- **THEN** the finding holds within 30 s: the boiler first has to pass the hottest reading of the last 90 s
+
 #### Scenario: Heater on at part power
 - **WHEN** the boiler has been at rest with nothing commanded and then rises by 0.35 °C a second with nothing commanded
 - **THEN** the finding holds within 40 s, at the 45 s lag
