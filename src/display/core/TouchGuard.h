@@ -9,26 +9,43 @@ namespace touch_guard {
 constexpr int TRAVEL_LIMIT_PX = 14;      // a finger that went further from where it landed did not tap
 constexpr unsigned long SETTLE_MS = 700; // how long a newly shown screen's commanding controls ignore taps
 
-// One press, from where the finger lands. Remembers the farthest it got, so sliding away and back is not a tap.
+// One press, from the touch screen's own samples: where the finger landed and the farthest it got from there, so
+// sliding away and back is not a tap, whatever the finger crossed and whatever LVGL made of the press meanwhile.
 class Press {
   public:
-    void land(int x, int y) {
-        landedX = x;
-        landedY = y;
-        farthestSquared = 0;
-    }
+    // What a sample was for the press.
+    struct Step {
+        bool landed; // the finger came down on this sample
+        bool lifted; // it left the glass on this one; the press's last point is the sample before
+    };
 
-    void moveTo(int x, int y) {
+    // One sample: the point, and whether the finger is on the glass. Every sample the driver gives, in order.
+    Step feed(int x, int y, bool pressed) {
+        if (!pressed) {
+            const bool lifted = down;
+            down = false;
+            return {false, lifted};
+        }
+        const bool landed = !down;
+        if (landed) {
+            down = true;
+            landedX = x;
+            landedY = y;
+            farthestSquared = 0;
+        }
         const long dx = x - landedX;
         const long dy = y - landedY;
         const long squared = dx * dx + dy * dy;
         if (squared > farthestSquared)
             farthestSquared = squared;
+        return {landed, false};
     }
 
+    // Of the press that is down, or of the last one once it has lifted.
     bool isTap() const { return farthestSquared <= static_cast<long>(TRAVEL_LIMIT_PX) * TRAVEL_LIMIT_PX; }
 
   private:
+    bool down = false;
     int landedX = 0;
     int landedY = 0;
     long farthestSquared = 0;
