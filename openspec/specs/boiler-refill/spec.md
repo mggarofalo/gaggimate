@@ -1,0 +1,77 @@
+# boiler-refill Specification
+
+## Purpose
+
+Defines what the fork adds to the boiler refill after steaming on a single-boiler machine. Upstream's Boiler Refill plugin runs the pump for a set time when steam mode is left for anything but standby; nothing on the touch screen names the run, standby skips it or cuts it off, and on the touch screen's menu the entry tapped after leaving steam ends it. In the fork the run is marked as a refill, the brew screen says so and says to keep the steam valve closed, standby that someone asks for waits for it (and leaves steam mode through it), and choosing a mode on the touch screen does not end it. Standby the firmware itself orders stays immediate. The rule is in `src/display/core/StandbyAfterRefill.h`; `Controller::requestStandby` applies it and `src/display/ui/default/RefillNotice.cpp` draws the notice.
+
+## Requirements
+
+### Requirement: The brew screen names a refill
+While a pump run started by the Boiler Refill plugin is active, the touch screen's brew screen SHALL show "Refilling boiler" and "Keep the steam valve closed" in place of the profile and its two buttons. The notice SHALL go when the run ends. A pump run started in water mode is not a refill and SHALL NOT show it.
+
+#### Scenario: Steam to brew
+- **WHEN** the plugin is on, the machine leaves steam mode for brew mode and the pump runs for the configured time
+- **THEN** the brew screen shows both lines for that time, and then the brew screen as before
+
+#### Scenario: Start during a refill
+- **WHEN** the owner taps the start button while the notice shows
+- **THEN** no brew starts and the refill runs on, as upstream for any running process
+
+#### Scenario: Plugin off
+- **WHEN** the plugin is off
+- **THEN** no pump run follows steam mode and nothing is shown
+
+### Requirement: Standby asked for in steam mode refills first
+When standby is asked for while the machine is in steam mode, on a single-boiler machine with the plugin on and a refill time above 0, the display SHALL leave steam mode for brew mode, let the refill run, and go to standby when the refill has ended. While standby waits, the brew screen SHALL add "Standby follows" to the notice. The rule is in `src/display/core/StandbyAfterRefill.h`.
+
+#### Scenario: Power button in steam mode
+- **WHEN** the owner asks for standby in steam mode
+- **THEN** the pump runs for the refill time with the heater aiming at brew temperature, the brew screen shows the notice with "Standby follows", and then the machine is in standby
+
+#### Scenario: Standby timeout in steam mode
+- **WHEN** the standby timeout runs out in steam mode
+- **THEN** the same happens
+
+#### Scenario: Plugin off or dual boiler
+- **WHEN** the plugin is off, its time is 0, or the machine has a dual boiler
+- **THEN** standby is immediate, as upstream
+
+### Requirement: Every standby that someone asks for goes through the refill
+The refill before standby SHALL apply to the touch screen's power button, the standby timeout, the web UI's mode switch, HomeKit and the auto-wakeup schedule's switch-off.
+
+#### Scenario: Web UI
+- **WHEN** the web UI asks for standby while the machine is in steam mode
+- **THEN** the refill runs and standby follows, as from the touch screen
+
+### Requirement: Standby asked for during a refill waits for it
+When standby is asked for while a refill is active, the display SHALL let the refill end and then go to standby. A mode change asked for during the wait SHALL cancel the standby. A refill stopped by hand during the wait SHALL be followed by standby.
+
+#### Scenario: Power button during the refill
+- **WHEN** a refill started 1 s ago and the owner asks for standby
+- **THEN** the pump runs on to the end of the refill time and the machine then goes to standby
+
+#### Scenario: Changed mind
+- **WHEN** standby waits for a refill and the owner enters steam mode again
+- **THEN** the machine stays in steam mode when the refill would have ended
+
+#### Scenario: Stop, then standby
+- **WHEN** standby waits for a refill and the refill is stopped (a hardware button, the web UI's stop)
+- **THEN** the machine goes to standby at once
+
+### Requirement: Standby the firmware orders is immediate
+Standby ordered by a controller error, a lost controller link, a firmware update, the start of an autotune, the setup wizard or the start-up mode SHALL take effect at once, ending a refill that runs, as upstream.
+
+#### Scenario: Error during a refill
+- **WHEN** the controller reports an error while a refill runs
+- **THEN** the pump stops and the machine is in standby at once
+
+### Requirement: Choosing a mode on the touch screen does not lose the refill
+The touch screen's menu, brew, water and grind entries SHALL NOT stop a refill that runs, and the water and grind entries SHALL stop the running process of the mode being left before they change the mode, so that the refill the plugin starts on leaving steam mode is neither refused nor stopped. Entering steam mode again SHALL end the refill.
+
+#### Scenario: Steam, menu, brew
+- **WHEN** the plugin is on and the owner opens the menu from steam mode and taps brew 1 s later
+- **THEN** the refill that started when the menu opened runs to the end of its time on the brew screen
+
+#### Scenario: Steam to water
+- **WHEN** the plugin is on and the owner goes from steam mode to water mode on the touch screen
+- **THEN** the pump runs for the refill time in water mode
