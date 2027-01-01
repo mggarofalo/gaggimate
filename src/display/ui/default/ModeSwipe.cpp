@@ -1,7 +1,6 @@
 #include "ModeSwipe.h"
 
 #include <display/core/Controller.h>
-#include <display/core/ModeMenu.h>
 #include <display/main.h>
 #include <display/ui/default/DefaultUI.h>
 #include <display/ui/default/eez/actions.h>
@@ -39,20 +38,24 @@ int shownModePage() {
     return shown == nullptr ? MODE_STANDBY : shown->mode;
 }
 
-void modeSwipe(lv_event_t *e, lv_dir_t direction) {
+mode_menu::SwipeOutcome modeSwipe(int step) {
+    const ModeScreen *shown = shownEntry();
+    DefaultUI *ui = controller.getUI();
+    const mode_menu::SwipeOutcome outcome =
+        mode_menu::swipeOutcome(ui->offeredModes(), shown == nullptr ? MODE_STANDBY : shown->mode, controller.isActive(),
+                                ui->isBrewConfirmVisible() || ui->isFlushPromptVisible(), step);
+    if (outcome.effect != mode_menu::SwipeEffect::Moved)
+        return outcome;
+    for (const ModeScreen &entry : MODE_SCREENS) {
+        if (entry.mode == outcome.mode)
+            entry.show(nullptr); // the menu's actions do not look at their event
+    }
+    return outcome;
+}
+
+void modeSwipe(lv_event_t *, lv_dir_t direction) {
     if (direction != LV_DIR_LEFT && direction != LV_DIR_RIGHT)
         return;
-    const ModeScreen *shown = shownEntry();
-    if (shown == nullptr)
-        return;
-    DefaultUI *ui = controller.getUI();
-    if (controller.isActive() || ui->isBrewConfirmVisible() || ui->isFlushPromptVisible())
-        return;
-    const int target = mode_menu::afterSwipe(ui->offeredModes(), shown->mode, direction == LV_DIR_LEFT ? 1 : -1);
-    for (const ModeScreen &entry : MODE_SCREENS) {
-        if (entry.mode == target && &entry != shown) {
-            lv_indev_wait_release(lv_indev_get_act()); // the widget under the finger is not clicked as well
-            entry.show(e);
-        }
-    }
+    if (modeSwipe(direction == LV_DIR_LEFT ? 1 : -1).effect == mode_menu::SwipeEffect::Moved)
+        lv_indev_wait_release(lv_indev_get_act()); // the widget under the finger is not clicked as well
 }
