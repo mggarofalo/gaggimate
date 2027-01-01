@@ -93,7 +93,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `controller brew-switch on` / `off`, `controller steam-switch on` / `off` | the controller reports that input of its board pressed or released, as keys `1` and `2` do |
   | `controller trip` | the mock controller trips without reporting an error, as when its Error frame is lost: only the diagnostics (if on) show it |
   | `modes` | prints the mode, the screen, whether a process is active, and the modes the menu and a left or right swipe offer, as JSON |
-  | `home` | prints the side buttons and page dots on the mode pages as JSON: which are shown, live and amber, where each button is, and whether the brew page's two generated icons are hidden |
+  | `home` | prints the side buttons and page icons on the mode pages as JSON: which buttons are shown, live and amber and where each is, the page icons in order (`pageIcons`, as modes), where each is (`pageIconAt`), which is the shown page's (`shownPage`), whether they are dim, whether the row lies over no label or image of the page (`pageIconsClear`), and whether the brew page's two generated icons are hidden |
   | `altrelay N` | sets "Alt Relay / SSR2 Function" as the web UI does: 0 none, 1 grind, 2 steam boiler |
   | `nvs fail on` / `off` | makes every write to the simulated NVS fail, or work again |
   | `wifi state` | prints the Wi-Fi mode (1 station, 3 access point plus station), whether the station is connected, and how many joins were started |

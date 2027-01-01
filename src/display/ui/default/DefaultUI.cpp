@@ -415,7 +415,7 @@ void DefaultUI::loop() {
         radial_shot_view::update(*controller, uiFlags.chart_mode()); // fork: the shot view
         updateProfilePreview();
         effect_mgr.evaluate_all();
-        { // fork: the side buttons and page dots on the mode pages
+        { // fork: the side buttons and page icons on the mode pages
             const WarningManager &wm = controller->getWarnings();
             home_controls::update({shownModePage(), brewScreenState == BrewScreenState::Settings,
                                    brewConfirmVisible || flushPromptVisible,
