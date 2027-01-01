@@ -1,0 +1,41 @@
+# Regenerating the display UI
+
+The display's screens are designed in EEZ Studio. `eez-ui/gaggimate.eez-project` is the design; Studio generates `src/display/ui/default/eez/` from it (everything listed in `.eez-project-build` there; `actions.cpp` in the same folder is hand-written). Change the design and regenerate. Don't edit the generated files.
+
+```sh
+python3 scripts/eez/regenerate.py           # rewrite what the project changes
+python3 scripts/eez/regenerate.py --check   # change nothing; exit 1 if the generated files are stale
+```
+
+Neither needs a person at the GUI. Both take about 40 seconds.
+
+## What it needs
+
+- EEZ Studio 0.29.0: `brew install --cask eez-studio` on macOS. Elsewhere, set `EEZ_STUDIO` to Studio's executable.
+- Node 22 and `clang-format`.
+- A desktop session. Studio is an Electron app and opens a hidden window, so macOS needs a logged-in user, and a Linux machine without a display would need `xvfb-run` (not tried).
+
+The project file does not record which Studio version wrote it. 0.29.0 reproduces the committed files exactly, apart from layout. After changing Studio's version, run `--check` on an unchanged project first: anything it reports is the new version's doing.
+
+## How it works
+
+`scripts/eez/build-project.mjs` runs Studio's own `--build-project <file>` switch, which builds and quits. That switch leaves out two things the editor does, so the script loads `studio-main-hook.js` into Studio through its debugger port before Studio's first line runs, and that loads `studio-renderer-hook.js` into the hidden window. The installed app is not modified.
+
+- **Fonts.** The switch opens the project in a store without a fonts cache, the font export fails on that, and Studio drops the error and then deletes the font sources of the last build. The hook gives the store the cache.
+- **Checks.** The editor checks the project in the background; the switch does not, and says "No error and no warning detected" of any project. A button whose action does not exist would get an empty handler. The hook runs Studio's check first, and an error fails the build.
+
+The script fails if either hook did not run, so a Studio release that moves these internals stops the build instead of quietly producing less. Both gaps are in Studio 0.29.0 and on its main branch as of 2027-01-01. If Studio fixes them, delete the hooks and call `--build-project` directly.
+
+`scripts/eez/regenerate.py` builds a copy of the project in a temporary folder and copies over only the files that changed. Upstream ran clang-format over the generated files, and clang-format versions disagree, so files are compared after formatting and without regard to layout (white space outside literals, and how comments are wrapped). A file that differs only in layout is left alone. A file that did change is written as the installed clang-format lays it out, which for nine of the image and font files re-wraps a comment or two.
+
+## Editing the project as text
+
+The project is one JSON file, 1.4 MB and 17,000 lines. Fonts (the TTF files, base64) are 590 kB of it, the ten screens 305 kB, bitmaps 82 kB. A widget is 40 to 60 readable lines: type, position, size, flags, styles, event handlers, children.
+
+- Write it as Studio does, or the diff is the whole file: `json.dumps(project, indent=2, ensure_ascii=False)`, no newline at the end. Python's `json` round-trips the file byte for byte that way.
+- Every object has an `objID` (a UUID). A copied widget needs new ones throughout.
+- Things refer to each other by name: a button's `action`, an image's bitmap, a style's colour. The check catches a name that does not exist.
+- A widget's `identifier` becomes a field of `objects` in `screens.h` (`railStandbyButton` becomes `objects.rail_standby_button`), which the hand-written code uses. Renaming or removing one breaks that code at compile time.
+- Adding or removing a widget also rewrites the flow definition, a byte array in `ui.c`, so expect several hundred changed lines there.
+- Nobody sees the result until it runs. Look at it in the simulator (`pio run -e display-sim -t run`) before trusting a position.
+- `eez-ui/gaggimate.eez-project-ui-state` is the editor's window layout. The build does not read it.
