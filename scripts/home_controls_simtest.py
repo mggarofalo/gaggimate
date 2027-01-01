@@ -8,7 +8,10 @@ nothing shows in the adjust view, that a tap on flush and a hold on start open t
 dots with a grinder configured.
 
     pio run -e display-sim
-    scripts/home_controls_simtest.py [--port 8095] [--shots DIR]
+    scripts/home_controls_simtest.py [--port 8095] [--shots DIR] [--refill]
+
+With --refill the Boiler Refill plugin is on, and standby from the steam page goes through the refill
+(openspec/specs/boiler-refill). Run it both ways.
 
 Python standard library only. Takes about a minute. Exits 0 when every check passes. Where the buttons sit and which
 is live when are covered case by case in test/test_home_controls. The simulator's mock machine is single-boiler, and
@@ -67,6 +70,8 @@ def main():
                         type=pathlib.Path)
     parser.add_argument("--port", default=8095, type=int)
     parser.add_argument("--shots", type=pathlib.Path, help="save a screenshot of each page here")
+    parser.add_argument("--refill", action="store_true",
+                        help="run with the Boiler Refill plugin on: standby from steam then goes through the refill")
     args = parser.parse_args()
     if not args.program.exists():
         raise SystemExit(f"{args.program} not found: run `pio run -e display-sim` first")
@@ -82,7 +87,10 @@ def main():
     workdir = pathlib.Path(tempfile.mkdtemp(prefix="gm-home-controls-"))
     (workdir / "sim_data" / "nvs").mkdir(parents=True)
     # No welcome screen, and no grinder on the spare relay: water, brew, steam.
-    (workdir / "sim_data" / "nvs" / "controller.json").write_text(json.dumps({"setup_ok": "1", "alt_relay": "0"}))
+    settings = {"setup_ok": "1", "alt_relay": "0"}
+    if args.refill:
+        settings.update({"bf_a": "1", "bf_su": "0"})  # the plugin, and no start-up fill
+    (workdir / "sim_data" / "nvs" / "controller.json").write_text(json.dumps(settings))
     device = sim.Device(args.program.resolve(), args.port, workdir)
     try:
         device.start()
@@ -177,6 +185,12 @@ def main():
         tap(device, state, "standby")
         device.console("wait 1000")
         now = modes(device)
+        if args.refill:
+            # openspec/specs/boiler-refill: standby from steam leaves steam first, and follows the refill (5 s).
+            check(now["screen"] == BREW and now["mode"] == MODE_BREW and now["active"],
+                  "a tap on standby shows the brew page while the boiler refills", json.dumps(now))
+            device.console("wait 6000")
+            now = modes(device)
         check(now["screen"] == STANDBY and now["mode"] == MODE_STANDBY, "a tap on standby puts the machine in standby",
               json.dumps(now))
         wake(device)

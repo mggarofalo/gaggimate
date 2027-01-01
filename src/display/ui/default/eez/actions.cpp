@@ -29,9 +29,11 @@ void action_on_load_started(lv_event_t *e) {
 
 void action_on_menu_click(lv_event_t *e) {
     const int screen = eez_flow_get_current_screen();
+    // Fork: otherwise the mode stays (spec menu-open). A boiler refill is not a process to end: the menu opens over
+    // it without asking for a mode, which would cancel a standby that waits for it (spec boiler-refill).
     if (mode_menu::menuOpenResets(screen == SCREEN_ID_STATUS_SCREEN || screen == SCREEN_ID_STANDBY_SCREEN,
-                                  controller.isActive())) { // fork: otherwise the mode stays (spec menu-open)
-        controller.stopForModeChange(); // not a boiler refill (spec boiler-refill)
+                                  controller.isActive() && !controller.isRefilling())) {
+        controller.deactivate();
         controller.setMode(MODE_BREW);
     }
     controller.getUI()->changeScreen(SCREEN_ID_MENU_SCREEN_NEW);

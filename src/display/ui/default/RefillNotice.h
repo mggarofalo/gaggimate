@@ -3,7 +3,7 @@
 
 #include <lvgl.h>
 
-// What the brew and water screens say while the boiler refill runs (openspec/specs/boiler-refill/spec.md):
+// What the brew, water and grind screens say while the boiler refill runs (openspec/specs/boiler-refill/spec.md):
 // "Refilling boiler", "Keep the steam valve closed", and "Standby follows" while standby waits for it. Built in code
 // over the middle of the generated screen, between the side buttons. Call from the UI task only.
 namespace refill_notice {
