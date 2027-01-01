@@ -51,8 +51,8 @@ struct Report {
     uint8_t pumpPower = 0; // in whole percent, as the controller reports it
     SwitchInput brewSwitch = SwitchInput::Unknown;
     SwitchInput steamSwitch = SwitchInput::Unknown;
-    bool valveOpen = false;       // the brew valve as the display last commanded it; nothing reports its real state
-    bool uncommandedHeat = false; // the display's uncommanded-heat alarm was latched (UncommandedHeat.h)
+    bool valveOpen = false; // the brew valve as the display last commanded it; nothing reports its real state
+    uint8_t alarm = 0;      // the display's uncommanded-heat alarm: uncommanded_heat::Alarm as a number (1 is up)
 };
 
 // Diagnostics older than this are not published: the controller stopped sending them or the link is down.

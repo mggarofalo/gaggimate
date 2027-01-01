@@ -265,6 +265,12 @@ enum class Ack : uint8_t {
     NotAtRest, // refused: the boiler is not shown to have stopped heating
 };
 
+// The alarm's state, and as a number the flight record's `alarm` column.
+enum class Alarm : uint8_t {
+    None = 0,
+    Up = 1,
+};
+
 // Why an acknowledgement was refused, for the web UI; null when it was not.
 inline const char *reason(Ack ack) {
     switch (ack) {
@@ -304,9 +310,9 @@ class Monitor {
             judgedSecond = second;
             restSeconds = evidence.atRest() ? std::min(restSeconds + 1, REST_S) : 0;
         }
-        if (!evidence.heating() || latched_)
+        if (!evidence.heating() || latched())
             return false;
-        latched_ = true;
+        alarm_ = Alarm::Up;
         // The count is of seconds at rest since the alarm, not before it: the short lag can find a fault while the
         // long one, which "at rest" is judged by, has nothing to compare with and so has not set the count back.
         restSeconds = 0;
@@ -316,12 +322,13 @@ class Monitor {
     // The alarm as it was stored before the display restarted, and the uptime now.
     void restore(bool latched, uint32_t nowMs) {
         std::lock_guard<std::mutex> lock(mutex);
-        latched_ = latched;
+        alarm_ = latched ? Alarm::Up : Alarm::None;
         readMs = nowMs;
     }
 
     // Lock-free: asked on every pass of the control loop.
-    bool latched() const { return latched_; }
+    bool latched() const { return alarm_ == Alarm::Up; }
+    Alarm alarm() const { return alarm_; }
 
     Status status(uint32_t nowMs) const {
         std::lock_guard<std::mutex> lock(mutex);
@@ -330,11 +337,11 @@ class Monitor {
 
     Ack acknowledge(uint32_t nowMs) {
         std::lock_guard<std::mutex> lock(mutex);
-        if (!latched_)
+        if (!latched())
             return Ack::NotLatched;
         if (!statusLocked(nowMs).canAcknowledge)
             return Ack::NotAtRest;
-        latched_ = false;
+        alarm_ = Alarm::None;
         return Ack::Cleared;
     }
 
@@ -348,7 +355,7 @@ class Monitor {
 
     Status statusLocked(uint32_t nowMs) const {
         Status s;
-        s.latched = latched_;
+        s.latched = latched();
         if (!s.latched)
             return s;
         // No reading for REST_S: no link, a controller that sends no diagnostics, a sensor in its error state.
@@ -367,11 +374,11 @@ class Monitor {
 
     mutable std::mutex mutex;
     Detector detector;
-    std::atomic<bool> latched_{false};
-    uint32_t restSeconds = 0; // judged seconds at rest since the last one that was not, up to REST_S
+    std::atomic<Alarm> alarm_{Alarm::None};
+    uint32_t restSeconds = 0;  // judged seconds at rest since the last one that was not, up to REST_S
     uint32_t judgedSecond = 0; // the uptime second of the last judged second
     bool judged = false;       // there has been one
-    uint32_t readMs = 0;      // when a report last had a reading, or the alarm was restored if that is later
+    uint32_t readMs = 0;       // when a report last had a reading, or the alarm was restored if that is later
 };
 
 // What storage holds of the alarm, and when to write it. The alarm is raised and acknowledged on other tasks; the

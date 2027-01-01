@@ -493,7 +493,7 @@ void test_line_carries_the_switches_the_pump_the_valve_command_and_the_alarm() {
     r.valveOpen = true;
     r.brewSwitch = boiler_report::SwitchInput::Off;
     r.steamSwitch = boiler_report::SwitchInput::On;
-    r.uncommandedHeat = true;
+    r.alarm = 1;
     char line[MAX_LINE];
     formatLine(r, line, sizeof(line));
     TEST_ASSERT_EQUAL_STRING("500,0,80.0,0.0,0.00,0.0,,,,,,,43,1,0,1,1\n", line);
@@ -558,7 +558,8 @@ void test_a_line_stays_short_whatever_the_values() {
     r.diagnostics.heaterOnFraction = -3.0e38f;
     r.diagnostics.faults = r.diagnostics.tripReason = 255;
     r.pumpPower = 255;
-    r.valveOpen = r.uncommandedHeat = true;
+    r.valveOpen = true;
+    r.alarm = 255;
     r.brewSwitch = r.steamSwitch = boiler_report::SwitchInput::On;
     char line[MAX_LINE];
     const size_t n = formatLine(r, line, sizeof(line));
