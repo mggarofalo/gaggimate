@@ -131,3 +131,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - name: Build
         run: pio run -e ${{ matrix.env }}
+      # Every press passes through the fork's wrapper round the touch driver's read (TouchGuards.cpp), which depends
+      # on the order LVGL reads and processes a sample. Only the simulator shows that it still holds.
+      - name: Swipes and taps against LVGL, in the simulator
+        if: matrix.env == 'display-sim'
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: python3 scripts/mode_swipe_simtest.py && python3 scripts/touch_guards_simtest.py
