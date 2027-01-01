@@ -754,6 +754,52 @@ void test_a_silence_longer_than_the_history_starts_the_two_minutes_again() {
     TEST_ASSERT_TRUE(after >= 245.0f + 45.0f + 120.0f && after <= 245.0f + 45.0f + 120.0f + 8.0f);
 }
 
+void test_a_silence_that_leaves_no_earlier_reading_to_compare_with_starts_the_two_minutes_again() {
+    // The count at about 112, then 88 s of silence in which the boiler gained 30 °C and stopped. The history is not
+    // dropped (that takes more than 90 s), but by the first second the rule can judge again every reading from
+    // before the silence has left the 45 to 90 s it compares with: the rise is as unseen as after a longer one. The
+    // count used to go on, and the alarm could be acknowledged 53 s after the reports returned.
+    for (float silence : {87.0f, 88.0f, 89.0f, 90.0f}) {
+        const auto raw = [=](float t) { return t < 160.0f + silence ? 22.0f : 52.0f; };
+        const auto silent = [=](float t) { return t >= 160.0f && t < 160.0f + silence; };
+        const float after = acknowledgeableAfter(700, raw, silent) - (160.0f + silence);
+        TEST_ASSERT_TRUE(after >= 45.0f + 120.0f && after <= 45.0f + 120.0f + 8.0f);
+    }
+}
+
+void test_a_silence_of_a_minute_with_the_boiler_as_it_was_does_not_start_the_two_minutes_again() {
+    // Readings from before the silence are still among those the boiler is compared with: the count goes on.
+    const float after = acknowledgeableAfter(700, cold, [](float t) { return t >= 160.0f && t < 220.0f; });
+    TEST_ASSERT_TRUE(after >= 220.0f && after <= 220.0f + 15.0f);
+    // And had the boiler risen in that minute, the first judged second would have said so.
+    const auto rose = [](float t) { return t < 220.0f ? 22.0f : 52.0f; };
+    const float afterRise = acknowledgeableAfter(700, rose, [](float t) { return t >= 160.0f && t < 220.0f; });
+    TEST_ASSERT_TRUE(afterRise >= 220.0f + 45.0f + 120.0f);
+}
+
+void test_raising_the_alarm_starts_the_two_minutes_again() {
+    // At rest for five minutes: the count is full, alarm or no alarm. 89 s of silence, then the heater comes on. The
+    // short lag finds it while the long one, which "at rest" is judged by, still has nothing to compare with, so
+    // nothing had set the count back: the fresh alarm could be acknowledged for 12 s, and was then raised again.
+    Monitor monitor;
+    int raised = 0;
+    uint32_t raisedMs = 0;
+    for (const Report &r : boiler(1000000, 300, [](float) { return 100.0f; }, off))
+        monitor.add(r);
+    for (const Report &r : boiler(1000000 + 389000, 60, ramp(100, 0, 1.2f), off)) {
+        if (monitor.add(r)) {
+            raised++;
+            raisedMs = r.ms;
+        }
+        if (monitor.latched()) {
+            TEST_ASSERT_FALSE(monitor.status(r.ms).canAcknowledge);
+            TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(r.ms)));
+        }
+    }
+    TEST_ASSERT_EQUAL(1, raised);
+    TEST_ASSERT_TRUE(raisedMs != 0);
+}
+
 void test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged() {
     Monitor monitor;
     monitor.restore(true, 0); // as stored before the restart
@@ -1097,6 +1143,9 @@ int main(int, char **) {
     RUN_TEST(test_half_the_reports_lost_still_lets_the_alarm_be_acknowledged);
     RUN_TEST(test_a_boiler_that_rose_during_a_gap_starts_the_two_minutes_again);
     RUN_TEST(test_a_silence_longer_than_the_history_starts_the_two_minutes_again);
+    RUN_TEST(test_a_silence_that_leaves_no_earlier_reading_to_compare_with_starts_the_two_minutes_again);
+    RUN_TEST(test_a_silence_of_a_minute_with_the_boiler_as_it_was_does_not_start_the_two_minutes_again);
+    RUN_TEST(test_raising_the_alarm_starts_the_two_minutes_again);
     RUN_TEST(test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged);
     RUN_TEST(test_an_alarm_with_no_link_can_be_acknowledged_after_two_minutes);
     RUN_TEST(test_an_alarm_beside_a_controller_without_diagnostics_can_be_acknowledged_after_two_minutes);

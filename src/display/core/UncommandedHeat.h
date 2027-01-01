@@ -127,8 +127,7 @@ class Detector {
     bool add(const boiler_report::Report &report) {
         const uint32_t second = report.ms / BIN_MS;
         const uint32_t advance = started ? second - lastSecond : 0; // huge when the uptime wraps: nothing is kept
-        forgot = started && advance > HISTORY_S;
-        if (!started || forgot) {
+        if (!started || advance > HISTORY_S) {
             for (Bin &b : bins)
                 b = Bin{};
         } else {
@@ -193,9 +192,6 @@ class Detector {
 
     uint32_t lastReportMs() const { return lastMs; }
     bool hasReport() const { return started; }
-    // The newest report came so long after the one before it (or across the uptime's wrap) that the history it found
-    // was dropped: nothing says what the boiler did in between.
-    bool forgotHistory() const { return forgot; }
 
   private:
     struct Bin {
@@ -252,7 +248,6 @@ class Detector {
     uint32_t lastSecond = 0; // the uptime second of the newest report
     uint32_t lastMs = 0;
     bool started = false;
-    bool forgot = false;
 };
 
 // What the display can say about the alarm at a given moment.
@@ -298,15 +293,23 @@ class Monitor {
         const Evidence evidence = detector.evidence();
         // A second the rule cannot judge (a report missed, a read that failed) leaves the count where it is. Starting
         // again at each one kept the alarm up for ever beside a link that stalls once a minute. The boiler cannot gain
-        // on the count unseen: the first judged second after a rise is not at rest, and a silence so long that the
-        // history was dropped starts the count again.
-        if (detector.forgotHistory())
-            restSeconds = 0;
-        if (evidence.judged())
+        // on the count unseen: the first judged second after a rise is not at rest, as long as a reading from before
+        // is among those it is compared with. A judged second has readings in its three newest seconds; HISTORY_S
+        // later the last of them has left the history, and the count starts again.
+        if (evidence.judged()) {
+            const uint32_t second = report.ms / BIN_MS;
+            if (!judged || second - judgedSecond >= HISTORY_S)
+                restSeconds = 0;
+            judged = true;
+            judgedSecond = second;
             restSeconds = evidence.atRest() ? std::min(restSeconds + 1, REST_S) : 0;
+        }
         if (!evidence.heating() || latched_)
             return false;
         latched_ = true;
+        // The count is of seconds at rest since the alarm, not before it: the short lag can find a fault while the
+        // long one, which "at rest" is judged by, has nothing to compare with and so has not set the count back.
+        restSeconds = 0;
         return true;
     }
 
@@ -366,6 +369,8 @@ class Monitor {
     Detector detector;
     std::atomic<bool> latched_{false};
     uint32_t restSeconds = 0; // judged seconds at rest since the last one that was not, up to REST_S
+    uint32_t judgedSecond = 0; // the uptime second of the last judged second
+    bool judged = false;       // there has been one
     uint32_t readMs = 0;      // when a report last had a reading, or the alarm was restored if that is later
 };
 
