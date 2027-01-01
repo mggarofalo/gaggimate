@@ -11,6 +11,17 @@ While the status screen is shown in chart mode, a display of 480×480 pixels SHA
 - **WHEN** the status display mode changes from "chart" to "progress" while the radial view is shown
 - **THEN** at the next render pass the radial view is hidden and the progress view is shown
 
+### Requirement: The view shows only a brew it saw start
+Once its buffer exists the view SHALL follow every brew, whatever the status display mode and the screen shown. It SHALL take a brew only if it first sees that brew within 3 s of its start, and SHALL show only a brew it took. For any other brew the status screen SHALL be as upstream draws it.
+
+#### Scenario: The mode changes twice during a shot
+- **WHEN** the status display mode changes from "chart" to "progress" and back during a shot the view shows
+- **THEN** the dial shows the whole shot, with the samples taken while it was hidden
+
+#### Scenario: Chart mode is chosen late
+- **WHEN** chart mode is chosen for the first time 10 s into a brew
+- **THEN** upstream's chart shows for that brew, with nothing hidden, and the radial view shows for the next brew
+
 ### Requirement: The view hides what it replaces, and only while it shows
 While the radial view is shown, the status screen's ring gauges and its progress and chart contents SHALL be hidden, so they neither draw nor take touches. Whenever the view is not shown they SHALL be as upstream draws them: in progress mode, on a display of another size, and when the view cannot be built.
 
@@ -42,11 +53,15 @@ The view SHALL map elapsed shot time to an angle clockwise from 12 o'clock, `ang
 - **THEN** the dial becomes the 120 s dial once, what was drawn now covers the first half of the circle, and the shot continues from 6 o'clock
 
 ### Requirement: Samples are placed by elapsed time
-The view SHALL record one sample per 250 ms of shot time and SHALL keep 120 s of samples. A sample's place SHALL come from the elapsed time, not from the number of samples taken. A sample that a late render pass skipped SHALL take the reading of the pass that follows it.
+The view SHALL record one sample per 250 ms of shot time and SHALL keep 120 s of samples. A sample's place SHALL come from the elapsed time, not from the number of samples taken. A sample that a late render pass skipped SHALL take the reading of the pass that follows it. Past 120 s nothing more SHALL be drawn, and the peak pressure and the average flow SHALL still cover the whole shot.
 
 #### Scenario: A late render pass
 - **WHEN** no render pass runs for 700 ms during a shot
 - **THEN** the samples of that gap are filled with the next reading, and the drawn part of the dial still ends at the angle of the elapsed time
+
+#### Scenario: A shot longer than the dial
+- **WHEN** a shot runs 125 s and its highest pressure comes after 120 s
+- **THEN** the dial is full and unchanged after 120 s, and the finished view's "peak" is that pressure
 
 ### Requirement: Flow and pressure are two rings on fixed scales
 The view SHALL draw pump flow as a solid fill from radius 92 outward at 6 pixels per ml/s, held to the range 0 to 6 ml/s, and pressure as a solid fill from radius 134 outward at 6 pixels per bar, held to the range 0 to 12 bar, each for the angle of its sample. The scales SHALL NOT change with the data.
@@ -93,11 +108,15 @@ When the shot ends, the view SHALL clear everything it drew as planned ahead of 
 - **THEN** nothing is drawn as planned beyond the angle of 31 s
 
 ### Requirement: The rim shows elapsed and planned time and the phases
-Between radius 214 and 222 the view SHALL draw a track: the text colour for the elapsed part, a mid grey from the head to the profile's planned end while the shot runs, a faint grey elsewhere, with a gap at every multiple of 5 s. Between radius 224 and 234 it SHALL draw a pip in the text colour at the angle where each phase began and, while the shot runs, a mid grey pip where each later phase is planned to begin.
+Between radius 214 and 222 the view SHALL draw a track: the text colour for the elapsed part, a mid grey from the head to the profile's planned end while the shot runs, a faint grey elsewhere, with a gap at every multiple of 5 s. Between radius 224 and 234 it SHALL draw a pip in the text colour at the angle where each phase began and, while the shot runs, a mid grey pip where each later phase is planned to begin. A planned pip SHALL go when the head passes it.
 
 #### Scenario: Reading the time
 - **WHEN** a shot on the 60 s dial has run 30 s
 - **THEN** the bright part of the rim track ends at 6 o'clock and has six gaps
+
+#### Scenario: A phase overruns
+- **WHEN** a phase planned to end at 10 s ends at 14 s
+- **THEN** there is a pip at the angle of 14 s and none at the angle of 10 s
 
 #### Scenario: Two dials
 - **WHEN** the dial is the 120 s dial
@@ -140,10 +159,10 @@ The view SHALL take its colours from the current theme: the background, the text
 - **THEN** the same dial is drawn on the light background with the light theme's colours
 
 ### Requirement: The view allocates once
-The view SHALL allocate its pixel buffer (480×480 pixels of 16 bits) and its samples once, in PSRAM, the first time it is shown, and SHALL keep them. It SHALL NOT allocate for a sensor report, a sample or a frame.
+The view SHALL allocate its pixel buffer (480×480 pixels of 16 bits) and its samples once, in PSRAM, the first time it is shown, and SHALL keep them. It SHALL NOT allocate for a sensor report, a sample, a frame or a number that changes: the number labels SHALL show text held in the view's own buffers.
 
 #### Scenario: A sample arrives
-- **WHEN** one more sample is recorded during a shot
+- **WHEN** one more sample is recorded during a shot and the pressure shown changes from "8.9" to "9.0"
 - **THEN** no memory is allocated
 
 #### Scenario: The status screen is created again
@@ -151,15 +170,26 @@ The view SHALL allocate its pixel buffer (480×480 pixels of 16 bits) and its sa
 - **THEN** the same dial is shown again from the kept buffer, without allocating
 
 ### Requirement: The view's redraw is bounded
-The view SHALL draw by writing pixels into its buffer in the UI task's render pass, never from an LVGL draw callback. For one new sample it SHALL ask LVGL to redraw no more than the bounding box of that sample's angle between radius 91 and 234, and the number labels whose text changed. At a phase change and at the end of a shot it SHALL repaint only the dial ahead of the head. It SHALL repaint the whole dial only when a shot starts, when the period changes and when the theme changes.
+The view SHALL draw by writing pixels into its buffer in the UI task's render pass, never from an LVGL draw callback. It SHALL write only the pixels of the slots that changed, and SHALL ask LVGL to redraw the bounding boxes of those slots between radius 91 and 234, taken one quadrant at a time, and the number labels whose text changed. Every slot changes only when a shot starts, when the period changes and when the theme changes.
 
 #### Scenario: A sample arrives
 - **WHEN** one more sample is recorded during a shot, with no phase change
 - **THEN** the area LVGL is asked to redraw for the dial is one box of at most 12,000 pixels, no longer than 150 pixels in either direction
 
 #### Scenario: A phase change
-- **WHEN** the profile moves to its next phase 6 s into a shot
-- **THEN** the dial is repainted from the angle of 6 s onward, and what was drawn before it is not touched
+- **WHEN** a profile planned to end at 28 s moves to its next phase 6 s into a shot
+- **THEN** only the pixels between the angles of 6 s and 28 s are written, and LVGL is asked to redraw two boxes, one in each quadrant those angles are in
+
+#### Scenario: The end of a shot
+- **WHEN** a shot planned to end at 40 s stops at 31 s
+- **THEN** only the pixels between the angles of 31 s and 40 s are written
+
+### Requirement: The view does not paint or log under the process lock
+The view SHALL hold the controller's process lock only while it copies what it needs of the brew, and SHALL NOT paint, call LVGL or log while it holds the lock. A build without `GM_SHOT_VIEW_DEMO` SHALL NOT log for a sample, a phase change, a repaint or the end of a shot.
+
+#### Scenario: A phase change needs a repaint
+- **WHEN** the view repaints the plan after a phase change
+- **THEN** the process lock is free during the repaint, so the controller's logic and the scale's callback do not wait for it
 
 ### Requirement: The stack monitor reports the UI task
 The line the display writes to its serial log once a minute with the least free stack of named tasks SHALL include the UI task (`DefaultUI::loop`), which runs the view's drawing.
@@ -169,7 +199,7 @@ The line the display writes to its serial log once a minute with the least free 
 - **THEN** the serial log has a line `Stack min free: …, DefaultUI::loop <n>` with the bytes of stack that task has never used
 
 ### Requirement: A bench build can show a scripted shot
-A display built with `GM_SHOT_VIEW_DEMO` defined SHALL, for the radial view only, use a scripted pressure and flow that follow the applied targets in place of the measured ones. A build without the flag SHALL NOT contain this behaviour.
+A display built with `GM_SHOT_VIEW_DEMO` defined SHALL, for the radial view only, use a scripted pressure and flow that follow the applied targets in place of the measured ones. Such a build SHALL also log, once when a shot ends, how many repaints the shot took, their total time and the slowest. A build without the flag SHALL NOT contain this behaviour.
 
 #### Scenario: Bench
 - **WHEN** a display built with the flag runs a brew with the controller on a bench that cannot build pressure
