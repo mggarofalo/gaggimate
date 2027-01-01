@@ -22,6 +22,7 @@
 #include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
+#include <display/ui/default/TouchGuards.h>
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
 #include <utility>
@@ -604,6 +605,7 @@ void DefaultUI::onVolumetricDelete() {
 
 void DefaultUI::setupPanel() {
     ui_init();
+    touch_guards::install(); // fork: spec touch-guards
     gaugeSetpointsInside = controller->areGaugeSetpointsInside();
     applyGaugeSetpointStyle(gaugeSetpointsInside);
     setupState();
