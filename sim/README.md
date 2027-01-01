@@ -74,6 +74,8 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   |---|---|
   | `tap X Y` | taps the screen at X, Y (0 to 479) |
   | `swipe X1 Y1 X2 Y2` | drags a finger from X1, Y1 to X2, Y2 in a fifth of a second |
+  | `hold X Y MS` | presses at X, Y and lifts after MS milliseconds: 600 is a long press |
+  | `swipe X1 Y1 X2 Y2` | drags a finger from X1, Y1 to X2, Y2 in 240 ms and lifts it: `swipe 340 240 140 240` is a swipe left |
   | `wait MS` | holds the next command back |
   | `shot PATH` | writes a BMP of the current frame |
   | `screen info` / `screen standby` | shows that screen |
