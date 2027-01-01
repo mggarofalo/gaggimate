@@ -14,7 +14,8 @@ namespace boiler_report {
 struct Diagnostics {
     float rawTemperature = 0.0f;   // latest unfiltered sample; 0 = the latest read failed
     float setpoint = 0.0f;         // what the controller holds for the heater; 0 = none
-    float heaterOnFraction = 0.0f; // 0..1 over about the last second
+    float heaterOnFraction = 0.0f; // 0..1: the share of about the last second the controller held the heater's
+                                   // output on. What it commanded: neither board measures the heater's current.
     float peakSinceTrip = 0.0f;    // highest temperature since the over-temperature trip; 0 = not tripped
     uint8_t faults = 0;            // 1 failed reads, 2 sensor in error, 4 over-temperature tripped
     uint8_t tripReason = 0;        // 0 none, 1 over temperature, 2 sensor fault, 3 autotune abort
@@ -27,15 +28,31 @@ constexpr uint8_t FAULT_OVER_TEMPERATURE = 4;
 // controller restarts.
 inline bool showsTrip(const Diagnostics &d) { return d.tripReason != 0 || (d.faults & FAULT_OVER_TEMPERATURE) != 0; }
 
+// One of the controller's switch inputs (the front-panel brew and steam switches) as the display knows it. The
+// controller reports changes only, so an input is unknown from the moment the link comes up until it first changes.
+enum class SwitchInput : uint8_t { Unknown, Off, On };
+
+// A power in percent as a report keeps it: 0 to 100, rounded; anything that is not a number is 0.
+inline uint8_t wholePercent(float percent) {
+    if (!(percent > 0.0f)) // also NaN
+        return 0;
+    return percent >= 100.0f ? 100 : static_cast<uint8_t>(percent + 0.5f);
+}
+
 struct Report {
     uint32_t ms = 0;          // display uptime when the report arrived
     float temperature = 0.0f; // as displayed: the offset subtracted
     float target = 0.0f;      // as displayed: before the offset is added
     float pressure = 0.0f;
-    float heaterPower = 0.0f;
-    Diagnostics diagnostics; // meaningful only with hasDiagnostics
+    float heaterPower = 0.0f; // the controller's regulator output in percent: what it asks of the heater
+    Diagnostics diagnostics;  // meaningful only with hasDiagnostics
     uint8_t mode = 0;
     bool hasDiagnostics = false;
+    uint8_t pumpPower = 0; // in whole percent, as the controller reports it
+    SwitchInput brewSwitch = SwitchInput::Unknown;
+    SwitchInput steamSwitch = SwitchInput::Unknown;
+    bool valveOpen = false;       // the brew valve as the display last commanded it; nothing reports its real state
+    bool uncommandedHeat = false; // the display's uncommanded-heat alarm was latched (UncommandedHeat.h)
 };
 
 // Diagnostics older than this are not published: the controller stopped sending them or the link is down.

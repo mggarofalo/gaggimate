@@ -13,9 +13,10 @@
 #include <vector>
 
 // The flight recorder's rules (openspec/specs/flight-recorder): the display keeps the recent sensor reports in memory,
-// and when the controller reports a thermal error it writes them to storage at once and appends what follows, within
-// fixed bounds. Storage is behind Sink, so everything here is unit-tested on the host (test/test_flight_recorder).
-// No Arduino types. BoilerTelemetryPlugin supplies the reports, the task and the filesystem.
+// and when the controller reports a thermal error, or the display finds the boiler heating with the heater commanded
+// off, it writes them to storage at once and appends what follows, within fixed bounds. Storage is behind Sink, so
+// everything here is unit-tested on the host (test/test_flight_recorder). No Arduino types. BoilerTelemetryPlugin
+// supplies the reports, the task and the filesystem.
 namespace flight_recorder {
 
 using boiler_report::Report;
@@ -25,13 +26,18 @@ constexpr size_t POST_TRIP_REPORTS = 720;      // appended after the trip: 180 s
 constexpr size_t MAX_RECORD_BYTES = 96 * 1024; // a record never grows past this
 constexpr size_t KEEP_RECORDS = 4;             // older records are deleted once a new one is complete
 constexpr size_t MIN_FREE_BYTES = 160 * 1024;  // no record is started with less free space than this
-constexpr int THERMAL_ERROR = 4;               // ERROR_CODE_RUNAWAY: the only error that starts a record
-constexpr size_t MAX_LINE = 128;               // longest line formatLine() writes, with its newline
-constexpr size_t MAX_HEADER = 512;             // longest header formatHeader() writes
-constexpr char FORMAT_LINE[] = "# gaggimate flight record v1\n"; // how every record starts
-constexpr char COLUMNS[] = "t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak";
+constexpr int THERMAL_ERROR = 4;               // ERROR_CODE_RUNAWAY, the controller's thermal error
+constexpr int UNCOMMANDED_HEAT = 100;          // the display's own finding (uncommanded_heat::ERROR_CODE)
+constexpr size_t MAX_LINE = 144;               // longest line formatLine() writes, with its newline
+constexpr size_t MAX_HEADER = 1024;            // longest header formatHeader() writes
+// How every record starts. The number grows when the columns change: v1 ended at `peak`; v2 added the five after it.
+constexpr char FORMAT_PREFIX[] = "# gaggimate flight record v";
+constexpr char FORMAT_LINE[] = "# gaggimate flight record v2\n";
+constexpr char COLUMNS[] = "t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak,"
+                           "pump_power,valve_cmd,brew_sw,steam_sw,alarm";
 
-inline bool startsRecord(int errorCode) { return errorCode == THERMAL_ERROR; }
+// The two errors that start a record.
+inline bool startsRecord(int errorCode) { return errorCode == THERMAL_ERROR || errorCode == UNCOMMANDED_HEAT; }
 inline bool enoughSpace(size_t freeBytes) { return freeBytes >= MIN_FREE_BYTES; }
 
 // A report from before the controller tripped. Without diagnostics a report cannot say, so it counts.
@@ -63,15 +69,16 @@ class Recorder {
         }
     }
 
-    // `error` was raised. Starts a record holding the whole ring, unless one is open or the ring holds nothing from
-    // before the trip. The second case is a trip that was latched before this display could see it: the controller
-    // stays tripped while the display restarts, and a record of each restart would push out the record of the trip
-    // itself.
+    // `error` was raised. Starts a record holding the whole ring, unless one is open or, for a thermal error, the
+    // ring holds nothing from before the trip. That last case is a trip that was latched before this display could see
+    // it: the controller stays tripped while the display restarts, and a record of each restart would push out the
+    // record of the trip itself. The display's own finding is made from the reports in the ring, so it always has
+    // its history.
     Trip trip(uint32_t nowMs, int error = THERMAL_ERROR) {
         std::lock_guard<std::mutex> lock(mutex);
         if (recording_)
             return Trip::AlreadyRecording;
-        bool history = false;
+        bool history = error != THERMAL_ERROR && count > 0;
         for (size_t i = 0; i < count && !history; i++)
             history = precedesTrip(ring[(head + i) % RING_REPORTS]);
         if (!history)
@@ -145,6 +152,9 @@ inline double bounded(float value) {
     return std::isfinite(value) ? std::fmin(std::fmax(static_cast<double>(value), -9999.0), 9999.0) : static_cast<double>(value);
 }
 inline size_t written(int n, size_t size) { return n < 0 ? 0 : std::min(static_cast<size_t>(n), size - 1); }
+inline const char *text(boiler_report::SwitchInput input) {
+    return input == boiler_report::SwitchInput::Unknown ? "" : input == boiler_report::SwitchInput::On ? "1" : "0";
+}
 } // namespace detail
 
 // One report as a line of the record, with its newline. Returns the length; `size` should be MAX_LINE.
@@ -156,13 +166,18 @@ inline size_t formatLine(const Report &r, char *out, size_t size) {
                                size);
     if (r.hasDiagnostics) {
         const auto &d = r.diagnostics;
-        n += detail::written(snprintf(out + n, size - n, "%.1f,%.1f,%.2f,%u,%u,%.1f\n", bounded(d.rawTemperature),
+        n += detail::written(snprintf(out + n, size - n, "%.1f,%.1f,%.2f,%u,%u,%.1f", bounded(d.rawTemperature),
                                       bounded(d.setpoint), bounded(d.heaterOnFraction), static_cast<unsigned>(d.faults),
                                       static_cast<unsigned>(d.tripReason), bounded(d.peakSinceTrip)),
                              size - n);
     } else {
-        n += detail::written(snprintf(out + n, size - n, ",,,,,\n"), size - n);
+        n += detail::written(snprintf(out + n, size - n, ",,,,,"), size - n);
     }
+    // What the display itself knows. A switch the controller has not reported yet is an empty column.
+    n += detail::written(snprintf(out + n, size - n, ",%u,%u,%s,%s,%u\n", static_cast<unsigned>(r.pumpPower),
+                                  static_cast<unsigned>(r.valveOpen), detail::text(r.brewSwitch), detail::text(r.steamSwitch),
+                                  static_cast<unsigned>(r.uncommandedHeat)),
+                         size - n);
     return n;
 }
 
@@ -182,6 +197,11 @@ inline size_t formatHeader(const RecordInfo &info, char *out, size_t size) {
                                     "# id=%lu error=%d trip_ms=%lu utc=%s offset=%d firmware=%s\n"
                                     "# temp and target are as displayed; raw_temp, setpoint and peak are the controller's "
                                     "own values (displayed + offset)\n"
+                                    "# heater_power and heater_on are what the controller commanded and valve_cmd what "
+                                    "the display commanded: nothing measures the heater or the valve. brew_sw and steam_sw "
+                                    "are empty until the controller reports the switch\n"
+                                    "# error: 4 the controller's thermal error, 100 the display found the boiler heating "
+                                    "with the heater commanded off (alarm is 1 while that finding is latched)\n"
                                     "%s\n",
                                     FORMAT_LINE, static_cast<unsigned long>(info.id), info.error,
                                     static_cast<unsigned long>(info.tripMs), info.utc.c_str(), info.offset, info.firmware.c_str(),
@@ -313,12 +333,18 @@ inline std::vector<uint32_t> surplus(std::vector<uint32_t> ids) {
     return ids;
 }
 
-// Whether a file with a record's name holds a record, from its first `length` bytes: it starts with the format line.
-// A record's first sync commits the header and the whole ring together, so a file cut off before that sync is empty,
-// and one that starts with the format line holds the reports from before its trip.
+// Whether a file with a record's name holds a record, from its first `length` bytes: it starts with the format line of
+// this or an earlier version, so records written before an update stay. A record's first sync commits the header and
+// the whole ring together, so a file cut off before that sync is empty, and one that starts with a format line holds
+// the reports from before its trip.
 inline bool holdsRecord(const char *head, size_t length) {
-    const size_t need = sizeof(FORMAT_LINE) - 1;
-    return length >= need && memcmp(head, FORMAT_LINE, need) == 0;
+    const size_t prefix = sizeof(FORMAT_PREFIX) - 1;
+    if (length < prefix + 2 || memcmp(head, FORMAT_PREFIX, prefix) != 0)
+        return false;
+    size_t digits = 0;
+    while (prefix + digits < length && head[prefix + digits] >= '0' && head[prefix + digits] <= '9')
+        digits++;
+    return digits > 0 && prefix + digits < length && head[prefix + digits] == '\n';
 }
 
 // A file in the record directory that has a record's name.

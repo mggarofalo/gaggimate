@@ -119,6 +119,7 @@ void test_only_the_thermal_error_starts_a_record() {
     TEST_ASSERT_FALSE(startsRecord(1));
     TEST_ASSERT_FALSE(startsRecord(3));
     TEST_ASSERT_FALSE(startsRecord(5));
+    TEST_ASSERT_TRUE(startsRecord(100)); // the display's own finding: heating with the heater commanded off
 }
 
 void test_nothing_is_written_without_a_trip() {
@@ -146,7 +147,7 @@ void test_a_trip_writes_the_header_first() {
     addReports(*recorder, 0, 1);
     TEST_ASSERT_TRUE(recorder->trip(5) == Trip::Started);
     writer->service(*recorder, *sink);
-    TEST_ASSERT_EQUAL_size_t(0, sink->synced.find("# gaggimate flight record v1\n"));
+    TEST_ASSERT_EQUAL_size_t(0, sink->synced.find("# gaggimate flight record v2\n"));
     TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find("id=7 error=4 trip_ms=5 utc=unknown offset=8"));
 }
 
@@ -194,6 +195,33 @@ void test_history_that_has_left_the_ring_does_not_count() {
 void test_reports_without_diagnostics_count_as_history() { // stock controller firmware
     addReports(*recorder, 0, 3);
     TEST_ASSERT_TRUE(recorder->trip(1) == Trip::Started);
+}
+
+// --- the display's own finding: the boiler heating with the heater commanded off ---
+
+// The finding comes 4 s after the trip of 2027-01-01, long after it in other cases: it is made from the reports in the
+// ring, so it needs no report from before a trip, and the record says which error started it.
+void test_uncommanded_heat_starts_a_record_whatever_the_ring_shows() {
+    for (uint32_t i = 0; i < 40; i++)
+        recorder->add(trippedReport(i, true));
+    TEST_ASSERT_TRUE(recorder->trip(50) == Trip::NoHistory); // a trip alone would not
+    TEST_ASSERT_TRUE(recorder->trip(60, UNCOMMANDED_HEAT) == Trip::Started);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_size_t(40, sink->rows().size());
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find("id=7 error=100 trip_ms=60 "));
+}
+
+void test_uncommanded_heat_with_an_empty_ring_makes_no_record() {
+    TEST_ASSERT_TRUE(recorder->trip(5, UNCOMMANDED_HEAT) == Trip::NoHistory);
+}
+
+void test_a_record_open_for_a_trip_continues_when_uncommanded_heat_is_found() {
+    addReports(*recorder, 0, 10);
+    TEST_ASSERT_TRUE(recorder->trip(20) == Trip::Started);
+    TEST_ASSERT_TRUE(recorder->trip(30, UNCOMMANDED_HEAT) == Trip::AlreadyRecording);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_EQUAL_INT(1, sink->begins);
+    TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find(" error=4 trip_ms=20 "));
 }
 
 void test_what_shows_a_trip() {
@@ -342,7 +370,7 @@ void test_a_record_never_passes_its_size_limit() {
 }
 
 void test_worst_case_sizes() {
-    TEST_ASSERT_TRUE(sizeof(Report) <= 44); // the ring is RING_REPORTS of these
+    TEST_ASSERT_TRUE(sizeof(Report) <= 48); // the ring is RING_REPORTS of these: 22.5 KiB of the display's heap
     TEST_ASSERT_TRUE(enoughSpace(MIN_FREE_BYTES));
     TEST_ASSERT_FALSE(enoughSpace(MIN_FREE_BYTES - 1));
     TEST_ASSERT_FALSE(enoughSpace(100 * 1024));
@@ -452,8 +480,37 @@ void test_line_with_diagnostics() {
     r.diagnostics.peakSinceTrip = 171.5f;
     char line[MAX_LINE];
     const size_t n = formatLine(r, line, sizeof(line));
-    TEST_ASSERT_EQUAL_STRING("123456,2,162.1,130.0,7.30,0.0,170.1,138.0,0.00,4,1,171.5\n", line);
+    TEST_ASSERT_EQUAL_STRING("123456,2,162.1,130.0,7.30,0.0,170.1,138.0,0.00,4,1,171.5,0,0,,,0\n", line);
     TEST_ASSERT_EQUAL_size_t(strlen(line), n);
+}
+
+// The steam switch on in standby with the heater commanded off, as on 2027-01-01: what the display adds to a line.
+void test_line_carries_the_switches_the_pump_the_valve_command_and_the_alarm() {
+    Report r;
+    r.ms = 500;
+    r.temperature = 80.0f;
+    r.pumpPower = 43;
+    r.valveOpen = true;
+    r.brewSwitch = boiler_report::SwitchInput::Off;
+    r.steamSwitch = boiler_report::SwitchInput::On;
+    r.uncommandedHeat = true;
+    char line[MAX_LINE];
+    formatLine(r, line, sizeof(line));
+    TEST_ASSERT_EQUAL_STRING("500,0,80.0,0.0,0.00,0.0,,,,,,,43,1,0,1,1\n", line);
+}
+
+void test_a_power_is_kept_as_a_whole_percent() {
+    using boiler_report::wholePercent;
+    TEST_ASSERT_EQUAL_UINT8(0, wholePercent(0.0f));
+    TEST_ASSERT_EQUAL_UINT8(0, wholePercent(0.4f));
+    TEST_ASSERT_EQUAL_UINT8(1, wholePercent(0.5f));
+    TEST_ASSERT_EQUAL_UINT8(43, wholePercent(42.5f));
+    TEST_ASSERT_EQUAL_UINT8(100, wholePercent(100.0f));
+    TEST_ASSERT_EQUAL_UINT8(100, wholePercent(3.0e38f));
+    TEST_ASSERT_EQUAL_UINT8(0, wholePercent(-5.0f));
+    TEST_ASSERT_EQUAL_UINT8(0, wholePercent(std::nanf("")));
+    TEST_ASSERT_EQUAL_UINT8(100, wholePercent(std::numeric_limits<float>::infinity()));
+    TEST_ASSERT_EQUAL_UINT8(0, wholePercent(-std::numeric_limits<float>::infinity()));
 }
 
 void test_line_without_diagnostics_has_six_empty_columns() {
@@ -467,18 +524,19 @@ void test_line_without_diagnostics_has_six_empty_columns() {
     r.diagnostics.rawTemperature = 55.0f; // must not leak into the line
     char line[MAX_LINE];
     formatLine(r, line, sizeof(line));
-    TEST_ASSERT_EQUAL_STRING("10,1,93.0,93.0,9.00,12.5,,,,,,\n", line);
+    TEST_ASSERT_EQUAL_STRING("10,1,93.0,93.0,9.00,12.5,,,,,,,0,0,,,0\n", line);
 }
 
 void test_every_line_has_as_many_columns_as_the_header() {
     size_t columns = 1;
     for (const char *c = COLUMNS; *c; c++)
         columns += *c == ',';
-    TEST_ASSERT_EQUAL_size_t(12, columns);
+    TEST_ASSERT_EQUAL_size_t(17, columns);
     char line[MAX_LINE];
     Report r;
     for (const bool has : {false, true}) {
         r.hasDiagnostics = has;
+        r.brewSwitch = r.steamSwitch = has ? boiler_report::SwitchInput::On : boiler_report::SwitchInput::Unknown;
         formatLine(r, line, sizeof(line));
         size_t commas = 0;
         for (const char *c = line; *c; c++)
@@ -499,6 +557,9 @@ void test_a_line_stays_short_whatever_the_values() {
     r.diagnostics.rawTemperature = r.diagnostics.setpoint = r.diagnostics.peakSinceTrip = -3.0e38f;
     r.diagnostics.heaterOnFraction = -3.0e38f;
     r.diagnostics.faults = r.diagnostics.tripReason = 255;
+    r.pumpPower = 255;
+    r.valveOpen = r.uncommandedHeat = true;
+    r.brewSwitch = r.steamSwitch = boiler_report::SwitchInput::On;
     char line[MAX_LINE];
     const size_t n = formatLine(r, line, sizeof(line));
     TEST_ASSERT_TRUE(n < MAX_LINE - 1);
@@ -515,7 +576,8 @@ void test_header() {
     char header[MAX_HEADER];
     const size_t n = formatHeader(info, header, sizeof(header));
     const std::string text(header, n);
-    TEST_ASSERT_EQUAL_size_t(0, text.find("# gaggimate flight record v1\n"));
+    TEST_ASSERT_EQUAL_size_t(0, text.find("# gaggimate flight record v2\n"));
+    TEST_ASSERT_TRUE(n < MAX_HEADER - 1); // not cut short
     TEST_ASSERT_NOT_EQUAL(std::string::npos,
                           text.find("# id=3 error=4 trip_ms=123456 utc=unknown offset=8 firmware=v1.10.0-fork6\n"));
     const std::string last = std::string(COLUMNS) + "\n";
@@ -570,6 +632,15 @@ void test_a_file_holds_a_record_when_it_starts_with_the_format_line() {
     TEST_ASSERT_TRUE(holdsRecord(header, length));
     TEST_ASSERT_TRUE(holdsRecord(header, sizeof(FORMAT_LINE) - 1));
     TEST_ASSERT_FALSE(holdsRecord(header, sizeof(FORMAT_LINE) - 2)); // cut short
+    // A record written before the update to v2 is still a record; a version that is not a number is not.
+    const char v1[] = "# gaggimate flight record v1\n# id=10 error=4\n";
+    TEST_ASSERT_TRUE(holdsRecord(v1, sizeof(v1) - 1));
+    const char v12[] = "# gaggimate flight record v12\n";
+    TEST_ASSERT_TRUE(holdsRecord(v12, sizeof(v12) - 1));
+    const char none[] = "# gaggimate flight record v\n";
+    TEST_ASSERT_FALSE(holdsRecord(none, sizeof(none) - 1));
+    const char word[] = "# gaggimate flight record vX\n";
+    TEST_ASSERT_FALSE(holdsRecord(word, sizeof(word) - 1));
     TEST_ASSERT_FALSE(holdsRecord("", 0));                           // created at a trip, never synced
     const char other[] = "t_ms,mode,temp,target,pressure,heater_power\n1,2,3,4,5,6\n";
     TEST_ASSERT_FALSE(holdsRecord(other, sizeof(other) - 1));
@@ -668,6 +739,9 @@ int main(int, char **) {
     RUN_TEST(test_one_report_from_before_the_trip_is_enough);
     RUN_TEST(test_history_that_has_left_the_ring_does_not_count);
     RUN_TEST(test_reports_without_diagnostics_count_as_history);
+    RUN_TEST(test_uncommanded_heat_starts_a_record_whatever_the_ring_shows);
+    RUN_TEST(test_uncommanded_heat_with_an_empty_ring_makes_no_record);
+    RUN_TEST(test_a_record_open_for_a_trip_continues_when_uncommanded_heat_is_found);
     RUN_TEST(test_what_shows_a_trip);
     RUN_TEST(test_a_second_trip_while_recording_does_not_start_another_record);
     RUN_TEST(test_the_ring_keeps_the_newest_reports_oldest_first);
@@ -686,6 +760,8 @@ int main(int, char **) {
     RUN_TEST(test_a_write_lost_without_an_error_is_caught_at_the_sync);
     RUN_TEST(test_a_complete_record_lost_nothing);
     RUN_TEST(test_line_with_diagnostics);
+    RUN_TEST(test_line_carries_the_switches_the_pump_the_valve_command_and_the_alarm);
+    RUN_TEST(test_a_power_is_kept_as_a_whole_percent);
     RUN_TEST(test_line_without_diagnostics_has_six_empty_columns);
     RUN_TEST(test_every_line_has_as_many_columns_as_the_header);
     RUN_TEST(test_a_line_stays_short_whatever_the_values);
