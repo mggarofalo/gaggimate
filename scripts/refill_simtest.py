@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Checks the boiler refill after steaming (openspec/specs/boiler-refill) against the desktop simulator.
 
-With the Boiler Refill plugin on: leaving steam for brew, water and standby refills; the brew screen names the
-refill; standby waits for one that runs; another mode ends the wait; a controller error does not wait; hot water
+With the Boiler Refill plugin on: leaving steam for brew, water and standby refills; the brew and water pages name
+the refill; standby waits for one that runs; another mode ends the wait; a controller error does not wait; hot water
 is not a refill. Then the standby timeout in steam mode, and the plugin off.
 
 The simulator has no boiler: this shows what the display decides and commands, not what the water does.
@@ -33,13 +33,15 @@ REFILL_S = 5  # the plugin's default "On steam deactivate" time
 
 TAP = {
     "wake": "tap 240 240",
-    "menu": "tap 240 450",        # the chevron at the bottom of a mode screen
+    "menu": "tap 240 450",        # the chevron at the bottom of a mode page
     "menu brew": "tap 140 140",
     "menu steam": "tap 335 135",
     "menu water": "tap 335 330",
     "menu grind": "tap 145 330",
-    "menu power": "tap 240 450",
-    "start or stop": "tap 240 370",
+    "standby": "tap 368 333",     # the home controls' standby button on a mode page
+    "bottom button": "tap 240 370",  # start on brew and grind, start or stop on water
+    "to steam": "swipe 340 240 140 240",  # from the brew page, the page to its right
+    "to brew": "swipe 140 240 340 240",   # from the steam page, the page to its left
 }
 
 
@@ -78,7 +80,7 @@ class Machine:
     def tap(self, *names):
         for name in names:
             self.device.console(TAP[name])
-            self.device.console("wait 700")
+            self.device.console("wait 900")  # the touch guards drop commanding taps for 0.7 s after a screen appears
 
     def shot(self, name):
         if self.shots:
@@ -86,9 +88,12 @@ class Machine:
             self.device.console(f"shot {self.shots / name}.bmp")
             sim.to_png(self.shots / f"{name}.bmp")
 
+    def active(self):
+        return json.loads(self.device.console("modes"))["active"]
+
     def steam(self):
-        """From the brew screen, with nothing running, into steam mode."""
-        self.tap("menu", "menu steam")
+        """From the brew page, with nothing running, into steam mode."""
+        self.tap("to steam")
         ok = wait_for(lambda: self.ui()["mode"] == STEAM and self.ui()["screen"] == STEAM_SCREEN, 5)
         check(ok, "in steam mode", str(self.ui()))
 
@@ -100,46 +105,48 @@ class Machine:
         time.sleep(0.5)
         sock.close()
 
-    def settle_from_steam(self):
-        self.tap("menu", "menu brew")
-        self.settle()
-
     def settle(self):
-        """Back to the brew screen in brew mode with nothing running."""
+        """Back to the brew page in brew mode with nothing running."""
         wait_for(lambda: self.ui()["refill"] == 0, REFILL_S + 3)
         if self.ui()["mode"] == STANDBY:
             self.tap("wake")
+        if self.ui()["mode"] != BREW or self.ui()["screen"] != BREW_SCREEN:
+            self.tap("menu", "menu brew")
+            wait_for(lambda: self.ui()["refill"] == 0, REFILL_S + 3)
         wait_for(lambda: self.ui()["screen"] == BREW_SCREEN and self.ui()["mode"] == BREW, 5)
 
 
 def plugin_on(machine):
     m = machine
     m.tap("wake")
-    check(wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 5), "awake on the brew screen")
+    check(wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 5), "awake on the brew page")
     check(m.ui()["refill"] == 0, "no refill runs at rest", str(m.ui()))
 
-    section("Steam to brew: the refill runs to its end and the brew screen names it")
+    section("Steam to brew: the refill runs to its end and the brew page names it")
     m.steam()
     started = time.time()
-    m.tap("menu")
-    check(m.ui()["refill"] == 1 and m.ui()["mode"] == BREW, "opening the menu leaves steam and the refill starts", str(m.ui()))
-    m.tap("menu brew")
+    m.tap("to brew")
     ui = m.ui()
-    check(ui["refill"] == 1 and ui["screen"] == BREW_SCREEN, "choosing brew does not stop it", str(ui))
+    check(ui["refill"] == 1 and ui["mode"] == BREW and ui["screen"] == BREW_SCREEN, "leaving steam starts the refill", str(ui))
+    check(ui["refillNotice"] == 1, "the brew page shows the notice", str(ui))
     check(ui["standbyFollows"] == 0, "no standby is waiting")
-    m.shot("refill-on-brew-screen")
+    m.shot("refill-on-brew-page")
+    m.tap("menu", "menu brew")
+    ui = m.ui()
+    check(ui["refill"] == 1 and ui["screen"] == BREW_SCREEN, "opening the menu and choosing brew does not stop it", str(ui))
     check(wait_for(lambda: m.ui()["refill"] == 0, REFILL_S + 2), "the refill ends")
     ran = time.time() - started
     check(REFILL_S - 1.5 <= ran <= REFILL_S + 2.5, "after about the configured 5 s", f"{ran:.1f} s")
-    check(m.ui()["mode"] == BREW and m.ui()["screen"] == BREW_SCREEN, "and the brew screen stays", str(m.ui()))
-    m.shot("brew-screen-after-refill")
+    ui = m.ui()
+    check(ui["mode"] == BREW and ui["screen"] == BREW_SCREEN and ui["refillNotice"] == 0, "and the brew page is as before", str(ui))
+    m.shot("brew-page-after-refill")
 
     section("Standby asked for in steam mode refills first")
     m.steam()
-    m.device.console("standby request")
+    m.tap("standby")
     ui = m.ui()
     check(ui["mode"] == BREW and ui["refill"] == 1 and ui["standbyFollows"] == 1, "steam is left, the refill runs, standby waits", str(ui))
-    check(wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 3), "the brew screen shows meanwhile")
+    check(wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 3), "the brew page shows meanwhile")
     m.shot("refill-standby-follows")
     check(wait_for(lambda: m.ui()["mode"] == STANDBY, REFILL_S + 3), "standby follows the refill")
     ui = m.ui()
@@ -147,21 +154,20 @@ def plugin_on(machine):
     check(wait_for(lambda: m.ui()["screen"] == STANDBY_SCREEN, 3), "the standby screen shows")
     m.settle()
 
-    section("The power button during a refill waits for it")
+    section("The standby button during a refill waits for it")
     m.steam()
-    m.tap("menu")
-    check(m.ui()["refill"] == 1, "the refill runs behind the menu")
-    m.tap("menu power")
+    m.tap("to brew")
+    check(m.ui()["refill"] == 1, "the refill runs on the brew page")
+    m.tap("standby")
     ui = m.ui()
     check(ui["refill"] == 1 and ui["standbyFollows"] == 1 and ui["mode"] == BREW, "the refill runs on and standby waits", str(ui))
-    check(ui["screen"] == BREW_SCREEN, "on the brew screen", str(ui))
     check(wait_for(lambda: m.ui()["mode"] == STANDBY, REFILL_S + 3), "standby follows")
     m.settle()
 
     section("The start button does nothing during a refill")
     m.steam()
-    m.tap("menu", "menu brew")
-    m.tap("start or stop")
+    m.tap("to brew")
+    m.tap("bottom button")
     ui = m.ui()
     check(ui["refill"] == 1 and ui["screen"] == BREW_SCREEN, "no brew starts and the refill runs on", str(ui))
     m.settle()
@@ -175,9 +181,9 @@ def plugin_on(machine):
     check(ui["mode"] == STEAM and ui["standbyFollows"] == 0, "steam mode again, nothing waiting", str(ui))
     time.sleep(REFILL_S + 1)
     check(m.ui()["mode"] == STEAM, "still in steam mode after the refill would have ended", str(m.ui()))
+    m.settle()
 
     section("Brew asked for during the wait cancels the standby")
-    m.settle_from_steam()
     m.steam()
     m.device.console("standby request")
     check(m.ui()["standbyFollows"] == 1, "standby waits for the refill")
@@ -186,6 +192,7 @@ def plugin_on(machine):
     check(ui["refill"] == 0 and ui["standbyFollows"] == 0, "the refill is stopped and nothing waits", str(ui))
     time.sleep(1.5)
     check(m.ui()["mode"] == BREW, "the machine stays in brew mode", str(m.ui()))
+    m.settle()
     m.steam()
     m.device.console("standby request")
     wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 3)
@@ -198,35 +205,43 @@ def plugin_on(machine):
     m.steam()
     m.tap("menu", "menu grind")
     ui = m.ui()
-    check(ui["mode"] == GRIND and ui["refill"] == 1, "the refill runs on in grind mode", str(ui))
+    check(ui["mode"] == GRIND and ui["refill"] == 1, "steam to grind starts the refill, in grind mode", str(ui))
     tares = ui["scaleTares"]
-    m.tap("start or stop")
+    m.tap("bottom button")
     ui = m.ui()
     check(ui["grind"] == 0 and ui["refill"] == 1, "nothing grinds and the refill runs on", str(ui))
     check(ui["scaleTares"] == tares, "and no grind start was announced", f"{ui['scaleTares'] - tares} announced")
     check(wait_for(lambda: m.ui()["refill"] == 0, REFILL_S + 2), "the refill ends")
-    m.tap("start or stop")
+    m.tap("bottom button")
     ui = m.ui()
     check(ui["grind"] == 1 and ui["scaleTares"] == tares + 1, "then the start works", str(ui))
-    m.tap("start or stop")
-    m.tap("menu", "menu brew")
+    m.tap("bottom button")
     m.settle()
+
+    section("Steam to water: the refill runs and the water page names it")
     m.steam()
-
-    section("Steam to water keeps the refill")
-    m.tap("menu")
-    check(m.ui()["refill"] == 1, "leaving steam starts the refill")
-    m.tap("menu water")
+    m.tap("menu", "menu water")
     ui = m.ui()
-    check(ui["mode"] == WATER and ui["refill"] == 1, "it runs on in water mode", str(ui))
-    check(wait_for(lambda: m.ui()["refill"] == 0, REFILL_S + 2), "and ends")
+    check(ui["mode"] == WATER and ui["refill"] == 1, "the refill runs in water mode", str(ui))
+    check(ui["screen"] == WATER_SCREEN and ui["refillNotice"] == 1, "the water page shows the notice", str(ui))
+    m.shot("refill-on-water-page")
+    check(wait_for(lambda: m.ui()["refill"] == 0, REFILL_S + 2), "the refill ends")
+    check(m.ui()["refillNotice"] == 0, "and the notice goes")
+    m.settle()
 
-    section("Hot water is not a refill")
-    m.tap("start or stop")
+    section("The water button during a refill stops it and starts no water")
+    m.steam()
+    m.tap("menu", "menu water")
+    check(m.ui()["refill"] == 1, "the refill runs on the water page")
+    m.tap("bottom button")
     ui = m.ui()
-    check(ui["refill"] == 0, "the water pump run is not marked", str(ui))
-    m.tap("start or stop")
-    m.tap("menu", "menu brew")
+    check(ui["refill"] == 0 and not m.active(), "the first tap stops the pump", str(ui))
+    check(ui["refillNotice"] == 0 and ui["mode"] == WATER, "the notice goes; water mode stays", str(ui))
+    m.tap("bottom button")
+    ui = m.ui()
+    check(m.active() and ui["refill"] == 0 and ui["refillNotice"] == 0, "the second tap starts hot water, which is not a refill", str(ui))
+    m.tap("bottom button")
+    check(not m.active(), "and the third stops it")
     m.settle()
 
     section("A controller error does not wait")
@@ -254,7 +269,7 @@ def long_time(machine):
     wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 5)
     m.steam()
     started = time.time()
-    m.tap("menu", "menu brew")
+    m.tap("to brew")
     check(m.ui()["refill"] == 1, "the refill runs")
     check(wait_for(lambda: m.ui()["refill"] == 0, MAX_REFILL_S + 4), "it ends")
     ran = time.time() - started
@@ -266,7 +281,7 @@ def negative_time(machine):
     m.tap("wake")
     wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 5)
     m.steam()
-    m.tap("menu", "menu brew")
+    m.tap("to brew")
     check(m.ui()["refill"] == 0, "no refill runs for a negative time", str(m.ui()))
 
 
@@ -275,7 +290,7 @@ def plugin_off(machine):
     m.tap("wake")
     wait_for(lambda: m.ui()["screen"] == BREW_SCREEN, 5)
     m.steam()
-    m.tap("menu", "menu brew")
+    m.tap("to brew")
     check(m.ui()["refill"] == 0, "no refill after steam", str(m.ui()))
     m.steam()
     m.device.console("standby request")

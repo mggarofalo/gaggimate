@@ -921,7 +921,11 @@ void DefaultUI::updateWarnings() {
             startTouchFlush(event);
         },
         [](lv_event_t *event) { static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt(); }, this);
-    refill_notice::update(controller->isRefilling(), controller->isStandbyAfterRefill());
+    // On the two pages a refill can run on: after steam the machine is in brew mode, or in water mode if that was
+    // chosen straight from steam.
+    const bool refilling = controller->isRefilling();
+    refill_notice::update(objects.brew_screen, refilling, controller->isStandbyAfterRefill());
+    refill_notice::update(objects.water_screen, refilling, controller->isStandbyAfterRefill());
 }
 
 static void populateProfileInfo(ProfileInfoValue &info, const Profile &profile, bool isCurrent, bool hasImage, bool imageLoaded) {
