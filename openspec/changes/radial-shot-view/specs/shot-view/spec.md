@@ -155,7 +155,7 @@ The view SHALL draw by writing pixels into its buffer from the UI task's render 
 
 #### Scenario: A sample arrives
 - **WHEN** one more sample is recorded during a shot, with no phase change
-- **THEN** the area LVGL is asked to redraw for the dial is at most 110 by 110 pixels
+- **THEN** the area LVGL is asked to redraw for the dial is one box of at most 12,000 pixels, no longer than 150 pixels in either direction
 
 ### Requirement: The stack monitor reports the UI task
 The line the display writes to its serial log once a minute with the least free stack of named tasks SHALL include the UI task (`DefaultUI::loop`), which runs the view's drawing.
