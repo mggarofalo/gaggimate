@@ -18,7 +18,7 @@ export function AutotuneStartNotice() {
 
   if (check.state === 'ready') {
     return (
-      <div className='alert alert-success alert-soft'>
+      <div className='alert alert-success alert-soft text-base-content'>
         <span>
           <Trans>
             The boiler is at {temperature}°C and not heating up. The autotune process can start.
