@@ -76,7 +76,8 @@ std::string uiState() {
         handlers = objects.qrcode->spec_attr == nullptr ? 0 : objects.qrcode->spec_attr->event_dsc_cnt;
     return "{\"screen\":" + std::to_string(static_cast<int>(controller.getUI()->getCurrentScreen())) +
            ",\"qrHandlers\":" + std::to_string(handlers) +
-           ",\"topLayer\":" + std::to_string(lv_obj_get_child_cnt(lv_layer_top())) + "}";
+           ",\"topLayer\":" + std::to_string(lv_obj_get_child_cnt(lv_layer_top())) +
+           ",\"flushPrompt\":" + (controller.getUI()->isFlushPromptVisible() ? "1" : "0") + "}";
 }
 
 void run(const std::string &line) {
@@ -98,6 +99,10 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "screen" && (first == "info" || first == "standby")) {
         controller.getUI()->changeScreen(first == "info" ? SCREEN_ID_INFO_SCREEN : SCREEN_ID_STANDBY_SCREEN);
+        busyUntil = millis() + TAP_SETTLE_MS;
+        reply("ok");
+    } else if (command == "flush" && first == "ask") {
+        controller.getUI()->askFlush();
         busyUntil = millis() + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "ui") {

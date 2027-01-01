@@ -256,11 +256,15 @@ void DefaultUI::init() {
     pluginManager->on("controller:brew:confirm", [this](Event const &) {
         if (eez_flow_get_current_screen() != SCREEN_ID_BREW_SCREEN)
             changeScreen(SCREEN_ID_BREW_SCREEN);
+        flushPromptVisible = false; // one question at a time
         setBrewConfirmVisible(true);
     });
     // Answered elsewhere (web UI, other client): drop the overlay.
     pluginManager->on("controller:brew:confirm:cancel", [this](Event const &) { setBrewConfirmVisible(false); });
-    pluginManager->on("controller:brew:start", [this](Event const &) { setBrewConfirmVisible(false); });
+    pluginManager->on("controller:brew:start", [this](Event const &) {
+        flushPromptVisible = false;
+        setBrewConfirmVisible(false);
+    });
     pluginManager->on("controller:bluetooth:connect", [this](Event const &) {
         waitingForController = false;
         if (eez_flow_get_current_screen() == SCREEN_ID_STANDBY_SCREEN && !controller->getSystemInfo().protocolMismatch &&
@@ -515,6 +519,13 @@ ScreensEnum DefaultUI::screenForMode(int mode) {
     }
 }
 
+void DefaultUI::askFlush() {
+    if (currentScreen != SCREEN_ID_BREW_SCREEN || brewConfirmVisible || controller->isActive())
+        return;
+    flushPromptVisible = true;
+    rerender = true;
+}
+
 void DefaultUI::onWelcomeContinue() {
     welcomeActive = false;
     changeScreen(screenForMode(mode));
@@ -696,6 +707,7 @@ void DefaultUI::handleScreenChange() {
     if (currentScreen != targetScreen) {
         if (currentScreen == SCREEN_ID_BREW_SCREEN)
             brewConfirmVisible = false; // leaving the brew screen dismisses the confirm overlay
+            flushPromptVisible = false;
         if (targetScreen == SCREEN_ID_STANDBY_SCREEN) {
             standbyEnterTime = ::millis();
         } else if (currentScreen == SCREEN_ID_STANDBY_SCREEN) {
@@ -891,6 +903,13 @@ void DefaultUI::updateWarnings() {
         warnings.labels(labels.c_str());
     // The same test that puts "Flush recommended" in the overlay's list offers the flush there, while the overlay is up.
     flush_prompt::update(brewConfirmVisible && (wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)), action_on_flush);
+    flush_prompt::updateStandalone(
+        flushPromptVisible,
+        [](lv_event_t *event) {
+            static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt();
+            action_on_flush(event);
+        },
+        [](lv_event_t *event) { static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt(); }, this);
 }
 
 static void populateProfileInfo(ProfileInfoValue &info, const Profile &profile, bool isCurrent, bool hasImage, bool imageLoaded) {
