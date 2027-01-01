@@ -62,8 +62,9 @@ float normalizeWeightForDisplay(double measurement) {
 void Controller::setup() {
     mode = MODE_STANDBY;
     // Fork: an uncommanded-heat alarm that was not acknowledged is still up after a restart.
-    uncommandedHeatStored = uncommandedHeatStore.load();
-    uncommandedHeat.restore(uncommandedHeatStored);
+    const bool storedAlarm = uncommandedHeatStore.load();
+    uncommandedHeatStored.restore(storedAlarm);
+    uncommandedHeat.restore(storedAlarm);
 
     // Web assets are served from this partition. LittleFS (not SPIFFS): SPIFFS
     // has no directory tree, so stat()/exists() is O(whole filesystem) and a
@@ -502,16 +503,11 @@ uncommanded_heat::Ack Controller::acknowledgeUncommandedHeat() {
 }
 
 // The alarm is raised on the comms task and acknowledged on the UI or a web task; storage follows it from here, the
-// loop task, and a write that failed is tried again.
+// loop task, and a write that failed is tried again (uncommanded_heat::StoredAlarm says when).
 void Controller::storeUncommandedHeat() {
-    static constexpr unsigned long RETRY_MS = 5000;
     const bool latched = uncommandedHeat.latched();
-    if (latched == uncommandedHeatStored || static_cast<long>(millis() - uncommandedHeatSaveAt) < 0)
-        return;
-    if (uncommandedHeatStore.save(latched))
-        uncommandedHeatStored = latched;
-    else
-        uncommandedHeatSaveAt = millis() + RETRY_MS;
+    if (uncommandedHeatStored.due(latched, millis()))
+        uncommandedHeatStored.wrote(latched, uncommandedHeatStore.save(latched), millis());
 }
 
 boiler_fault::Fault Controller::getBoilerFault() const {

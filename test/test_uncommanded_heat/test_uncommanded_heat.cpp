@@ -570,6 +570,52 @@ void test_the_reasons_an_acknowledgement_is_refused() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Storage
+
+using uncommanded_heat::StoredAlarm;
+
+void test_the_alarm_is_written_when_storage_holds_something_else() {
+    StoredAlarm stored;
+    TEST_ASSERT_FALSE(stored.due(false, 1000)); // nothing stored, no alarm
+    TEST_ASSERT_TRUE(stored.due(true, 1000));   // raised
+    stored.wrote(true, true, 1000);
+    TEST_ASSERT_FALSE(stored.due(true, 1001));
+    TEST_ASSERT_TRUE(stored.due(false, 200000)); // acknowledged
+    stored.wrote(false, true, 200000);
+    TEST_ASSERT_FALSE(stored.due(false, 200001));
+}
+
+void test_an_alarm_restored_at_start_is_not_written_again() {
+    StoredAlarm stored;
+    stored.restore(true);
+    TEST_ASSERT_FALSE(stored.due(true, 0));
+    TEST_ASSERT_TRUE(stored.due(false, 0));
+}
+
+void test_a_write_that_failed_is_tried_again_after_five_seconds() {
+    StoredAlarm stored;
+    stored.wrote(true, false, 10000);
+    TEST_ASSERT_FALSE(stored.due(true, 10001));
+    TEST_ASSERT_FALSE(stored.due(true, 14999));
+    TEST_ASSERT_TRUE(stored.due(true, 15000));
+    stored.wrote(true, false, 15000); // and again
+    TEST_ASSERT_FALSE(stored.due(true, 19999));
+    TEST_ASSERT_TRUE(stored.due(true, 20000));
+    stored.wrote(true, true, 20000);
+    TEST_ASSERT_FALSE(stored.due(true, 30000));
+    TEST_ASSERT_TRUE(stored.due(false, 30000)); // a write that worked leaves no wait behind
+}
+
+void test_a_retry_waits_across_the_wrap_of_the_clock() {
+    StoredAlarm stored;
+    const uint32_t failedAt = std::numeric_limits<uint32_t>::max() - 1999; // 2 s before the wrap
+    stored.wrote(true, false, failedAt);
+    TEST_ASSERT_FALSE(stored.due(true, failedAt + 1999));
+    TEST_ASSERT_FALSE(stored.due(true, 2999)); // 4.999 s after the failure
+    TEST_ASSERT_TRUE(stored.due(true, 3000));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The words
 
 static bool contains(const char *text, const char *part) { return std::strstr(text, part) != nullptr; }
@@ -674,6 +720,10 @@ int main(int, char **) {
     RUN_TEST(test_record_10_can_never_be_acknowledged_while_it_lasts);
     RUN_TEST(test_the_event_at_one_sample_a_second_can_be_acknowledged_two_minutes_after_the_switch_went_off);
     RUN_TEST(test_the_reasons_an_acknowledgement_is_refused);
+    RUN_TEST(test_the_alarm_is_written_when_storage_holds_something_else);
+    RUN_TEST(test_an_alarm_restored_at_start_is_not_written_again);
+    RUN_TEST(test_a_write_that_failed_is_tried_again_after_five_seconds);
+    RUN_TEST(test_a_retry_waits_across_the_wrap_of_the_clock);
     RUN_TEST(test_the_alarm_says_what_happened_and_what_to_do);
     RUN_TEST(test_the_alarm_is_shown_before_the_controllers_trip);
     RUN_TEST(test_an_over_temperature_trip_does_not_tell_the_owner_to_restart);

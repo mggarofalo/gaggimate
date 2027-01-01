@@ -360,8 +360,7 @@ class Controller {
     autotune_start::Tracker autotuneStart; // fork: whether the boiler is heating, which refuses an autotune start
     uncommanded_heat::Monitor uncommandedHeat; // fork: the boiler heating with the heater commanded off
     UncommandedHeatStore uncommandedHeatStore; // fork: the alarm across a restart; used by the loop task only
-    bool uncommandedHeatStored = false;        // what storage holds
-    unsigned long uncommandedHeatSaveAt = 0;   // no write before this
+    uncommanded_heat::StoredAlarm uncommandedHeatStored; // what storage holds, and when to write it
     void storeUncommandedHeat();
     std::atomic<uint8_t> tripReason{0};        // fork
     // WiFi up/down is signalled (flag only) from the Arduino WiFi event task and
