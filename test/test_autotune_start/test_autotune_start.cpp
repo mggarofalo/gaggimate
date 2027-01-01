@@ -237,6 +237,16 @@ void test_an_old_heater_report_does_not_return_with_the_wrap() {
     TEST_ASSERT_EQUAL(Verdict::Steady, tracker.verdict(later));
 }
 
+// The caller read the clock, then a report arrived before the tracker was asked.
+void test_a_report_just_after_the_callers_clock() {
+    Tracker steady;
+    feed(steady, 0, 30000, cold);
+    TEST_ASSERT_EQUAL(Verdict::Steady, steady.verdict(29999));
+    Tracker heating;
+    feed(heating, 0, 30000, cold, 1.0f);
+    TEST_ASSERT_EQUAL(Verdict::Heating, heating.verdict(29999));
+}
+
 void test_only_heating_refuses() {
     TEST_ASSERT_EQUAL(StartResult::Started, decide(false, Verdict::Steady));
     TEST_ASSERT_EQUAL(StartResult::Started, decide(false, Verdict::Unknown));
@@ -282,6 +292,7 @@ int main(int, char **) {
     RUN_TEST(test_unverified_reports_for_3_s_are_unknown);
     RUN_TEST(test_across_the_millis_wrap);
     RUN_TEST(test_an_old_heater_report_does_not_return_with_the_wrap);
+    RUN_TEST(test_a_report_just_after_the_callers_clock);
     RUN_TEST(test_only_heating_refuses);
     RUN_TEST(test_busy_comes_first);
     RUN_TEST(test_names_and_reasons);
