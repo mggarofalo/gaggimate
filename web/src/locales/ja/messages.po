@@ -89,6 +89,10 @@ msgid "{host} isn't answering. Make sure the machine is on and your phone is on 
 msgstr "{host} が応答しません。マシンの電源が入っていて、スマートフォンが同じ Wi-Fi ネットワークに接続されていることを確認してください。"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "{label} reminder"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "{label} severity"
 msgstr "{label} の重要度"
 
