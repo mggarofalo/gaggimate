@@ -26,6 +26,17 @@ constexpr Modes offered(bool dualBoiler, bool grindAvailable) {
     return modes;
 }
 
+// The mode a swipe leads to from `shown`, the mode of the screen on the display: the next one for step +1 (a swipe
+// left), the previous one for -1 (a swipe right), wrapping round. From a mode that is not offered, such as grind
+// after the grinder was turned off, either step leads to brew.
+constexpr int afterSwipe(const Modes &modes, int shown, int step) {
+    for (int i = 0; i < modes.count; i++) {
+        if (modes.mode[i] == shown)
+            return modes.mode[(i + (step > 0 ? 1 : modes.count - 1)) % modes.count];
+    }
+    return MODE_BREW;
+}
+
 } // namespace mode_menu
 
 #endif // MODEMENU_H
