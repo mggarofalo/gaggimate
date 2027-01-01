@@ -79,7 +79,8 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `shot PATH` | writes a BMP of the current frame |
   | `screen info` / `screen standby` | shows that screen |
   | `flush ask` | what a flush button on the brew screen will do: opens the flush caution (`DefaultUI::askFlush`) |
-  | `ui` | prints the current screen, the number of tap handlers on the info screen's QR code, whether a panel is open on LVGL's top layer, and whether the flush caution is open (`flushPrompt`) |
+  | `standby request` | what the power button does: standby through the boiler refill (`Controller::requestStandby`) |
+  | `ui` | prints the current screen, the number of tap handlers on the info screen's QR code, whether a panel is open on LVGL's top layer, whether the flush caution is open (`flushPrompt`), the mode, whether a boiler refill runs (`refill`) and whether standby waits for it (`standbyFollows`) |
   | `pairing state` | prints the pairing panel's state as JSON, including the code of an open pairing window |
   | `pairing open` / `pairing cancel` | what "Pair" and "Cancel" on the panel do |
   | `pairing revoke N` | revokes the client in slot N |

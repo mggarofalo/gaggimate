@@ -112,7 +112,10 @@ std::string uiState() {
     return "{\"screen\":" + std::to_string(static_cast<int>(controller.getUI()->getCurrentScreen())) +
            ",\"qrHandlers\":" + std::to_string(handlers) +
            ",\"topLayer\":" + std::to_string(lv_obj_get_child_cnt(lv_layer_top())) +
-           ",\"flushPrompt\":" + (controller.getUI()->isFlushPromptVisible() ? "1" : "0") + "}";
+           ",\"flushPrompt\":" + (controller.getUI()->isFlushPromptVisible() ? "1" : "0") +
+           ",\"mode\":" + std::to_string(controller.getMode()) +
+           ",\"refill\":" + (controller.isRefilling() ? "1" : "0") +
+           ",\"standbyFollows\":" + (controller.isStandbyAfterRefill() ? "1" : "0") + "}";
 }
 
 // The shot view (openspec/specs/shot-view/spec.md): whether it is on the display, which view, what it hid, its shot and
@@ -194,6 +197,10 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "screen" && (first == "info" || first == "standby")) {
         controller.getUI()->changeScreen(first == "info" ? SCREEN_ID_INFO_SCREEN : SCREEN_ID_STANDBY_SCREEN);
+        busyUntil = millis() + TAP_SETTLE_MS;
+        reply("ok");
+    } else if (command == "standby" && first == "request") {
+        controller.requestStandby();
         busyUntil = millis() + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "flush" && first == "ask") {
