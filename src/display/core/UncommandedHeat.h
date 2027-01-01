@@ -49,7 +49,7 @@ constexpr float MIN_EXCESS = 8.0f;            // °C of rise the commanded heat 
 constexpr float MIN_RAMP = 2.0f;              // °C between the old readings, the half-way ones and now
 constexpr size_t REST_LAG = 1;                // at rest is judged at LAGS[REST_LAG]
 constexpr float REST_RISE = 1.0f;             // °C: at most this much rise is "at rest"
-constexpr uint32_t REST_S = 120;              // at rest for this long before the alarm can be acknowledged
+constexpr uint32_t REST_S = 120;              // judged seconds at rest before the alarm can be acknowledged
 constexpr uint32_t MAX_REPORT_AGE_MS = 3000;  // without a report for this long nothing is known about now
 constexpr uint32_t STORE_RETRY_MS = 5000;     // a write to storage that failed is tried again after this
 
@@ -93,8 +93,10 @@ struct Evidence {
                 return true;
         return false;
     }
+    // Whether the history can say if the boiler is at rest: it has readings now and from the long lag back.
+    bool judged() const { return lags[REST_LAG].known; }
     // Shown not to be heating: the reading is no more than REST_RISE above any from the long lag back.
-    bool atRest() const { return lags[REST_LAG].known && lags[REST_LAG].rise <= REST_RISE; }
+    bool atRest() const { return judged() && lags[REST_LAG].rise <= REST_RISE; }
     // The largest unexplained rise at any lag, ramp or not: how far the history is from a finding. False when no lag
     // has readings. The tests state their margins with it.
     bool excess(float *celsius) const {
@@ -117,7 +119,8 @@ class Detector {
     bool add(const boiler_report::Report &report) {
         const uint32_t second = report.ms / BIN_MS;
         const uint32_t advance = started ? second - lastSecond : 0; // huge when the uptime wraps: nothing is kept
-        if (!started || advance > HISTORY_S) {
+        forgot = started && advance > HISTORY_S;
+        if (!started || forgot) {
             for (Bin &b : bins)
                 b = Bin{};
         } else {
@@ -181,6 +184,9 @@ class Detector {
 
     uint32_t lastReportMs() const { return lastMs; }
     bool hasReport() const { return started; }
+    // The newest report came so long after the one before it (or across the uptime's wrap) that the history it found
+    // was dropped: nothing says what the boiler did in between.
+    bool forgotHistory() const { return forgot; }
 
   private:
     struct Bin {
@@ -203,12 +209,13 @@ class Detector {
     uint32_t lastSecond = 0; // the uptime second of the newest report
     uint32_t lastMs = 0;
     bool started = false;
+    bool forgot = false;
 };
 
 // What the display can say about the alarm at a given moment.
 struct Status {
     bool latched = false;        // the alarm is up: the display commands no heating
-    bool canAcknowledge = false; // latched, and the boiler has been at rest for REST_S
+    bool canAcknowledge = false; // latched, and the boiler has been at rest for REST_S judged seconds
     uint32_t waitSeconds = 0;    // until it can be, once the boiler is at rest; 0 when it is not, or when it can be now
 };
 
@@ -242,7 +249,14 @@ class Monitor {
         if (!detector.add(report))
             return false;
         const Evidence evidence = detector.evidence();
-        restSeconds = evidence.atRest() ? std::min(restSeconds + 1, REST_S) : 0;
+        // A second the rule cannot judge (a report missed, a read that failed) leaves the count where it is. Starting
+        // again at each one kept the alarm up for ever beside a link that stalls once a minute. The boiler cannot gain
+        // on the count unseen: the first judged second after a rise is not at rest, and a silence so long that the
+        // history was dropped starts the count again.
+        if (detector.forgotHistory())
+            restSeconds = 0;
+        if (evidence.judged())
+            restSeconds = evidence.atRest() ? std::min(restSeconds + 1, REST_S) : 0;
         if (!evidence.heating() || latched_)
             return false;
         latched_ = true;
@@ -289,7 +303,7 @@ class Monitor {
     mutable std::mutex mutex;
     Detector detector;
     std::atomic<bool> latched_{false};
-    uint32_t restSeconds = 0; // whole seconds in a row at rest, up to REST_S
+    uint32_t restSeconds = 0; // judged seconds at rest since the last one that was not, up to REST_S
 };
 
 // What storage holds of the alarm, and when to write it. The alarm is raised and acknowledged on other tasks; the
