@@ -6,33 +6,55 @@ Constraints that shaped the design:
 
 - The UI task (`DefaultUI::loop`) has 4,968 bytes of stack (`configMINIMAL_STACK_SIZE` 828 × 6) and runs the generated tick, LVGL's timers, all drawing and all touch handlers.
 - LVGL draws into a full-screen buffer in PSRAM and redraws only invalidated rectangles.
-- No real shot can be pulled at the moment, so whatever is built has to be provable in native tests and the simulator.
+- The UI task had 1,168 bytes of stack to spare on the panel with the first build of this change.
+- The bridge has recorded two real shots (one with coffee, one with water only) and none with a scale, so the picture is proved in native tests and by replaying those recordings in the simulator.
 
-The design was chosen from two independent opinions and a synthesis that checked their claims against the code. They agreed on the dial and on where it lives, and disagreed on how to draw it; the code settled that (below).
+The design is the owner's choice from a review page of mock-ups (two designers, then a synthesis, then the owner's own changes). Its drawing code, `chosen-view.js`, is the reference for every radius, colour and rule below; where this change departs from it, the Decisions say so.
 
 ## Goals / Non-Goals
 
 **Goals:**
-- One glance from a metre answers "is the shot filling its plan?".
+- From a metre: how far the shot is, whether pressure and flow follow the plan, and whether the boiler is on temperature.
 - An error, an update or a lost controller can never be covered by the view, by construction.
-- The per-sample redraw is small and bounded, with no allocation after the first show, and nothing of ours runs inside LVGL's refresh.
-- Every rule of the picture is in a header that native tests cover, down to the pixels.
+- Each pass redraws only what changed, with no allocation after the first show, and nothing of ours runs inside LVGL's refresh.
+- Every rule of the picture and of its numbers is in headers that native tests cover, down to the pixels.
 
 **Non-Goals:**
 - A general chart widget, anti-aliasing, or a view for displays that are not 480×480.
-- A new setting, a toggle, or any change to progress mode.
+- Any change to progress mode, and swiping to or from it.
 
 ## Decisions
 
-**A stopwatch dial with one possible rescale.** 60 s to a revolution puts an ordinary shot's end near 6 o'clock every day, and the angle reads as seconds on a clock face. The profile's planned total is only an upper bound (phases end early on targets, and weight-stopped standard profiles ignore the duration), so "plan = full circle" would still overflow and the angle would stop meaning seconds. A profile planned above 60 s starts on the 120 s dial, so it never jumps mid-shot; a shorter one that overruns rescales once. Wrapping would erase the pre-infusion; a spiral is more than this needs.
+**An open ring of 400 slots, and time as a fraction of the profile.** The owner: "angle shouldn't have meant seconds in the first place", the time ring should "use the profile's max time and cut short if the scale causes an early exit", "open ring starting left of stop and going clockwise is fine." The ring is 300° from 7 o'clock; the 60° gap at the bottom holds the stop control and the page dots. A slot is 0.75°, the angle the first build's rasteriser already resolves, so both ends land on slot edges. A standard profile with a weight target ignores its duration (`profile.h`, `Phase::isFinished`), so a shot can outrun its plan: the ring then spans the next multiple of 10 s.
 
-**480 angular slots of 0.75°; a sample covers two slots on the 60 s dial and one on the 120 s dial.** The rescale is then a repaint with a different slot count: the samples are not merged or averaged. Slot edges fall on the four axes, which makes bounding boxes exact to compute.
+**Three stacked bands, not one chart.** The owner: "two bands is preferable", "I prefer separate stacked bands for all of these". Time is the rim, then pressure, then pump flow. Pressure and flow share one value scale so that two marks at the same height mean the same number, and each band writes that scale's top where it starts.
 
-**Two separate rings with opaque fills, not lines on a shared scale.** Fills read at a metre; a 3-pixel line (0.33 mm on this panel) does not. With separate rings every pixel has exactly one colour rule, so painting needs no blending, no erasing and no draw order.
+**The value scale is 4, 8, 12 or 16, starts from the plan and only grows.** The owner: "I'm fine with dynamic rescaling during the shot ... it's good for live to show the effect of peaks." It starts at the smallest step that holds the profile's highest controlled target plus 10 %, so a 9 bar profile starts at 12 and the free-running pump's 10.8 ml/s fits. This replaces the first build's fixed 0 to 6 ml/s flow scale, which the real pump overran. When it grows, the bands are redrawn as a wipe over 0.75 s and the screen says "Scale now 0-8" for 2 s, because a silent rescale reads as a fall in pressure.
 
-**The plan is a dim track that the fill covers.** It is the "unfilled part of a progress bar" idiom the UI already uses. Dots or dashes would not survive a metre. Ahead of the head the plan is re-anchored at each phase change and cleared at the end, because an upper-bound plan left standing on a finished weight-stopped shot would read as a failure.
+**Every sample is kept.** 2,400 samples of 250 ms (ten minutes) of pressure, flow and the applied targets, 12 bytes each. A rescale, a longer ring and a change of view are then exact redraws from the samples. The first build kept one value per slot, which cannot be redrawn at another span.
 
-**It replaces the Cartesian chart in chart mode; no new setting.** The web UI cannot gain an option (out of scope), and `chart_mode` already holds exactly the conditions a pressure-based chart needs. Rollback on the machine is the existing setting. A tap toggle or a stored preference would be state with no request behind it.
+**Targets are dashes at their value.** Behind the hand they are the target the controller applied, which it eases over a transition (`BrewProcess::getPumpPressure`, `getPumpFlow`); the mock-up drew them flat. They show only where the reading missed them by more than 3 px, so an on-target edge is not broken up. Ahead of the hand they are each planned phase's target, flat: the easing of a phase that has not started is not known.
+
+**A slot description per slot, and a repaint of the slots whose description changed.** Each pass works out, for each of the 400 slots, what the slot shows (its time band colour, the two readings and targets as radii, whether it is the hand, a phase start, behind or ahead) in 16 bytes, and compares it with what is on the picture. Only slots that differ are painted, and the colour of a pixel is a function of its slot's description and its radius. A new sample, the hand, a rescale wipe, a longer ring, a phase that starts late and the end of the shot are then all the same code path, and painting what changed equals painting everything by construction, which the native tests check at every step of scripted shots. The centre is the same idea with one number: the row the weight fill reaches.
+
+**A rasteriser into one buffer shown by an `lv_canvas`, not LVGL draw calls.** As in the first build. The alternatives and why not:
+- *A custom-drawn object (`LV_EVENT_DRAW_MAIN`, `lv_draw_arc`, `lv_draw_line`).* `lv_draw_arc` builds two radius masks per call, and a radius that is not in LVGL's four-entry circle cache frees and allocates (`lv_draw_mask.c`): allocation per arc, inside the refresh, on the small stack.
+- *`lv_canvas_draw_*`.* Each call builds an `lv_disp_t` and an `lv_disp_drv_t` on the stack and allocates a draw context (`lv_canvas.c`).
+- *An indexed-colour canvas* (a quarter of the memory, themes by palette). With the image cache off (`LV_IMG_CACHE_DEF_SIZE 0`) LVGL's decoder allocates a palette for every draw of an indexed image.
+
+The numbers, their units and the two scale labels are LVGL labels over the canvas, in Montserrat at 14, 16, 24 and 34 px, which the build has. The stop control's disc and square and the page dots are painted into the buffer; only the check of a finished shot is the generated image.
+
+**Two digit fonts.** The large numbers are 64 px on the dial and 96 px on the glance view. `LV_FONT_MONTSERRAT_48` would bring a whole font for ten digits. `RadialShotDigits64.c` and `RadialShotDigits96.c` hold the digits and the point of the Montserrat Medium that LVGL ships, made by `lv_font_conv` at 4 bits a pixel; the command is in each file's header.
+
+**Weight only from a scale, and only a scale's weight.** The weight and its fill show when the brew's weight comes from a Bluetooth or hardware scale (`Controller::getEffectiveScaleSource`). A nightly build without a scale stops a shot on a weight estimated from pump flow; that estimate is not shown, because pump flow is not what reaches the cup. The fill is full at the profile's target weight (`BrewProcess::getBrewVolume`) when the brew stops on weight. A scale with a profile that has no weight target shows the number and no fill. After the pump stops the weight keeps following the scale while the firmware still measures the shot, so the finished screen shows what reached the cup.
+
+**Temperature is one coloured number, judged as the warning judges it.** Green within max(2 °C, 2 % of the target) of the target in force, yellow below, red above, on whole degrees cut down, which is what every screen shows and what `WarningManager`'s "Temperature not stable" check compares. The margin moves to `src/display/core/TemperatureMargin.h` first, with no change in behaviour, and both use it. A new colour must last four samples (1 s) before it shows.
+
+**A change of target is given time.** The owner, on profiles whose phases change temperature: "I don't know, but plan for the possibility". After the target in force changes, the colour is held and readings are not counted towards the lowest and highest for 2 s per degree of change, at most 30 s, and only until the reading is in range of the new target. 2 s per degree is 0.5 °C/s: the machine's telemetry over fourteen days has nineteen 20 s windows in which the boiler rose more than 0.3 °C/s between 80 and 105 °C, with a median of 0.54 °C/s and a fastest of 1.0 °C/s, none of them during a shot. A boiler that has not arrived by then is off target and says so.
+
+**Words only for what a number cannot say.** "No pressure" and "Low pressure" (8 s into a phase that asks for 2 bar or more, with under 1 bar or under half the target), the scale change, and how the shot ended. The end word comes from the firmware's own reason (`BrewProcess::lastExitReason`, and "stopped by hand" as `ShotHistoryPlugin` decides it). No phase or profile names: the owner said "no phases is fine".
+
+**The setting picks the view a shot opens on; a swipe switches for that shot.** The owner: "swiping between views with a default set in the web ui". `StatusDisplayMode` gains a third value and the web UI's two options become three. Both new values keep upstream's chart mode underneath, so a brew the view cannot show (seen late, no memory, another panel) falls back to upstream's chart as before. A swipe left or right moves between the dial and the glance view and is forgotten when the next brew starts. It is not offered on the progress bar screen: that screen is upstream's, and a person who wants the new views sets the setting once. The swipe is an event callback added to the generated screen object at run time, beside the generated one that handles the swipe up; it waits for release as that one does, so a swipe that starts on the stop control stops nothing.
 
 **A child of the generated status screen, created at run time; never the top layer.** `PairingOverlay`, the fork's precedent for hand-written UI, sits on `lv_layer_top()` and polls to close itself when the screen changes. For a view that must never cover an error that is the wrong shape: a child of the status screen is not on the display when another screen is, with no logic to get wrong. `LV_EVENT_DELETE` on the view clears the module's pointers when the generated code deletes the screen; the buffer and samples are kept, so a recreated screen shows the same dial.
 
@@ -42,16 +64,9 @@ The design was chosen from two independent opinions and a synthesis that checked
 
 The generated tick never drives the hidden flag of `status_dials` or of the views' container (it drives `progress_view` and `chart_view` inside it). One function sets three flags from one boolean on each render pass: view hidden = !show, the two containers hidden = show. If the generated screen changes so that one of them is missing, the view does not show.
 
-**Its own stop control in the centre.** The generated pause and check buttons live in the hidden container (and at a radius the pressure ring uses). The view's control is the same two images and calls `action_on_brew_cancel`, the function all four generated buttons call. It is the view's only touch target, 40×40 with a 16-pixel extended click area.
+**One stop control, in the ring's gap.** A disc with a square while the shot runs (the mock-up's readers took upstream's two bars for "pause"), and the generated check image when it has finished. A click calls `action_on_brew_cancel`, the function the generated pause and check buttons call.
 
-**A rasteriser into one buffer shown by an `lv_canvas`, not LVGL draw calls.** The alternatives and why not:
-- *A custom-drawn object (`LV_EVENT_DRAW_MAIN`, `lv_draw_arc`, `lv_draw_line`).* `lv_draw_arc` builds two radius masks per call, and a radius that is not in LVGL's four-entry circle cache frees and allocates (`lv_draw_mask.c`): allocation per arc, inside the refresh, on the small stack.
-- *`lv_canvas_draw_*`.* Each call builds an `lv_disp_t` and an `lv_disp_drv_t` on the stack and allocates a draw context (`lv_canvas.c`).
-- *An indexed-colour canvas* (a quarter of the memory, themes by palette). With the image cache off (`LV_IMG_CACHE_DEF_SIZE 0`) LVGL's decoder allocates a palette for every draw of an indexed image.
-
-The rasteriser is one function that decides the colour of one pixel from its slot and its squared radius, and one loop that applies it to the pixels of a range of slots, looking for them in the range's bounding box one quadrant at a time (the box of a range that crosses an axis holds most of the dial). Painting a sample is painting its slots; a full repaint is the same loop over every slot. So "incremental equals full repaint" is a property tests can state. Integer only; slot edges come from a fixed-point sine table computed at compile time, so tests, simulator and firmware produce the same pixels. LVGL's part is copying invalidated rectangles of a true-colour image, which does not allocate.
-
-**Sampling on the UI task, in the render pass.** As the existing chart does: reading the same `Controller` getters. The applied target comes from the brew process (`getPumpTarget`, `getPumpPressure`, `getPumpFlow`), the plan from its copy of the profile. The process lock is held only to copy those few values out (and the plan, for a new brew); the model is updated and painted after it is released, because the controller's logic task and the scale's BLE callback wait for that lock and a repaint can take tens of milliseconds. The model is the UI task's own data, so it needs no lock.
+**Sampling on the UI task, in the render pass.** As the existing chart does: reading the same `Controller` getters. What the pass needs of the brew is copied out under the process lock, and everything else (recording, describing, painting) happens after the lock is released.
 
 **The view follows every brew once its buffer exists, and shows only a brew it saw start.** Following stops neither in progress mode nor on another screen, so a mode change during a shot loses nothing; the cost is one sample's paint every 250 ms into a buffer nobody sees. A brew first seen more than 3 s after its start (chart mode chosen for the first time during a shot, or after it) is not taken, because the samples the view missed would be drawn with the first reading it took: a flat lie. The generated screen shows that brew, complete.
 
@@ -61,21 +76,24 @@ The rasteriser is one function that decides the colour of one pixel from its slo
 
 ## Upstream files edited
 
-- `src/display/ui/default/DefaultUI.cpp`: one `#include` and one call, `radial_shot_view::update(*controller, uiFlags.chart_mode())`, in `loop()` after the screen change is handled. A new file cannot hold it: the render pass and the `chart_mode` flag are `DefaultUI`'s.
-- `platformio.ini`: one line in the comment above `[env:native]` naming the new suite.
+- `src/display/ui/default/DefaultUI.cpp`: one `#include`, one call in `loop()` after the screen change is handled, and the chart mode condition in `updateState()` reads "not progress" where it read "chart".
+- `src/display/core/Settings.h`: `STATUS_DISPLAY_GLANCE = 2` in `StatusDisplayMode`.
+- `src/display/core/WarningManager.cpp`: the margin is `temperature_margin::of` where it was the expression.
+- `web/src/pages/Settings/tabs/GeneralTab.jsx`: the select's options are Progress Bar, Shot Dial and Shot Glance; the eight `web/src/locales/*/messages.po` follow.
+- `platformio.ini`: one line in the comment above `[env:native]` naming the suite.
 
-Fork files edited: `src/display/plugins/StackMonitorPlugin.cpp` (the UI task in its line), `sim/SimConsole.cpp` (a `shotview` command that prints the view's state, for the simulator test), `sim/README.md`, `FORK.md`.
+Fork files edited: `src/display/plugins/StackMonitorPlugin.cpp` (the UI task in its line), the simulator (`sim/SimConsole.cpp`: the view's state, a swipe and a scale; `sim/comms/MockController.*`: replay of a recorded shot; `sim/README.md`), `FORK.md`.
 
 ## Risks / Trade-offs
 
-- [The generated status screen changes at a rebase so that hiding the containers no longer does what it should] → the view refuses to show when an object it needs is missing; `scripts/shot_view_simtest.py` checks in the simulator that the containers are hidden in chart mode and back in progress mode, and that an error replaces the view.
-- [460,800 bytes of PSRAM] → allocated once; if it fails the view never shows and upstream's chart does. The first allocation logs the PSRAM left. To be read on the bench.
-- [A full repaint (start, rescale, theme) stalls the UI task] → one pass over 219,024 pixels of integer tests, outside the process lock; a bench build logs the slowest repaint of each shot.
-- [No anti-aliasing: the rings' edges are stair-stepped] → at 0.11 mm a pixel this is expected to be invisible beyond 30 cm; to be judged on the panel.
-- [The plan at 25 % may be too faint or too strong on the real panel; the flow ring may read thin] → one constant each (`GHOST_MIX_PCT`, `FLOW_MAX_MLS`).
-- [The boiler temperature is not on this screen in chart mode] → accepted for the first version; it moves by a degree or two in a shot and the web UI shows it.
-- [The stop control is in the centre here and at the bottom in upstream's chart mode] → same action; the owner can keep progress mode if the move is unwelcome.
+- [The generated status screen changes at a rebase so that hiding the containers no longer does what it should] → the view refuses to show when an object it needs is missing; `scripts/shot_view_simtest.py` checks in the simulator that the containers are hidden and that nothing of them is drawn. FORK.md tells whoever rebases to run it.
+- [About 496 KB of PSRAM] → allocated once; if it fails the view never shows and upstream's chart does. The first allocation logs the PSRAM left.
+- [A repaint of every slot (the start, a longer ring, a change of view or theme) stalls the UI task] → one pass of integer tests over the ring's pixels, outside the process lock; a rescale is spread over 0.75 s by its wipe. A bench build logs the slowest repaint of each shot. Never measured on the panel.
+- [Large label fonts on a task with 1,168 bytes of stack to spare] → labels are drawn by LVGL's own text path, which the generated screens already use at 34 px; the stack monitor's line shows the margin. To be read on the bench before the view is trusted.
+- [Faint colours (the half-scale line, the fill against its edge, the coffee brown) may not survive 16-bit colour] → one constant each in `RadialShotPaint.h` and the view's palette; to be judged on the panel.
+- [Pump flow is not cup flow: 5 ml/s beside 20 g in the cup looks wrong] → the caption says "ml/s" and the band is the pump's; whether it should become cup flow is a question for when the scale has recorded a shot.
+- [The weight is untested against a real scale] → every case is a native test and the simulator's scale; the first real shot with the scale is the check.
 
 ## Open Questions
 
-- Whether chart mode should be this fork's default status display mode, so the view shows without a visit to the settings page. Not changed here: it is a stored-setting default in an upstream file.
+- Whether the number should be coloured before the shot too, when the owner can still wait or flush. Not in this change.
