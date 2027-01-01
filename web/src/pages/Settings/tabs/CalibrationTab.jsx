@@ -6,6 +6,7 @@ import { Spinner } from '../../../components/Spinner.jsx';
 import Section from '../../../components/Card.jsx';
 import PumpFlowCalibration from '../../../components/PumpFlowCalibration/index.jsx';
 import { SettingsFormField } from '../../../components/SettingsFormField.jsx';
+import { AutotuneStartNotice } from '../../../components/AutotuneStartNotice.jsx';
 
 export function CalibrationTab({ formData, setField }) {
   const { t } = useLingui();
@@ -131,14 +132,7 @@ export function CalibrationTab({ formData, setField }) {
 
         {!autotuneActive && !autotuneResult && !autotuneFailed && (
           <div className='space-y-4'>
-            <div className='alert alert-warning'>
-              <span>
-                <Trans>
-                  Please ensure the boiler temperature is below 50°C before starting the autotune
-                  process.
-                </Trans>
-              </span>
-            </div>
+            <AutotuneStartNotice />
 
             <div className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
               <SettingsFormField
