@@ -13,6 +13,6 @@
   "platforms": ["esp32"],
   "dependencies": {
     "stevemarple/SoftWire": "2.0.10",
-    "stevemarple/AsyncDelay": "^1.1.2"
+    "stevemarple/AsyncDelay": "1.1.2"
   }
 }
