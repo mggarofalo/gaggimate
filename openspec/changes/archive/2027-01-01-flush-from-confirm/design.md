@@ -22,6 +22,8 @@ The alternative is the right long-term home: add the button to the EEZ project a
 
 **Web UI: a third button and the same line in `BrewConfirmModal`.** Pressing it sends `req:flush:start`, as the dashboard's button does, and the release of that press sends `req:flush:stop`, which ends a hold-to-flush and which the display ignores for a fixed duration. The release is caught on the window, because the dialog closes as soon as the button is pressed. A keyboard activation sends both at once: a fixed-length flush runs, a hold-to-flush does not (there is nothing to hold).
 
+**The caution on its own: `DefaultUI::askFlush()`** (added after review, for the brew page's flush button and the hold on the start button, which another change builds). It sets a flag, as the confirm step does (`brewConfirmVisible`), and the UI task shows a panel built wholly in code over the brew screen: title, the caution as a sentence, back and "Flush". It does not reuse the generated overlay, whose heading ("The following warnings are currently active:") is part of the flow and whose start button would have to be hidden. The flag is dropped on back, on "Flush", on leaving the brew screen, on `controller:brew:start` and on `controller:brew:confirm`. `scripts/flush_prompt_simtest.py` drives it through the simulator's console (`flush ask`; `ui` reports `flushPrompt`).
+
 **No pure rule to extract.** "Offered" is `WarningManager::isWarn(WARNING_FLUSH) || isError(WARNING_FLUSH)`, the same test that puts the label in the list. The behaviour is covered by a simulator run with stills; the console gains nothing, the run uses taps.
 
 ## Upstream files edited
