@@ -1,11 +1,11 @@
 ## 1. Refactor (behaviour unchanged)
 
-- [ ] 1.1 None needed: the hook is one new call in `DefaultUI::loop()`, and the flag, the action and the images it uses already exist
+- [x] 1.1 None needed: the hook is one new call in `DefaultUI::loop()`, and the flag, the action and the images it uses already exist
 
 ## 2. The model
 
-- [ ] 2.1 `src/display/ui/default/RadialShotModel.h`: the period rule, samples placed by elapsed time with gaps filled, the two radius scales, the plan with re-anchoring and clearing at the end, the rim track and pips, peak and average; `test/test_radial_shot/` covers each scenario of the time, rings, plan and rim requirements
-- [ ] 2.2 The rasteriser in the same header: the fixed-point slot edges, the slot of a pixel, the colour of a pixel, painting a box, the bounding box of a slot range; tests for the sine table against `sin`, every dial pixel having exactly one slot, painting a sample's box being equal to a full repaint at every step of a scripted shot (60 s dial, rescale, 120 s dial, phase changes, finish), and the per-sample box bound
+- [x] 2.1 `src/display/ui/default/RadialShotModel.h`: the period rule, samples placed by elapsed time with gaps filled, the two radius scales, the plan with re-anchoring and clearing at the end, the rim track and pips, peak and average; `test/test_radial_shot/` covers each scenario of the time, rings, plan and rim requirements
+- [x] 2.2 The rasteriser in the same header: the fixed-point slot edges, the slot of a pixel, the colour of a pixel, painting a box, the bounding box of a slot range; tests for the sine table against `sin`, every dial pixel having exactly one slot, painting a sample's box being equal to a full repaint at every step of a scripted shot (60 s dial, rescale, 120 s dial, phase changes, finish), and the size of a sample's box
 
 ## 3. The view
 
