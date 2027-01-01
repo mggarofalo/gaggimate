@@ -155,6 +155,7 @@ def start_brew(device):
     if screen(device) == STANDBY:
         device.console("tap " + WAKE)
     wait_for(device, lambda: screen(device) == BREW, 5)
+    device.console("wait 800")  # start ignores taps for 0.7 s after the brew page appears (spec touch-guards)
     device.console("tap " + PLAY)
     return wait_for(device, lambda: screen(device) == STATUS, 5)
 
