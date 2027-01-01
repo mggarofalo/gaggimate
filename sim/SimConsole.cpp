@@ -175,6 +175,25 @@ std::string shotViewState() {
     return out.c_str();
 }
 
+// What a press at a point lands on, as LVGL finds it: the area that takes the press (with any extended click area),
+// whether that is the screen itself, and whether the press stays with it when the finger slides off (press lock).
+std::string hitState(int x, int y) {
+    lv_point_t point{static_cast<lv_coord_t>(x), static_cast<lv_coord_t>(y)};
+    lv_obj_t *hit = lv_indev_search_obj(lv_layer_sys(), &point);
+    if (hit == nullptr)
+        hit = lv_indev_search_obj(lv_layer_top(), &point);
+    if (hit == nullptr)
+        hit = lv_indev_search_obj(lv_scr_act(), &point);
+    if (hit == nullptr)
+        return "{\"hit\":false}";
+    lv_area_t area;
+    lv_obj_get_click_area(hit, &area);
+    return std::string("{\"hit\":true,\"screen\":") + (hit == lv_scr_act() ? "true" : "false") + ",\"area\":[" +
+           std::to_string(area.x1) + "," + std::to_string(area.y1) + "," + std::to_string(area.x2) + "," +
+           std::to_string(area.y2) + "],\"pressLock\":" + (lv_obj_has_flag(hit, LV_OBJ_FLAG_PRESS_LOCK) ? "true" : "false") +
+           "}";
+}
+
 void run(const std::string &line) {
     std::istringstream words(line);
     std::string command, first, second;
@@ -277,6 +296,8 @@ void run(const std::string &line) {
         releaseAt = millis() + strtoul(duration.c_str(), nullptr, 10);
         busyUntil = releaseAt + TAP_SETTLE_MS;
         reply("ok");
+    } else if (command == "hit" && !second.empty()) {
+        reply(hitState(atoi(first.c_str()), atoi(second.c_str())));
     } else if (command == "home") {
         reply(homeState());
     } else if (command == "modes") {

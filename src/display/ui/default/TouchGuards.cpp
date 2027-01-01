@@ -21,28 +21,16 @@ unsigned long shownAt = 0;
 lv_obj_t *watchedScreen = nullptr;
 bool watchedConfirm = false;
 
-// LVGL calls this with every event the touch screen is about to send, before the widget's own handlers.
-void onTouchEvent(lv_indev_drv_t *, uint8_t code) {
-    if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING && code != LV_EVENT_RELEASED)
-        return;
-    lv_indev_t *indev = lv_indev_get_act();
-    if (indev == nullptr)
-        return;
-    if (code == LV_EVENT_PRESSED) {
-        lv_point_t point;
-        lv_indev_get_point(indev, &point);
-        press.land(point.x, point.y);
-    }
-    // Resetting the device here is how LVGL ends a press without the click it would send next.
-    if (code == LV_EVENT_RELEASED && !press.isTap())
-        lv_indev_reset(indev, nullptr);
-}
-
 // In place of the driver's read function: every sample the touch screen gives, before LVGL makes anything of it.
+// LVGL has already named the device it is reading, and looks at wait-for-release first thing when it goes on to
+// process the sample, so what is decided here holds for this sample.
 void onRead(lv_indev_drv_t *driver, lv_indev_data_t *data) {
     driverRead(driver, data);
-    if (data->state == LV_INDEV_STATE_PRESSED)
-        press.moveTo(data->point.x, data->point.y);
+    const touch_guard::Press::Step step = press.feed(data->point.x, data->point.y, data->state == LV_INDEV_STATE_PRESSED);
+    // A press that travelled is not a tap. Waiting for release at the lift makes LVGL send the widget PRESS_LOST where
+    // it would have sent RELEASED and the click.
+    if (step.lifted && !press.isTap())
+        lv_indev_wait_release(touch);
 }
 
 void watch(lv_timer_t *) {
@@ -64,13 +52,12 @@ void install() {
         if (lv_indev_get_type(indev) == LV_INDEV_TYPE_POINTER)
             touch = indev;
     }
-    if (touch == nullptr || touch->driver->read_cb == nullptr || touch->driver->feedback_cb != nullptr) {
-        ESP_LOGW("TouchGuards", "No touch screen to watch, or its driver has a feedback callback; the travel limit is off");
+    if (touch == nullptr || touch->driver->read_cb == nullptr) {
+        ESP_LOGW("TouchGuards", "No touch screen to watch; the travel limit is off");
         touch = nullptr;
     } else {
         driverRead = touch->driver->read_cb;
         touch->driver->read_cb = onRead;
-        touch->driver->feedback_cb = onTouchEvent;
     }
     shownAt = millis();
     watchedScreen = lv_scr_act();

@@ -26,7 +26,7 @@ import client_auth_simtest as sim  # noqa: E402  (the simulator and its console)
 
 check, section = sim.check, sim.section
 
-STANDBY, BREW, WATER = 1, 2, 6  # SCREEN_ID_* in eez/screens.h
+STANDBY, BREW, STATUS, WATER = 1, 2, 3, 6  # SCREEN_ID_* in eez/screens.h
 MODE_STANDBY, MODE_BREW, MODE_WATER = 0, 1, 3  # src/display/core/constants.h
 START = "240 372"
 RIGHT = "140 200 340 200"
@@ -67,6 +67,17 @@ def main():
         state = modes(device)
         check(state["screen"] == BREW and not state["active"],
               "a tap wakes it, and a second tap on start too soon after starts no shot", json.dumps(state))
+
+        section("A drag that ends on a control")
+        device.console(SETTLE)
+        device.console("swipe 310 360 240 360")  # from bare screen onto start; LVGL hands the press to start on the way
+        device.console("wait 1000")
+        state = modes(device)
+        check(not state["active"] and state["screen"] != STATUS,
+              "a 70 px drag from bare screen that lifts on start starts no shot", json.dumps(state))
+        if state["screen"] != BREW:  # the drag is also a swipe left
+            device.console("swipe 140 200 340 200")
+            device.console(SETTLE)
 
         section("Start, on the water page")
         device.console("swipe " + RIGHT)
