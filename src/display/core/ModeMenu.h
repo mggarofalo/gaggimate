@@ -41,6 +41,11 @@ constexpr int afterSwipe(const Modes &modes, int shown, int step) {
     return MODE_BREW;
 }
 
+// Whether opening the menu also ends the running process and puts the machine in brew mode, as upstream always does
+// (openspec/specs/menu-open). Only while something runs, or from the status (shot) or standby screen; from an idle
+// page the menu is only shown and the mode stays.
+constexpr bool menuOpenResets(bool fromShotOrStandby, bool active) { return fromShotOrStandby || active; }
+
 } // namespace mode_menu
 
 #endif // MODEMENU_H

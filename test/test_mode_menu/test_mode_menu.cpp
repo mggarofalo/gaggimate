@@ -104,6 +104,18 @@ void test_from_a_mode_not_offered_both_directions_lead_to_brew() {
     TEST_ASSERT_EQUAL_INT(MODE_BREW, afterSwipe(modes, MODE_STANDBY, RIGHT));
 }
 
+// Opening the menu: quiet from an idle page, as upstream while something runs or from the shot or standby screen.
+void test_opening_the_menu_from_an_idle_page_keeps_the_mode() { TEST_ASSERT_FALSE(mode_menu::menuOpenResets(false, false)); }
+
+void test_opening_the_menu_stops_what_runs() {
+    TEST_ASSERT_TRUE(mode_menu::menuOpenResets(false, true));
+    TEST_ASSERT_TRUE(mode_menu::menuOpenResets(true, true));
+}
+
+void test_opening_the_menu_from_the_shot_or_standby_screen_is_as_upstream() {
+    TEST_ASSERT_TRUE(mode_menu::menuOpenResets(true, false));
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_single_boiler_with_grinder_offers_all_four);
@@ -117,5 +129,8 @@ int main(int, char **) {
     RUN_TEST(test_dual_boiler_swipes_between_brew_and_steam);
     RUN_TEST(test_left_then_right_returns_away_from_the_ends);
     RUN_TEST(test_from_a_mode_not_offered_both_directions_lead_to_brew);
+    RUN_TEST(test_opening_the_menu_from_an_idle_page_keeps_the_mode);
+    RUN_TEST(test_opening_the_menu_stops_what_runs);
+    RUN_TEST(test_opening_the_menu_from_the_shot_or_standby_screen_is_as_upstream);
     return UNITY_END();
 }

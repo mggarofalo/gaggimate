@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <display/main.h>
 #include <display/plugins/BLEScalePlugin.h>
+#include <display/core/ModeMenu.h>
 #include <display/plugins/SmartDosePlugin.h>
 #include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/TouchFlush.h>
@@ -27,8 +28,12 @@ void action_on_load_started(lv_event_t *e) {
 };
 
 void action_on_menu_click(lv_event_t *e) {
-    controller.deactivate();
-    controller.setMode(MODE_BREW);
+    const int screen = eez_flow_get_current_screen();
+    if (mode_menu::menuOpenResets(screen == SCREEN_ID_STATUS_SCREEN || screen == SCREEN_ID_STANDBY_SCREEN,
+                                  controller.isActive())) { // fork: otherwise the mode stays (spec menu-open)
+        controller.deactivate();
+        controller.setMode(MODE_BREW);
+    }
     controller.getUI()->changeScreen(SCREEN_ID_MENU_SCREEN_NEW);
 };
 
