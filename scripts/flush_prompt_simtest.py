@@ -105,6 +105,7 @@ def main():
         device.console("screen standby")
         check(wait_for(lambda: device.ui()["screen"] == STANDBY, 5), "the display leaves the brew screen")
         check(device.ui()["flushPrompt"] == 0, "which closes it")
+        time.sleep(0.9)  # wake ignores taps for 0.7 s after the standby screen appears (spec touch-guards)
         device.console(WAKE)
         check(wait_for(lambda: device.ui()["screen"] == BREW, 5), "back on the brew screen")
         check(device.ui()["flushPrompt"] == 0, "it is not there on return")
