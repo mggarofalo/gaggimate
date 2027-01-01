@@ -1,0 +1,57 @@
+## ADDED Requirements
+
+### Requirement: Standby is one tap away on every mode page
+The brew, steam, water and grind pages SHALL each show a standby button at the same place on the right. A tap on it SHALL do what the menu's power icon does. It SHALL stay live while a process is active on the page. The place is in `src/display/ui/default/HomeControlsModel.h`.
+
+#### Scenario: Standby from steam
+- **WHEN** the steam page is shown and the owner taps the standby button
+- **THEN** the machine is in standby and the standby screen is shown
+
+#### Scenario: Same place on each page
+- **WHEN** the owner swipes from water to brew to steam
+- **THEN** the standby button is at the same place on all three
+
+#### Scenario: While water runs
+- **WHEN** water is being dispensed on the water page and the owner taps the standby button
+- **THEN** the water stops and the machine is in standby
+
+### Requirement: The brew page's profile and adjust buttons join the stack
+The brew page SHALL show a profile button and an adjust button above the standby button, following the rim, in the order profile, adjust, standby from the top. A tap on profile SHALL open the profile list and a tap on adjust the adjust view, as the two icons beside the profile's name do upstream; those two icons SHALL be hidden. While a process is active on the brew page the two buttons SHALL be dimmed and ignore taps. The steam, water and grind pages SHALL NOT show them.
+
+#### Scenario: Profile
+- **WHEN** the brew page is shown and the owner taps the profile button
+- **THEN** the profile screen is shown
+
+#### Scenario: Adjust
+- **WHEN** the brew page is shown and the owner taps the adjust button
+- **THEN** the brew page shows its adjust view
+
+#### Scenario: The old icons
+- **WHEN** the brew page is shown
+- **THEN** no icon is drawn beside the profile's name
+
+### Requirement: Page dots show where the pages are
+Each mode page SHALL show, under its title, one dot per page a swipe offers, in page order, with the dot of the shown page lit. While a swipe would be ignored the dots SHALL be dim.
+
+#### Scenario: Three pages
+- **WHEN** Grind is not offered and the brew page is shown
+- **THEN** there are three dots and the middle one is lit
+
+#### Scenario: Four pages
+- **WHEN** Grind is offered and the water page is shown
+- **THEN** there are four dots and the second is lit
+
+#### Scenario: Something runs
+- **WHEN** water is being dispensed on the water page
+- **THEN** the dots are dim
+
+### Requirement: The controls keep out of the way
+The buttons and dots SHALL NOT be shown on the standby, status, menu, info and profile screens, in the brew page's adjust view, or while the brew page asks for confirmation of a warning. Every button's touch area SHALL be 64 px across and lie wholly inside the ring of dial ticks, and no two touch areas SHALL overlap.
+
+#### Scenario: Adjust view
+- **WHEN** the brew page shows its adjust view
+- **THEN** no side button and no dot is shown, and the view's own controls work as upstream
+
+#### Scenario: Confirmation
+- **WHEN** the brew page asks for confirmation of a warning
+- **THEN** no side button and no dot is shown
