@@ -873,8 +873,9 @@ void DefaultUI::updateWarnings() {
     warnings.waterError(wm.isError(WARNING_WATER));
     warnings.flushWarn(wm.isWarn(WARNING_FLUSH));
     warnings.flushError(wm.isError(WARNING_FLUSH));
-    warnings.switchWarn(wm.isWarn(WARNING_SWITCH));
-    warnings.switchError(wm.isError(WARNING_SWITCH));
+    // The generated screens have no icon for the steam valve reminder; it lights the steam switch's.
+    warnings.switchWarn(wm.isWarn(WARNING_SWITCH) || wm.isWarn(WARNING_STEAM_VALVE));
+    warnings.switchError(wm.isError(WARNING_SWITCH) || wm.isError(WARNING_STEAM_VALVE));
     warnings.scaleConnectedWarn(wm.isWarn(WARNING_SCALE_CONNECTED));
     warnings.scaleConnectedError(wm.isError(WARNING_SCALE_CONNECTED));
     warnings.scaleBatteryWarn(wm.isWarn(WARNING_SCALE_BATTERY));
