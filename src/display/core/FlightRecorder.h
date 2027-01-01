@@ -179,7 +179,7 @@ inline size_t formatLine(const Report &r, char *out, size_t size) {
     // What the display itself knows. A switch the controller has not reported yet is an empty column.
     n += detail::written(snprintf(out + n, size - n, ",%u,%u,%s,%s,%u\n", static_cast<unsigned>(r.pumpPower),
                                   static_cast<unsigned>(r.valveOpen), detail::text(r.brewSwitch), detail::text(r.steamSwitch),
-                                  static_cast<unsigned>(r.uncommandedHeat)),
+                                  static_cast<unsigned>(r.alarm)),
                          size - n);
     return n;
 }

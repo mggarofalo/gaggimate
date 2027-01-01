@@ -101,7 +101,7 @@ void BoilerTelemetryPlugin::onReport(bool present, const boiler_report::Diagnost
     report.diagnostics = diagnostics;
     // The display's own finding is made from these reports: the one that raises the alarm already shows it.
     const bool raised = controller->getUncommandedHeat().add(report);
-    report.uncommandedHeat = controller->getUncommandedHeat().latched();
+    report.alarm = static_cast<uint8_t>(controller->getUncommandedHeat().alarm());
     latest.set(present, diagnostics, report.ms);
     recorder.add(report);
     controller->getAutotuneStart().add(report);
