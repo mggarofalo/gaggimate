@@ -1,5 +1,6 @@
 #include "WarningManager.h"
 #include <display/core/Controller.h>
+#include <display/core/TemperatureMargin.h>
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/plugins/CleaningSchedulePlugin.h>
 
@@ -49,7 +50,7 @@ void WarningManager::sampleTemperature() {
             maxError = error > maxError ? error : maxError;
         }
         const float avgError = totalError / WARNING_TEMP_HISTORY_LENGTH;
-        const float errorMargin = max(2.0f, static_cast<float>(targetTemp) * 0.02f);
+        const float errorMargin = temperature_margin::of(static_cast<float>(targetTemp));
         temperatureStable = avgError < errorMargin && maxError <= errorMargin;
     }
     if (prevTargetTemp != targetTemp) {
