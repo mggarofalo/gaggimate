@@ -12,8 +12,8 @@
 mode_menu::SwipeOutcome modeSwipe(int step);
 
 // What a drag on the touch screen comes to. The touch guards' read wrapper (TouchGuards.cpp) calls it once for every
-// press that travelled beyond a tap: on the sample that gives the drag its verdict (display/core/Swipe.h), or at the
-// lift when it never got one. Left and right are modeSwipe, and on a mode page the control under the finger then
+// press that travelled beyond a tap: on the sample that gives the drag its direction (display/core/Swipe.h), or at
+// the lift when it never got one. Left and right are modeSwipe, and on a mode page the control under the finger then
 // gets nothing more of the press. Up, down and diagonal are LVGL's own gesture's, as are left and right on every
 // other screen. Writes the log line, and keeps it as lastDrag().
 void dragJudged(const touch_guard::Press &press, lv_indev_t *touch);
@@ -27,6 +27,7 @@ struct DragReport {
     unsigned long ms;     // how long the press had lasted
     int samples;          // how many samples it had
     unsigned long gapMs;  // the longest time between two of them
+    bool atLift;          // the direction was given at the lift, from where the finger was heading
 };
 const DragReport &lastDrag();
 

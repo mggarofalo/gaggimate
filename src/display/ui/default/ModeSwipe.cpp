@@ -79,7 +79,7 @@ mode_menu::SwipeOutcome modeSwipe(int step) {
 
 void dragJudged(const touch_guard::Press &press, lv_indev_t *touch) {
     const swipe::Verdict verdict = press.verdict();
-    const char *what = "left to LVGL"; // up, down and diagonal
+    const char *what = "left to LVGL"; // up and down, and a drag still slanting when it lifted
     if (verdict == swipe::Verdict::Pending) {
         what = press.kind() == touch_guard::Press::Kind::Hold ? "held first, no swipe" : "short, no swipe";
     } else if (verdict == swipe::Verdict::Left || verdict == swipe::Verdict::Right) {
@@ -94,10 +94,10 @@ void dragJudged(const touch_guard::Press &press, lv_indev_t *touch) {
                 lv_indev_wait_release(touch);
         }
     }
-    report = {report.count + 1,   swipe::name(verdict), what, press.dx(), press.dy(), press.durationMs(),
-              press.samples(), press.longestGapMs()};
-    ESP_LOGI("Swipe", "%s: %s (dx %d, dy %d, %lu ms, %d samples, longest gap %lu ms)", report.verdict, report.made, report.dx,
-             report.dy, report.ms, report.samples, report.gapMs);
+    report = {report.count + 1,   swipe::name(verdict), what,                 press.dx(),          press.dy(),
+              press.durationMs(), press.samples(),      press.longestGapMs(), press.judgedAtLift()};
+    ESP_LOGI("Swipe", "%s: %s (dx %d, dy %d, %lu ms, %d samples, longest gap %lu ms%s)", report.verdict, report.made, report.dx,
+             report.dy, report.ms, report.samples, report.gapMs, report.atLift ? ", judged at the lift" : "");
 }
 
 const DragReport &lastDrag() { return report; }

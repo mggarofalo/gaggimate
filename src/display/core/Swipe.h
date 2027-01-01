@@ -24,8 +24,11 @@ enum class Verdict {
     Diagonal,
 };
 
-// `dx` and `dy` are the finger's displacement from where it landed, in pixels, y downwards. The first verdict that is
-// not Pending is the drag's for good: whoever asks stops asking then (touch_guard::Press does).
+// Left, right, up and down are directions: once a drag has one, it keeps it for the rest of the press. Pending and
+// Diagonal are not, and a drag is judged again on every sample until it has one (touch_guard::Press does).
+constexpr bool hasDirection(Verdict verdict) { return verdict != Verdict::Pending && verdict != Verdict::Diagonal; }
+
+// `dx` and `dy` are the finger's displacement from where it landed, in pixels, y downwards.
 constexpr Verdict judge(int dx, int dy) {
     const int sideways = dx < 0 ? -dx : dx;
     const int upright = dy < 0 ? -dy : dy;
@@ -36,6 +39,16 @@ constexpr Verdict judge(int dx, int dy) {
     if (upright >= AXIS_RATIO * sideways)
         return dy < 0 ? Verdict::Up : Verdict::Down;
     return Verdict::Diagonal;
+}
+
+// The touch screen is read at intervals and reports no point once the finger is up, so a finger that lifts while it
+// moves was last seen short of where it got to. This is how much further along one axis it is taken to have gone
+// by the read that found it lifted: at the speed of its last step (`lastStep` pixels in `stepMs`) for the `sinceMs`
+// since, and never more than that one step. A finger that had stopped is carried nowhere.
+constexpr int carried(int lastStep, unsigned long stepMs, unsigned long sinceMs) {
+    return stepMs == 0 ? 0
+                       : static_cast<int>(static_cast<long>(lastStep) * static_cast<long>(sinceMs < stepMs ? sinceMs : stepMs) /
+                                          static_cast<long>(stepMs));
 }
 
 constexpr const char *name(Verdict verdict) {

@@ -38,8 +38,8 @@ void onRead(lv_indev_drv_t *driver, lv_indev_data_t *data) {
     // it would have sent RELEASED and the click.
     if (step.lifted && !press.isTap())
         lv_indev_wait_release(touch);
-    // What a drag comes to is the mode swipe's to say: at its verdict, or at the lift if it never got one.
-    if (step.decided || (step.lifted && !press.isTap() && press.verdict() == swipe::Verdict::Pending))
+    // What a drag comes to is the mode swipe's to say: when it gets its direction, or at the lift if it never did.
+    if (step.decided || (step.lifted && !press.isTap() && !swipe::hasDirection(press.verdict())))
         dragJudged(press, touch);
 }
 

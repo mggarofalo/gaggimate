@@ -240,12 +240,98 @@ void test_a_hold_is_never_a_swipe() {
     TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
 }
 
-void test_a_drag_that_lifts_short_has_no_verdict() {
+// 40 px, a stop, and the lift: the finger is carried nowhere, and the drag is short.
+void test_a_drag_that_stops_short_has_no_verdict() {
     Press press;
     downAt(press, 300, 200, 1000);
     downAt(press, 260, 200, 1030);
-    press.feed(260, 200, false, 1060, HOLD_MS);
+    downAt(press, 260, 200, 1060);
+    TEST_ASSERT_FALSE(press.feed(260, 200, false, 1090, HOLD_MS).decided);
     TEST_ASSERT_TRUE(press.kind() == Press::Kind::Drag);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+    TEST_ASSERT_FALSE(press.judgedAtLift());
+}
+
+// --- A slanting drag ---
+
+// The thumb arcs: 62 px left and 33 up is neither, and it is judged again until it has run level far enough.
+void test_a_slanting_drag_is_judged_until_it_has_a_direction() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    TEST_ASSERT_FALSE(press.feed(238, 167, true, 1050, HOLD_MS).decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Diagonal);
+    TEST_ASSERT_FALSE(press.feed(230, 163, true, 1100, HOLD_MS).decided); // 70 left, 37 up: still under 2 to 1
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Diagonal);
+    TEST_ASSERT_TRUE(press.feed(150, 160, true, 1150, HOLD_MS).decided); // 150 left, 40 up
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+    TEST_ASSERT_FALSE(press.judgedAtLift());
+    TEST_ASSERT_FALSE(press.feed(120, 160, true, 1200, HOLD_MS).decided);
+}
+
+// 70 px left and 50 px down, a stop, and the lift: no direction, and none is made up at the lift.
+void test_a_drag_that_stays_slanting_has_no_direction() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 230, 250, 1050);
+    downAt(press, 230, 250, 1100);
+    TEST_ASSERT_FALSE(press.feed(230, 250, false, 1150, HOLD_MS).decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Diagonal);
+}
+
+// A slanting drag that comes back inside 60 px is pending again, not diagonal for good.
+void test_a_slanting_drag_that_comes_back_is_pending_again() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 235, 160, 1050);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Diagonal);
+    downAt(press, 270, 190, 1100);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+}
+
+// --- A drag that lifts while it moves ---
+
+// A flick: seen 45 px out, and gone by the next read. It was heading a step further, which is far enough.
+void test_a_flick_is_judged_where_it_was_heading() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    TEST_ASSERT_FALSE(press.feed(255, 201, true, 1045, HOLD_MS).decided);
+    const Press::Step step = press.feed(255, 201, false, 1090, HOLD_MS);
+    TEST_ASSERT_TRUE(step.lifted);
+    TEST_ASSERT_TRUE(step.decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+    TEST_ASSERT_TRUE(press.judgedAtLift());
+    TEST_ASSERT_EQUAL_INT(-45, press.dx()); // what was seen is still what is reported
+}
+
+// A tap that slipped: 20 px in all, 10 px a read. One more step is 30 px, and no swipe.
+void test_a_slipped_tap_is_not_carried_into_a_swipe() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 290, 200, 1050);
+    downAt(press, 280, 200, 1100);
+    TEST_ASSERT_FALSE(press.feed(280, 200, false, 1150, HOLD_MS).decided);
+    TEST_ASSERT_TRUE(press.kind() == Press::Kind::Drag);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+}
+
+// The read that finds the finger up comes half a second late: the finger is carried one step, not ten. 20 px seen
+// at 10 px a read: at that speed for half a second it would be 120 px out; one step further is 30.
+void test_a_late_read_carries_the_finger_one_step_at_most() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 290, 200, 1050);
+    downAt(press, 280, 200, 1100);
+    TEST_ASSERT_FALSE(press.feed(280, 200, false, 1600, HOLD_MS).decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+}
+
+// A hold that slides away and lifts while it moves is still a hold.
+void test_a_hold_is_not_judged_at_the_lift() {
+    Press press;
+    downAt(press, 240, 372, 1000);
+    downAt(press, 240, 372, 1000 + HOLD_MS + 1);
+    downAt(press, 180, 372, 1000 + HOLD_MS + 50);
+    TEST_ASSERT_FALSE(press.feed(180, 372, false, 1000 + HOLD_MS + 100, HOLD_MS).decided);
     TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
 }
 
@@ -314,7 +400,14 @@ int main(int, char **) {
     RUN_TEST(test_the_first_verdict_stands);
     RUN_TEST(test_speed_and_pauses_do_not_matter);
     RUN_TEST(test_a_hold_is_never_a_swipe);
-    RUN_TEST(test_a_drag_that_lifts_short_has_no_verdict);
+    RUN_TEST(test_a_drag_that_stops_short_has_no_verdict);
+    RUN_TEST(test_a_slanting_drag_is_judged_until_it_has_a_direction);
+    RUN_TEST(test_a_drag_that_stays_slanting_has_no_direction);
+    RUN_TEST(test_a_slanting_drag_that_comes_back_is_pending_again);
+    RUN_TEST(test_a_flick_is_judged_where_it_was_heading);
+    RUN_TEST(test_a_slipped_tap_is_not_carried_into_a_swipe);
+    RUN_TEST(test_a_late_read_carries_the_finger_one_step_at_most);
+    RUN_TEST(test_a_hold_is_not_judged_at_the_lift);
     RUN_TEST(test_the_next_press_has_no_verdict_yet);
     RUN_TEST(test_the_press_reports_what_its_samples_were);
     RUN_TEST(test_a_screen_settles_after_the_settle_time);
