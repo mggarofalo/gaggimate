@@ -100,14 +100,14 @@ warning_policy::Treatment WarningManager::treatment(WarningType type) const {
 
 bool WarningManager::asksBeforeBrew() const {
     for (int i = 0; i < WARNING_TYPE_COUNT; i++)
-        if (treatment(static_cast<WarningType>(i)).asks)
+        if (warning_policy::asks(treatment(static_cast<WarningType>(i))))
             return true;
     return false;
 }
 
-bool WarningManager::isWarn(WarningType type) const { return treatment(type).tone == warning_policy::Tone::Warn; }
+bool WarningManager::isWarn(WarningType type) const { return treatment(type) == warning_policy::Treatment::Warn; }
 
-bool WarningManager::isError(WarningType type) const { return treatment(type).tone == warning_policy::Tone::Error; }
+bool WarningManager::isError(WarningType type) const { return treatment(type) == warning_policy::Treatment::Error; }
 
 bool WarningManager::hasWarning() const {
     for (int i = 0; i < WARNING_TYPE_COUNT; i++)
