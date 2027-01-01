@@ -16,6 +16,7 @@
 #include <display/main.h>
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
+#include <display/ui/default/BoilerFaultOverlay.h>
 #include <display/ui/default/FlushPrompt.h>
 #include <display/ui/default/eez/actions.h>
 #include <display/ui/default/HomeControls.h>
@@ -372,7 +373,9 @@ void DefaultUI::loop() {
         }
     }
 
-    if ((controller->isActive() && diff > RERENDER_INTERVAL_ACTIVE) || diff > RERENDER_INTERVAL_IDLE) {
+    // Fork: a boiler fault shows a temperature and a countdown, so it is drawn as often as a running process.
+    if (((controller->isActive() || boiler_fault_overlay::shown()) && diff > RERENDER_INTERVAL_ACTIVE) ||
+        diff > RERENDER_INTERVAL_IDLE) {
         rerender = true;
     }
 
@@ -386,6 +389,7 @@ void DefaultUI::loop() {
         updateState();
         // Fill the EEZ data models before handleScreenChange() creates/ticks a screen (undefined fields abort the flow).
         updateSystemStatus();
+        updateBoilerFault();
         updateWarnings();
         updateProfileInfo();
         updateBoiler();
@@ -423,7 +427,8 @@ void DefaultUI::loop() {
             if (standbyEnterTime > 0) {
                 const Settings &settings = controller->getSettings();
                 const unsigned long now = millis();
-                if (now - standbyEnterTime >= settings.getStandbyBrightnessTimeout()) {
+                // Fork: a boiler fault stays at full brightness.
+                if (now - standbyEnterTime >= settings.getStandbyBrightnessTimeout() && !boiler_fault_overlay::shown()) {
                     setBrightness(settings.getStandbyBrightness());
                 }
             }
@@ -1482,6 +1487,25 @@ void DefaultUI::profileChartBackgroundCb(lv_event_t *e) {
 }
 
 String DefaultUI::getErrorMessage() { return controller->getSystemStateMessage(); }
+
+void DefaultUI::updateBoilerFault() {
+    const boiler_fault::Fault fault = controller->getBoilerFault();
+    boiler_fault_overlay::View view;
+    if (fault.present) {
+        const uncommanded_heat::Status alarm = controller->getUncommandedHeat().status(millis());
+        view.title = fault.text.title;
+        view.detail = fault.text.detail;
+        view.hasTemperature = controller->getClientController()->isConnected();
+        view.temperature = controller->getCurrentTemp();
+        view.acknowledgeable = fault.acknowledgeable;
+        view.canAcknowledge = alarm.canAcknowledge;
+        view.waitSeconds = alarm.waitSeconds;
+    }
+    const bool wasShown = boiler_fault_overlay::shown();
+    boiler_fault_overlay::update(view, [this] { controller->acknowledgeUncommandedHeat(); });
+    if (boiler_fault_overlay::shown() && !wasShown)
+        setBrightness(controller->getSettings().getMainBrightness());
+}
 
 void DefaultUI::applyTheme() {
     const ::Settings &settings = controller->getSettings();
