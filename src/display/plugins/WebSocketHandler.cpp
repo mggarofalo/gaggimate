@@ -289,9 +289,13 @@ void WebSocketHandler::handleWebSocketData(AsyncWebSocket *server, AsyncWebSocke
                     // Locked in standby while the controller is not ready, like the touch UI's wake gate.
                     if (doc["mode"].is<uint8_t>() && controller->getSystemState() == SYSTEM_READY) {
                         auto mode = doc["mode"].as<uint8_t>();
-                        controller->deactivate();
-                        controller->clear();
-                        controller->setMode(mode);
+                        if (mode == MODE_STANDBY) {
+                            controller->requestStandby(); // through the boiler refill after steam, and after one that runs
+                        } else {
+                            controller->deactivate();
+                            controller->clear();
+                            controller->setMode(mode);
+                        }
                     }
                 } else if (msgType == "req:change-brew-target") {
                     if (doc["target"].is<uint8_t>()) {

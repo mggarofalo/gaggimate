@@ -31,7 +31,7 @@ void action_on_menu_click(lv_event_t *e) {
     const int screen = eez_flow_get_current_screen();
     if (mode_menu::menuOpenResets(screen == SCREEN_ID_STATUS_SCREEN || screen == SCREEN_ID_STANDBY_SCREEN,
                                   controller.isActive())) { // fork: otherwise the mode stays (spec menu-open)
-        controller.deactivate();
+        controller.stopForModeChange(); // not a boiler refill (spec boiler-refill)
         controller.setMode(MODE_BREW);
     }
     controller.getUI()->changeScreen(SCREEN_ID_MENU_SCREEN_NEW);
@@ -39,7 +39,7 @@ void action_on_menu_click(lv_event_t *e) {
 
 void action_on_brew_screen(lv_event_t *e) {
     controller.getUI()->changeScreen(SCREEN_ID_BREW_SCREEN);
-    controller.deactivate();
+    controller.stopForModeChange();
     controller.setMode(MODE_BREW);
 };
 
@@ -53,14 +53,14 @@ void action_on_steam_screen(lv_event_t *e) {
 
 void action_on_water_screen(lv_event_t *e) {
     controller.getUI()->changeScreen(SCREEN_ID_WATER_SCREEN);
+    controller.stopForModeChange(); // before the mode changes: leaving steam starts the boiler refill
     controller.setMode(MODE_WATER);
-    controller.deactivate();
 };
 
 void action_on_grind_screen(lv_event_t *e) {
     controller.getUI()->changeScreen(SCREEN_ID_GRIND_SCREEN);
+    controller.stopForModeChange(); // as for water
     controller.setMode(MODE_GRIND);
-    controller.deactivate();
 };
 
 void action_on_brew_start(lv_event_t *e) { // SHORT_CLICKED in EEZ: never fires after a long press
@@ -289,7 +289,9 @@ void action_on_brew_cancel(lv_event_t *e) {
 void action_on_standby(lv_event_t *e) {
     if (!touch_guards::settled())
         return;
-    controller.activateStandby();
+    controller.requestStandby();
+    if (controller.isStandbyAfterRefill())
+        controller.getUI()->changeScreen(SCREEN_ID_BREW_SCREEN); // where the refill is named, until standby follows
 }
 
 void applyClickArea(lv_obj_t *obj, lv_coord_t size) {
