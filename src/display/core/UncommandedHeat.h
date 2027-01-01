@@ -299,19 +299,24 @@ class StoredAlarm {
     // What storage held when the display started.
     void restore(bool latched) { stored = latched; }
 
-    // Whether to write `latched` now: storage holds something else, and a write that failed has had its wait.
-    bool due(bool latched, uint32_t nowMs) const { return latched != stored && static_cast<int32_t>(nowMs - notBeforeMs) >= 0; }
+    // Whether to write `latched` now: storage holds something else, and a write that failed has had its wait. Times
+    // are compared only while a write has failed, and as the time since it: a time that was never set, compared with a
+    // signed difference, held every write back from 24.9 days of uptime to the wrap.
+    bool due(bool latched, uint32_t nowMs) const {
+        return latched != stored && (!failed || nowMs - failedMs >= STORE_RETRY_MS);
+    }
 
     void wrote(bool latched, bool succeeded, uint32_t nowMs) {
+        failed = !succeeded;
+        failedMs = nowMs;
         if (succeeded)
             stored = latched;
-        else
-            notBeforeMs = nowMs + STORE_RETRY_MS;
     }
 
   private:
     bool stored = false;
-    uint32_t notBeforeMs = 0; // no write before this
+    bool failed = false;   // the last write failed
+    uint32_t failedMs = 0; // when it did
 };
 
 } // namespace uncommanded_heat
