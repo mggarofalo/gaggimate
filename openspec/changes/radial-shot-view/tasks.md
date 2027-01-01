@@ -12,8 +12,9 @@
 - [x] 3.1 `src/display/ui/default/RadialShotView.{h,cpp}`: the canvas and its one buffer, the numbers and the stop control, the three hidden flags from one boolean, the delete hook, the theme, the bench flag; `DefaultUI::loop()` calls it
 - [x] 3.2 `StackMonitorPlugin` reports `DefaultUI::loop`
 - [x] 3.3 Simulator: a `shotview` console command that prints the view's state; `scripts/shot_view_simtest.py` covers chart mode showing the view and hiding the containers, progress mode unchanged, the mode changing while the screen is open, the stop control, the finished state and its check, and error 4 during a shot replacing the view; screenshots at several moments of a shot
+- [x] 3.4 What an independent review of the branch found: the brew's state copied under the process lock and everything else done outside it, no log on the drawing paths outside a bench build, only the changed slots written and a quadrant's box at a time, planned pips kept apart from the pips of phases that began, label text in the view's own buffers, a brew seen late left to the generated screen, the peak and the average past 120 s; a native test or a simulator check for each
 
 ## 4. Checks and bookkeeping
 
 - [x] 4.1 FORK.md lists the new paths and edited files; the suite is named in `platformio.ini`; `sim/README.md` lists the command
-- [ ] 4.2 The checks in FORK.md under "CI"; `openspec validate radial-shot-view --strict`
+- [x] 4.2 The checks in FORK.md under "CI"; `openspec validate radial-shot-view --strict`
