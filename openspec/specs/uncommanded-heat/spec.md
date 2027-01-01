@@ -138,7 +138,7 @@ The alarm SHALL be cleared only by an acknowledgement. Time, cooling, a mode cha
 - **THEN** the alarm is raised again
 
 ### Requirement: An acknowledgement needs the boiler at rest for two minutes
-An acknowledgement SHALL be refused unless the display has judged the boiler at rest in 120 seconds with none between them in which it judged otherwise, and a sensor report arrived in the last 3 s. The boiler is at rest in a second when the rule has its samples and now is at most 1.0 °C above the highest sample from 45 s back to 90 s. A second without those samples is not judged: it neither counts nor starts the count again. A silence that empties the history does.
+An acknowledgement SHALL be refused unless the display has judged the boiler at rest in 120 seconds with none between them in which it judged otherwise, and a sensor report arrived in the last 3 s. The boiler is at rest in a second when the rule has its samples and now is at most 1.0 °C above the highest sample from 45 s back to 90 s. A second without those samples is not judged: it neither counts nor starts the count again.
 
 #### Scenario: Boiler still heating
 - **WHEN** the alarm is up and the boiler is rising
@@ -221,6 +221,10 @@ The touch screen SHALL show a boiler fault (the alarm, or the controller's therm
 - **WHEN** the alarm is up and no report has given a temperature sample for 120 s
 - **THEN** the button is enabled and the panel says "The boiler cannot be checked. Acknowledge only if it has cooled."
 
+#### Scenario: Between the two taps
+- **WHEN** the boiler cannot be checked and the button has been tapped once
+- **THEN** the panel says "The boiler cannot be checked. Tap again only if it has cooled."
+
 ### Requirement: The status frames carry the alarm
 While the alarm is up the slow `evt:status` frame on `/ws` SHALL carry `sys.c` 100. The fast frame SHALL carry an object `uh` while the alarm is up and not otherwise: `ack`, 1 when the alarm can be acknowledged now; `w`, the seconds until it can be once the boiler is at rest, 0 before that; and `u`, 1 when it can be acknowledged only because the boiler cannot be checked.
 
@@ -279,7 +283,7 @@ When the controller's thermal error (error 4) is held and no alarm is up, the di
 - **THEN** the answer is `success` false with reason `notLatched` and nothing changes
 
 ### Requirement: A rise faster than a heater makes is a jump of the sensor
-From the newest second with samples at or before the lag up to now, the display SHALL compare the lowest sample of each second that has samples with that of the one before it. What it rose beyond 2.0 °C for each second between the two is a jump of the sensor and SHALL be taken off the rise a finding is judged by. A heater at full power moves this boiler's reading by 1.1 to 1.3 °C a second. The rise that "at rest" is judged by keeps its jumps.
+From the lag up to now the display SHALL keep the highest level the reading has reached, starting from the highest of the lowest samples of the three seconds that end at the lag. What a second's lowest sample stands above that level, beyond 2.0 °C for each second since the reading was last at it, is a jump of the sensor and SHALL be taken off the rise a finding is judged by. The rise that "at rest" is judged by keeps its jumps.
 
 #### Scenario: Two steps
 - **WHEN** the boiler is at rest with nothing commanded and the reading steps up by 4 °C and, 5 s later, by 4 °C more, and stays
@@ -342,3 +346,52 @@ The slow `evt:status` frame SHALL carry the title and the detail of a boiler fau
 #### Scenario: No fault
 - **WHEN** there is no boiler fault
 - **THEN** `sys.t` and `sys.d` are empty
+
+### Requirement: A reading below the level it has reached is not a new level
+A second whose lowest sample is more than 1.0 °C below the level SHALL change neither the level nor the second the reading was last at it: like a second without a sample it is allowed 2.0 °C, because a heater could have been heating behind a sensor that read low. A second within 1.0 °C of the level is at it, which is the sensor's own wobble, and the level then becomes the higher of the two. So a sample that reads low earns nothing when the reading comes back.
+
+#### Scenario: The event of 2027-01-01 with samples that read low
+- **WHEN** flight record 10 is replayed with one sample in every 5, 10 or 20 s reading 2.8, 3.0, 5.0 or 7.8 °C low
+- **THEN** the finding holds within 11 s of the trip in every case, as without those samples
+
+#### Scenario: A ramp with samples that read low
+- **WHEN** the boiler rises by 1.2 °C a second with nothing commanded and one sample in every 5 s reads 10 °C low
+- **THEN** the finding holds within 20 s
+
+#### Scenario: Steps with the sensor's flicker
+- **WHEN** every sample is up to 0.5 °C above or below its level and the reading steps up twice, by 2 to 6 °C each, from 5 to 40 s apart
+- **THEN** there is no finding
+
+#### Scenario: A low sample at the lag
+- **WHEN** the boiler is at rest and the second at the lag holds one sample that reads 5 °C low
+- **THEN** nothing is taken off the rise
+
+### Requirement: The count of seconds at rest starts again when nothing connects it to now
+The count SHALL be set to 0 when the alarm is raised, and when a judged second comes 90 s or more after the judged second before it. After 90 s no reading from before is left in the 45 to 90 s the boiler is compared with, so a rise in between would not be seen.
+
+#### Scenario: Raised with a full count
+- **WHEN** the boiler was at rest for five minutes, no report arrived for 89 s, and the boiler then rises with nothing commanded
+- **THEN** the alarm that is raised cannot be acknowledged
+
+#### Scenario: A silence of 88 s in which the boiler rose
+- **WHEN** the count stands at 112, no report arrives for 88 s in which the boiler gains 30 °C, and it is then at rest
+- **THEN** the alarm can be acknowledged about 165 s after the reports return, not 53 s
+
+#### Scenario: A silence of a minute
+- **WHEN** the count stands at 100, no report arrives for 60 s, and the boiler is as it was
+- **THEN** the count goes on from 100
+
+### Requirement: An acknowledgement without a check is told apart
+When an acknowledgement is accepted because the boiler cannot be checked, the display SHALL log that it was unchecked, and the `alarm` column of the flight record (spec `flight-recorder`) SHALL read 2 from then until the alarm is raised again or the display restarts. An acknowledgement with the boiler shown at rest is logged as checked and leaves `alarm` 0.
+
+#### Scenario: Unchecked
+- **WHEN** the alarm is acknowledged after 120 s without a temperature sample
+- **THEN** the reports that follow carry `alarm` 2
+
+#### Scenario: Checked
+- **WHEN** the alarm is acknowledged with the boiler at rest for 120 s
+- **THEN** the reports that follow carry `alarm` 0
+
+#### Scenario: Raised again
+- **WHEN** `alarm` is 2 and the alarm is raised
+- **THEN** `alarm` is 1

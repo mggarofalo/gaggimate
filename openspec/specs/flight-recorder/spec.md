@@ -144,7 +144,7 @@ A file in the record directory SHALL count as a record only when it starts with 
 - **THEN** the record is kept, listed and served
 
 ### Requirement: Each report carries the inputs, the pump, the valve command and the alarm
-For each report in the ring the display SHALL also keep, and write as the last five columns: `pump_power`, the pump power in whole percent; `valve_cmd`, 1 when the display commands the brew valve open; `brew_sw` and `steam_sw`, 1 or 0 as the controller last reported that switch input of its board, and empty while it has not; and `alarm`, 1 while the uncommanded-heat alarm is up. The valve and heater figures are what was commanded; nothing reports their real state.
+For each report in the ring the display SHALL also keep, and write as the last five columns: `pump_power` in whole percent; `valve_cmd`, 1 when the display commands the brew valve open; `brew_sw` and `steam_sw`, 1 or 0 as the controller last reported that switch, empty while it has not; and `alarm`: 1 while the uncommanded-heat alarm is up, 2 from an acknowledgement without a check until it is raised again or the display restarts, else 0.
 
 #### Scenario: Steam switch on
 - **WHEN** the controller has reported the steam switch pressed and the brew switch not at all
@@ -153,6 +153,10 @@ For each report in the ring the display SHALL also keep, and write as the last f
 #### Scenario: Pump power out of range
 - **WHEN** the pump power is not a number, below 0 or above 100
 - **THEN** `pump_power` is 0, 0 or 100
+
+#### Scenario: Acknowledged without a check, then found again
+- **WHEN** the alarm is acknowledged with no reading of the boiler, and 30 s later the alarm is raised again
+- **THEN** the record that is started shows `alarm` 1, then 2 for 30 s, then 1
 
 ### Requirement: The uncommanded-heat alarm starts a record
 When the display raises its uncommanded-heat alarm (spec `uncommanded-heat`), no record is being written and the ring holds at least one report, the display SHALL create a record as for a thermal error, with `error=100` in its header. The alarm is the display's own finding, so no report from before it is asked for. An alarm restored at start writes no record.
