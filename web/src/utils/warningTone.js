@@ -1,5 +1,6 @@
-// How a pre-brew warning is drawn and whether a brew asks first. The firmware's rule
-// (src/display/core/WarningPolicy.h), for the web UI: both must say the same of every kind and level.
+// How a pre-brew warning is drawn. The firmware's rule (src/display/core/WarningPolicy.h), for
+// the web UI: both must say the same of every kind and level. Whether a brew asks first is the
+// firmware's to say: it sends the confirm message.
 // No imports, so `node --test` covers it: test/warning-tone.test.js.
 
 // The level a warning is set to, as the firmware stores and sends it.
@@ -24,11 +25,6 @@ export function warningTone({ kind, level, active = true }) {
   }
   if (kind === WARNING_KIND.REMINDER) return WARNING_TONE.REMINDER;
   return level === WARNING_LEVEL.ERROR ? WARNING_TONE.ERROR : WARNING_TONE.WARN;
-}
-
-// Whether a brew asks for confirmation first because of it.
-export function warningAsks({ level, active = true }) {
-  return active && level === WARNING_LEVEL.ERROR;
 }
 
 const TONE_CLASS = {
