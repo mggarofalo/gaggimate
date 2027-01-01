@@ -79,6 +79,23 @@ def main():
             device.console("swipe 140 200 340 200")
             device.console(SETTLE)
 
+        section("A drag is not a hold")
+        device.console(SETTLE)
+        device.console("swipe 240 372 120 372 1500")  # off start, slowly: 0.4 s pass long before it is far
+        device.console("wait 800")
+        state, ui = modes(device), device.ui()
+        check(ui["flushPrompt"] == 0 and not state["active"],
+              "a slow drag that begins on start opens no flush caution and starts nothing", f"{ui} {state}")
+        if state["screen"] != BREW:  # the drag is also a swipe left
+            device.console("swipe 140 200 340 200")
+            device.console(SETTLE)
+        device.console("hold 240 372 700")
+        ui = device.ui()
+        check(ui["flushPrompt"] == 1, "a hold on start still opens it", str(ui))
+        device.console("tap 165 370")  # the caution's back (FlushPrompt.cpp)
+        device.console("wait 800")
+        check(device.ui()["flushPrompt"] == 0, "and its back closes it")
+
         section("Start, on the water page")
         device.console("swipe " + RIGHT)
         device.console(SETTLE)
