@@ -5719,6 +5719,18 @@ msgstr "系统中检测到 BLDC 泵附加组件。你可以使用以下数值更
 msgid "The boiler is already hot, so the heater works."
 msgstr "锅炉已经是热的，说明加热器工作正常。"
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+msgstr "锅炉温度为 {temperature}°C，且未在加热。可以开始自动整定。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+msgstr "锅炉温度为 {temperature}°C，仍在加热。请将机器切换到待机，等待温度停止上升后再开始自动整定。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+msgstr "锅炉温度为 {temperature}°C。请等待温度低于 {limit}°C 后再开始自动整定。"
+
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
 msgstr "锅炉已达到冲煮温度。"

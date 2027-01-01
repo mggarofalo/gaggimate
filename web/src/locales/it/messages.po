@@ -5723,6 +5723,18 @@ msgstr "Nel sistema è stato rilevato l'add-on pompa BLDC. Puoi modificare le ca
 msgid "The boiler is already hot, so the heater works."
 msgstr "La caldaia è già calda, quindi la resistenza funziona."
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+msgstr "La caldaia è a {temperature}°C e non si sta riscaldando. L'autotune può essere avviato."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+msgstr "La caldaia è a {temperature}°C e si sta ancora riscaldando. Metti la macchina in standby e attendi che la temperatura smetta di salire prima di avviare l'autotune."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+msgstr "La caldaia è a {temperature}°C. Attendi che scenda sotto {limit}°C prima di avviare l'autotune."
+
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
 msgstr "La caldaia ha raggiunto la temperatura di erogazione."

@@ -5719,6 +5719,18 @@ msgstr "L'extension de pompe BLDC a été détectée sur votre système. Vous po
 msgid "The boiler is already hot, so the heater works."
 msgstr "La chaudière est déjà chaude, la résistance fonctionne donc."
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+msgstr "La chaudière est à {temperature} °C et ne chauffe pas. L'autotune peut être lancé."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+msgstr "La chaudière est à {temperature} °C et chauffe encore. Mettez la machine en veille et attendez que la température cesse de monter avant de lancer l'autotune."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+msgstr "La chaudière est à {temperature} °C. Attendez qu'elle soit en dessous de {limit} °C avant de lancer l'autotune."
+
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
 msgstr "La chaudière a atteint la température d'extraction."

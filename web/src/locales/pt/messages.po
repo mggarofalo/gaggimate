@@ -5727,6 +5727,18 @@ msgstr "O complemento de bomba BLDC foi detectado no seu sistema. Você pode alt
 msgid "The boiler is already hot, so the heater works."
 msgstr "A caldeira já está quente, portanto o aquecedor funciona."
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+msgstr "A caldeira está a {temperature} °C e não está aquecendo. O autoajuste pode ser iniciado."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+msgstr "A caldeira está a {temperature} °C e ainda está aquecendo. Coloque a máquina em standby e aguarde até que a temperatura pare de subir antes de iniciar o autoajuste."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+msgstr "A caldeira está a {temperature} °C. Aguarde até que fique abaixo de {limit} °C antes de iniciar o autoajuste."
+
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
 msgstr "A caldeira atingiu a temperatura de extração."

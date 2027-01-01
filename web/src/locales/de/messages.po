@@ -5719,6 +5719,18 @@ msgstr "Das BLDC-Pumpen-Addon wurde in deinem System erkannt. Mit den folgenden 
 msgid "The boiler is already hot, so the heater works."
 msgstr "Der Boiler ist bereits heiß, die Heizung funktioniert also."
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+msgstr "Der Boiler hat {temperature}°C und heizt nicht auf. Das Autotune kann gestartet werden."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+msgstr "Der Boiler hat {temperature}°C und heizt noch auf. Schalte die Maschine in den Standby und warte, bis die Temperatur nicht mehr steigt, bevor du das Autotune startest."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+msgstr "Der Boiler hat {temperature}°C. Warte, bis er unter {limit}°C liegt, bevor du das Autotune startest."
+
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
 msgstr "Der Boiler hat die Brühtemperatur erreicht."
