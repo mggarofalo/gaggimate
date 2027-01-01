@@ -9,7 +9,7 @@ What the log and a rebuild showed:
 - The images hold absolute paths (`/home/runner/work/gaggimate/gaggimate`, `/home/runner/.platformio`) and a SHA-256 of their ELF file, which holds more paths. Only a build at the same paths can give the same bytes.
 - The compiler packages are per host, and their prebuilt target libraries differ between hosts: `libgcc.a`, `libc.a` and `libstdc++.a` in `toolchain-xtensa-esp32s3 8.4.0+2021r2-patch5` have different SHA-256 sums in the linux x86-64 and linux arm64 packages. A build on an arm64 host links different library code, and gave a headless image 144 bytes longer than the release's. Only an x86-64 build can equal a release.
 - Four times end up in a release, not one: `BUILD_TIMESTAMP`; `__DATE__` and `__TIME__` in a library compiled into the display images (GCC takes both from `SOURCE_DATE_EPOCH` when it is set); the time of each web asset in its gzip header; and the time of each seed profile in the filesystem image.
-- The filesystem image also depends on the order in which the build machine's filesystem lists `data/p`, which ext4 derives from a per-filesystem seed. The CI log and a local build list the same seven files in different orders.
+- The filesystem image also depends on the order in which the build machine's filesystem lists `data/p`. The CI log and two local builds list the same seven files in three different orders.
 
 ## Decisions
 
@@ -23,7 +23,7 @@ What the log and a rebuild showed:
 
 **The build time is the tagged commit's.** `auto_firmware_version.py` reads `SOURCE_DATE_EPOCH`; `build.yml` sets it from `git log -1 --format=%ct`. The alternative, recording each build's own time with the release, needs a file per release that a rebuild must be given; the commit time needs nothing but the source. The cost is that the "build time" a device reports is when the commit was made, some minutes earlier than when CI built it. The same variable fixes GCC's `__DATE__` and `__TIME__`, and `scripts/repro/set_times.py` gives the web assets and the seed profiles that time before gzip and mklittlefs read it. Without the variable all four are as before.
 
-**The filesystem image's dependence on directory order is left.** Fixing it means replacing or wrapping mklittlefs, which has no option for the order. The image is flashed only at a first install over USB, never by an update, and holds the same seven files either way. Two builds on one Docker host agree; a build on another machine may not. `compare_release.sh` and the documents say so.
+**The filesystem image's dependence on directory order is left, and its contents are compared instead.** Fixing it means replacing or wrapping mklittlefs, which has no option for the order. The image is flashed only at a first install over USB, never by an update, and holds the same seven files either way. Two offline builds in two containers on one machine gave two different images. So a build's `SHA256SUMS` leaves the image out and covers a listing of its unpacked contents (digest, time and path of each file), and `compare_release.sh` skips the image.
 
 **ELF files as they are, uncompressed.** About 64 MB for a display image. They hold what the public source and the image already give (symbols, line tables, the runner's paths). The fork's release build has no secret in its environment: the signing key and update server steps run only in upstream's repository.
 

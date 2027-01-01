@@ -67,9 +67,12 @@ What still differs:
   `libgcc.a`, `libc.a` and `libstdc++.a`, so an arm64 build is not the release, though it is the same source.
   Releases are built on x86-64; only a `linux-amd64` archive can equal one.
 - **`display-filesystem.bin`** (and its copy `display-headless-filesystem.bin`). mklittlefs writes the seed
-  profiles in the order the build machine's filesystem lists them, which ext4 derives from a per-filesystem seed.
-  Builds on one machine agree; builds on two machines may not. The image is flashed only at a first install over
-  USB and holds the same files either way. `compare_release.sh` reports a difference there without failing.
+  profiles in the order the build machine's filesystem lists them, and that order changed between two builds
+  in two containers on one machine. The image holds the same seven files with the same times either way, and is
+  flashed only at a first install over USB, never by an update. So a build's `SHA256SUMS` covers
+  `display-filesystem.contents.txt`, a listing of the unpacked image (digest, time, path), in place of the
+  image, and `compare_release.sh` skips it. Making the image itself repeatable means replacing or wrapping
+  mklittlefs, which has no option for the order.
 - **`app-web.zip`**, the native app's web bundle, is not rebuilt here.
 - **PlatformIO Core's own two ranges**, `tool-scons ~4.41101.0` and `Unity ^2.6.1`, cannot be pinned from the
   project. The archive holds what they resolved to; neither is linked into an image.
