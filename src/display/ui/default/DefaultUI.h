@@ -4,6 +4,7 @@
 #include <atomic>
 #include <display/core/PluginManager.h>
 #include <display/core/ProfileManager.h>
+#include <display/core/ModeMenu.h>
 #include <display/core/constants.h>
 #include <display/drivers/Driver.h>
 #include <display/models/profile.h>
@@ -50,6 +51,8 @@ class DefaultUI {
     void changeScreen(ScreensEnum screen);
     void onWelcomeContinue();
     ScreensEnum getCurrentScreen() const { return currentScreen; }
+    // The modes the menu shows an icon for, in its order (ModeMenu.h).
+    mode_menu::Modes offeredModes() const { return mode_menu::offered(dualBoiler, grindAvailable); }
 
     void changeBrewScreenMode(BrewScreenState state);
     void onProfileSwitch();

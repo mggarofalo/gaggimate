@@ -655,11 +655,7 @@ void DefaultUI::setupState() {
     effect_mgr.use_effect([this]() { return currentScreen == SCREEN_ID_MENU_SCREEN_NEW; },
                           [this]() {
                               int radius = 135;
-                              int count = 4;
-                              if (!grindAvailable)
-                                  count--;
-                              if (dualBoiler)
-                                  count--;
+                              int count = offeredModes().count;
                               int step = 360 / count;
                               int rotationOffset = count == 4 ? 45 : count == 2 ? 90 : 0;
                               positionMenuIcon(objects.btn_brew_1, step * 0 - rotationOffset, radius);
