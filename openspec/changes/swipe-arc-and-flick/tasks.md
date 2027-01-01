@@ -11,4 +11,4 @@
 ## 3. Checks and bookkeeping
 
 - [x] 3.1 FORK.md: the arc, the flick, and the read gap to expect
-- [ ] 3.2 The checks in FORK.md under "CI"; `openspec validate swipe-arc-and-flick --strict`
+- [x] 3.2 The checks in FORK.md under "CI"; `openspec validate swipe-arc-and-flick --strict`
