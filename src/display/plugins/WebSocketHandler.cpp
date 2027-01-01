@@ -339,7 +339,16 @@ void WebSocketHandler::handleAutotuneStart(uint32_t clientId, JsonDocument &requ
     // UI builds omit the field. WebUI form default is 680 W (Gaggia Classic
     // Pro 2019 / E24, 230 V boiler).
     int heaterWattage = request["wattage"] | 0;
-    controller->autotune(testTime, samples, heaterWattage);
+    const autotune_start::StartResult result = controller->autotune(testTime, samples, heaterWattage);
+
+    // Fork: every start is answered, so the web UI can say why a test was not started.
+    JsonDocument response(&psramAllocator);
+    response["tp"] = "res:autotune-start";
+    response["rid"] = request["rid"];
+    response["success"] = result == autotune_start::StartResult::Started;
+    if (const char *reason = autotune_start::reason(result))
+        response["reason"] = reason;
+    ws.text(clientId, toWsBuffer(response));
 }
 
 void WebSocketHandler::handleProfileRequest(uint32_t clientId, JsonDocument &request) {
