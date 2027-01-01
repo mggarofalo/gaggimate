@@ -1,0 +1,61 @@
+# Proof that a fork release can be built again without the network (see "Rebuilding a release" in FORK.md).
+# Makes the build archive of the commit, builds from it twice in containers with no network, and compares the
+# results with each other and with the build the archive was made from. Nothing is published: the archive is
+# thrown away with the runner. About 20 minutes, so it runs on a release tag, by hand, and on a pull request
+# that changes the scripts it runs, never on an ordinary push.
+name: Fork offline rebuild
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+  pull_request:
+    branches: [downstream]
+    paths:
+      - scripts/repro/**
+      - .github/workflows/fork-rebuild.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-rebuild-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-rebuild:
+    name: Archive, then rebuild twice with the network off
+    if: github.repository == 'mggarofalo/gaggimate'
+    # The platform releases are built on; the compilers' runtime libraries differ between host architectures.
+    runs-on: ubuntu-26.04
+    env:
+      GM_BUILD_ARCHIVE: ${{ github.workspace }}/../build-archive
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+          # A pull request's merge commit is not the commit that gets tagged; build the branch's own head.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Make the archive (network on)
+        run: scripts/repro/archive.sh create HEAD
+      - name: Rebuild with the network off
+        run: scripts/repro/archive.sh rebuild "$GM_BUILD_ARCHIVE"/* "$RUNNER_TEMP/rebuild-1"
+      - name: Rebuild again with the network off
+        run: scripts/repro/archive.sh rebuild "$GM_BUILD_ARCHIVE"/* "$RUNNER_TEMP/rebuild-2"
+      - name: The two offline builds are the same bytes
+        run: |
+          diff "$RUNNER_TEMP/rebuild-1/SHA256SUMS" "$RUNNER_TEMP/rebuild-2/SHA256SUMS"
+          cat "$RUNNER_TEMP/rebuild-1/SHA256SUMS"
+          du -sh "$GM_BUILD_ARCHIVE"/*/* | sort -h
+      - name: The offline build is the published release (tags only; waits for build.yml to publish it)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 60); do
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -q 'display-headless-firmware.elf' && break
+            sleep 30
+          done
+          scripts/repro/compare_release.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/rebuild-1/SHA256SUMS"
