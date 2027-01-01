@@ -1,0 +1,596 @@
+// Unit tests: whether the boiler is heating although the heater is commanded off, and the alarm that latches on it
+// (openspec/specs/uncommanded-heat).
+// Host-side, no ESP32/Arduino runtime — pio test -e native -f test_uncommanded_heat.
+//
+// The detector is replayed against the machine's own telemetry (data/README.md) and against synthetic boilers for
+// what was never recorded. Where a test states a margin it is the unexplained rise in °C, against MIN_EXCESS (8).
+
+#include <unity.h>
+
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <limits>
+#include <string>
+
+#include "display/core/UncommandedHeat.h"
+#include "replay.h"
+
+using boiler_report::Report;
+using uncommanded_heat::Ack;
+using uncommanded_heat::Detector;
+using uncommanded_heat::Evidence;
+using uncommanded_heat::Monitor;
+using uncommanded_heat::Status;
+
+void setUp() {}
+void tearDown() {}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Helpers
+
+static constexpr float NONE = -1000.0f; // "no evidence at all" for a largest excess
+
+// A report as the fork's controller sends them.
+static Report report(uint32_t ms, float raw, float heaterOn = 0.0f, uint8_t faults = 0) {
+    Report r;
+    r.ms = ms;
+    r.temperature = raw - 8.0f;
+    r.hasDiagnostics = true;
+    r.diagnostics.rawTemperature = raw;
+    r.diagnostics.heaterOnFraction = heaterOn;
+    r.diagnostics.faults = faults;
+    return r;
+}
+
+// What a replay found.
+struct Found {
+    bool heating = false;        // the rule found uncommanded heat at some point
+    uint32_t firstMs = 0;        // when it first did
+    float largest = NONE;        // the largest unexplained rise, ramp or not
+    float largestBefore = NONE;  // the same, before `beforeMs`
+    float largestHeating = NONE; // the largest while the rule held
+};
+
+static Found replayed(const std::vector<Report> &reports, uint32_t beforeMs = 0) {
+    Found found;
+    Detector detector;
+    for (const Report &r : reports) {
+        if (!detector.add(r))
+            continue;
+        const Evidence e = detector.evidence();
+        float excess;
+        if (e.excess(&excess)) {
+            found.largest = std::max(found.largest, excess);
+            if (static_cast<int32_t>(r.ms - beforeMs) < 0)
+                found.largestBefore = std::max(found.largestBefore, excess);
+            if (e.heating())
+                found.largestHeating = std::max(found.largestHeating, excess);
+        }
+        if (e.heating() && !found.heating) {
+            found.heating = true;
+            found.firstMs = r.ms;
+        }
+    }
+    return found;
+}
+
+// A synthetic boiler: `rate` reports a second from `fromMs` for `seconds`, with the raw temperature and the commanded
+// on-fraction given by the second (and its fraction) since the start.
+static std::vector<Report> boiler(uint32_t fromMs, float seconds, const std::function<float(float)> &raw,
+                                  const std::function<float(float)> &heaterOn, int rate = 4) {
+    std::vector<Report> reports;
+    const int count = static_cast<int>(seconds * static_cast<float>(rate));
+    for (int i = 0; i < count; i++) {
+        const float t = static_cast<float>(i) / static_cast<float>(rate);
+        reports.push_back(report(fromMs + static_cast<uint32_t>(i) * 1000u / static_cast<uint32_t>(rate), raw(t), heaterOn(t)));
+    }
+    return reports;
+}
+
+static float off(float) { return 0.0f; }
+
+// At rest at `base` for `restS`, then climbing at `perSecond`.
+static std::function<float(float)> ramp(float base, float restS, float perSecond) {
+    return [=](float t) { return t < restS ? base : base + (t - restS) * perSecond; };
+}
+
+static float secondsAfter(uint32_t ms, uint32_t startMs, float restS) {
+    return static_cast<float>(ms - startMs) / 1000.0f - restS;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The event of 2027-01-01
+
+void test_record_10_is_found_a_few_seconds_after_the_trip_and_not_before() {
+    const replay::Run run = replay::flightRecord("flight-record-10.csv");
+    const Found found = replayed(run.reports, run.tripMs);
+    TEST_ASSERT_TRUE(found.heating);
+    const float afterTrip = static_cast<float>(static_cast<int32_t>(found.firstMs - run.tripMs)) / 1000.0f;
+    // The command reached 0 only 27 s before the trip, and until then the climb is no more than a coast would be.
+    TEST_ASSERT_FLOAT_WITHIN(1.5f, 7.6f, afterTrip);
+    // Before the trip the rule is 6.7 °C short of a finding: nothing like a near miss leads up to it.
+    TEST_ASSERT_TRUE(found.largestBefore < 2.0f);
+}
+
+void test_record_10_first_rise_and_second_rise_both_pass_the_threshold_with_room() {
+    const replay::Run run = replay::flightRecord("flight-record-10.csv");
+    std::vector<Report> first, second;
+    for (const Report &r : run.reports)
+        (static_cast<int32_t>(r.ms - run.tripMs) < 40000 ? first : second).push_back(r);
+    // The first rise, through the trip: 1.4 times the threshold at its peak.
+    TEST_ASSERT_TRUE(replayed(first).largestHeating >= 11.0f);
+    // The second, 42 to 83 s after the trip, with the controller latched off throughout: found without the first.
+    const Found again = replayed(run.reports);
+    TEST_ASSERT_TRUE(again.largestHeating >= 13.0f);
+}
+
+void test_record_10_seen_from_ten_seconds_before_the_trip_is_found_on_the_second_rise() {
+    // A display that restarts in the middle of the event has no history: it finds the second climb.
+    const replay::Run run = replay::flightRecord("flight-record-10.csv");
+    std::vector<Report> late;
+    for (const Report &r : run.reports)
+        if (static_cast<int32_t>(r.ms - run.tripMs) >= -10000)
+            late.push_back(r);
+    const Found found = replayed(late);
+    TEST_ASSERT_TRUE(found.heating);
+    const float afterTrip = static_cast<float>(static_cast<int32_t>(found.firstMs - run.tripMs)) / 1000.0f;
+    TEST_ASSERT_TRUE(afterTrip > 60.0f && afterTrip < 85.0f);
+}
+
+void test_the_same_event_at_one_sample_a_second_is_found_in_the_same_seconds() {
+    const replay::Run run = replay::history("fault-1-hz.csv", 0);
+    const Found found = replayed(run.reports, 217000);
+    TEST_ASSERT_TRUE(found.heating);
+    TEST_ASSERT_TRUE(found.firstMs >= 220000 && found.firstMs <= 227000); // 3 to 10 s after the trip at t_s 217
+    TEST_ASSERT_TRUE(found.largestBefore < 2.0f);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Normal use: never found, and never near
+
+static void assertNormal(const char *name, float atMost) {
+    const replay::Run run = replay::history(name);
+    const Found found = replayed(run.reports);
+    TEST_ASSERT_FALSE_MESSAGE(found.heating, name);
+    TEST_ASSERT_TRUE_MESSAGE(found.largest > NONE, name); // the episode was judged, not skipped
+    char message[96];
+    snprintf(message, sizeof(message), "%s: largest unexplained rise %.2f", name, static_cast<double>(found.largest));
+    TEST_ASSERT_TRUE_MESSAGE(found.largest <= atMost, message);
+}
+
+void test_a_warm_up_to_brew_temperature_is_not_found() { assertNormal("brew-warm-up.csv", 0.0f); }
+void test_a_steam_heat_up_from_the_touch_screen_is_not_found() { assertNormal("steam-heat-up.csv", 2.0f); }
+void test_the_coast_after_full_power_is_cut_is_not_found() { assertNormal("cut-after-12-s.csv", 0.0f); }
+void test_the_coast_after_24_s_of_steam_is_not_found() { assertNormal("steam-24-s-then-brew.csv", 0.0f); }
+void test_a_thermocouple_being_handled_is_not_found() { assertNormal("thermocouple-handling.csv", 3.0f); }
+void test_three_shots_are_not_found() { assertNormal("three-shots.csv", 2.0f); }
+void test_brew_temperature_held_is_not_found() { assertNormal("brew-held-20-min.csv", 2.0f); }
+// The nearest the normal data come: 2.75 °C, a third of the threshold, and not a ramp.
+void test_the_nearest_miss_in_normal_use_is_a_third_of_the_threshold() { assertNormal("standby-sensor-steps.csv", 3.0f); }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Synthetic boilers: what was never recorded
+
+void test_the_heater_on_in_standby_is_found_within_twenty_seconds() {
+    // Cold and off for two minutes, then 1 °C/s, the rate of the 2027-01-01 event, with nothing commanded.
+    const Found found = replayed(boiler(1000000, 180, ramp(25, 120, 1.0f), off));
+    TEST_ASSERT_TRUE(found.heating);
+    const float after = secondsAfter(found.firstMs, 1000000, 120);
+    TEST_ASSERT_TRUE(after >= 10.0f && after <= 20.0f);
+}
+
+void test_the_heater_on_while_holding_brew_temperature_is_found_within_twenty_five_seconds() {
+    // Holding 101 °C raw on 8 % duty. The switch is flipped: the boiler climbs at 1 °C/s and the regulator gives up
+    // within 4 s. The trickle before it is paid for, which costs a few seconds.
+    const auto duty = [](float t) { return t < 124 ? 0.08f : 0.0f; };
+    const Found found = replayed(boiler(1000000, 180, ramp(101, 120, 1.0f), duty));
+    TEST_ASSERT_TRUE(found.heating);
+    const float after = secondsAfter(found.firstMs, 1000000, 120);
+    TEST_ASSERT_TRUE(after >= 10.0f && after <= 25.0f);
+}
+
+void test_a_heater_at_part_power_is_found_by_the_long_lag() {
+    // A relay half shorted heats at about half power. The short lag never reaches 8 °C at these rates.
+    const float rates[] = {0.35f, 0.45f, 0.6f};
+    for (const float rate : rates) {
+        const Found found = replayed(boiler(1000000, 220, ramp(25, 120, rate), off));
+        TEST_ASSERT_TRUE(found.heating);
+        TEST_ASSERT_TRUE(secondsAfter(found.firstMs, 1000000, 120) <= 40.0f);
+    }
+}
+
+void test_a_slow_drift_is_not_found() {
+    // 0.1 °C/s is 6 °C a minute: a boiler warming from a hot group or the sun, not a heater.
+    TEST_ASSERT_FALSE(replayed(boiler(1000000, 400, ramp(25, 120, 0.1f), off)).heating);
+}
+
+void test_full_power_from_cold_and_its_coast_are_not_found() {
+    // 60 s at full power, 1.2 °C/s after a dead time of 8 s, then cut: the reading climbs another 19 °C over the
+    // next 20 s, a little more than the most the machine has shown (15.5 °C, 2026-12-31 20:20).
+    const auto raw = [](float t) {
+        if (t < 128)
+            return 25.0f;
+        if (t < 188)
+            return 25.0f + (t - 128) * 1.2f;
+        if (t < 200)
+            return 97.0f + (t - 188) * 0.75f;
+        return 106.0f;
+    };
+    const auto command = [](float t) { return t >= 120 && t < 180 ? 1.0f : 0.0f; };
+    const Found found = replayed(boiler(1000000, 300, raw, command));
+    TEST_ASSERT_FALSE(found.heating);
+    TEST_ASSERT_TRUE(found.largest <= 0.5f); // the commanded heat explains all of it
+}
+
+void test_a_step_of_the_sensor_is_not_found() {
+    // A thermocouple that jumps 12 °C and stays there rose, but not as a ramp.
+    const auto stays = [](float t) { return t < 120.4f ? 60.0f : 72.0f; };
+    const Found stayed = replayed(boiler(1000000, 300, stays, off));
+    TEST_ASSERT_FALSE(stayed.heating);
+    TEST_ASSERT_TRUE(stayed.largest >= uncommanded_heat::MIN_EXCESS); // only the ramp test stands between
+    const auto returns = [](float t) { return t >= 120.4f && t < 131 ? 75.0f : 60.0f; };
+    TEST_ASSERT_FALSE(replayed(boiler(1000000, 300, returns, off)).heating);
+    const auto dips = [](float t) { return t >= 120.4f && t < 150 ? 48.0f : 60.0f; };
+    TEST_ASSERT_FALSE(replayed(boiler(1000000, 300, dips, off)).heating);
+}
+
+void test_the_verdict_does_not_depend_on_the_report_rate() {
+    // The machine sends 4 reports a second, the simulator 10, the 1 Hz history one.
+    const int rates[] = {1, 4, 10};
+    float first = 0.0f;
+    for (const int rate : rates) {
+        const Found found = replayed(boiler(1000000, 180, ramp(25, 120, 1.0f), off, rate));
+        TEST_ASSERT_TRUE(found.heating);
+        const float after = secondsAfter(found.firstMs, 1000000, 120);
+        if (rate == 1)
+            first = after;
+        TEST_ASSERT_FLOAT_WITHIN(3.0f, first, after);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// What the display does not know counts as heating
+
+void test_a_controller_without_diagnostics_is_never_found() {
+    // Stock controller firmware says nothing of its heater, so nothing can be held against it.
+    std::vector<Report> reports = boiler(1000000, 300, ramp(25, 120, 1.0f), off);
+    for (Report &r : reports)
+        r.hasDiagnostics = false;
+    const Found found = replayed(reports);
+    TEST_ASSERT_FALSE(found.heating);
+    TEST_ASSERT_TRUE(found.largest == NONE); // no readings: its temperature is not the controller's own sample
+}
+
+void test_a_bench_board_with_no_thermocouple_is_never_found() {
+    // No sensor: the raw sample is 0 or not a number and fault value 2 (sensor error) is set.
+    std::vector<Report> reports = boiler(1000000, 300, ramp(25, 120, 1.0f), off);
+    for (size_t i = 0; i < reports.size(); i++) {
+        reports[i].diagnostics.faults = 3;
+        reports[i].diagnostics.rawTemperature = i % 2 == 0 ? 0.0f : std::numeric_limits<float>::quiet_NaN();
+    }
+    TEST_ASSERT_TRUE(replayed(reports).largest == NONE);
+    // A good-looking sample with the sensor in its error state is no reading either.
+    for (Report &r : reports)
+        r.diagnostics.rawTemperature = 25.0f + static_cast<float>(r.ms - 1000000) / 1000.0f;
+    TEST_ASSERT_TRUE(replayed(reports).largest == NONE);
+}
+
+void test_failed_reads_and_the_trip_latch_do_not_hide_the_reading() {
+    // Fault value 1 (a read failed in the last 5 s) and 4 (the over-temperature latch) leave the newest sample good.
+    for (const uint8_t faults : {uint8_t{1}, uint8_t{4}, uint8_t{5}}) {
+        std::vector<Report> reports = boiler(1000000, 180, ramp(150, 120, 1.0f), off);
+        for (Report &r : reports)
+            r.diagnostics.faults = faults;
+        TEST_ASSERT_TRUE(replayed(reports).heating);
+    }
+}
+
+void test_seconds_before_the_first_report_count_as_heater_on() {
+    Detector detector;
+    for (const Report &r : boiler(1000000, 30.5f, [](float) { return 25.0f; }, off))
+        detector.add(r);
+    // 30 whole seconds reported off; the rule looks back 40 s at the short lag and 65 s at the long one.
+    const Evidence e = detector.evidence();
+    TEST_ASSERT_TRUE(e.lags[0].known);
+    TEST_ASSERT_EQUAL_FLOAT(10.0f, e.lags[0].onSeconds);
+    TEST_ASSERT_FALSE(e.lags[1].known); // nothing from 45 s back yet
+}
+
+void test_a_display_that_starts_beside_a_heating_boiler_waits_for_its_history() {
+    // Heating at 1 °C/s from the first report: not found while the unknown seconds could explain it.
+    const Found found = replayed(boiler(1000000, 120, ramp(25, 0, 1.0f), off));
+    TEST_ASSERT_TRUE(found.heating);
+    const float after = secondsAfter(found.firstMs, 1000000, 0);
+    TEST_ASSERT_TRUE(after >= 30.0f && after <= 45.0f);
+}
+
+void test_seconds_without_a_report_count_as_heater_on() {
+    // The link drops for 6 s while the boiler climbs. Those 6 s are charged as full power (12 °C), and the seconds
+    // with no reading give no verdict: found later, not never and not at once.
+    std::vector<Report> reports;
+    for (const Report &r : boiler(1000000, 200, ramp(25, 120, 1.0f), off)) {
+        const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
+        if (t < 126 || t >= 132)
+            reports.push_back(r);
+    }
+    const Found found = replayed(reports);
+    TEST_ASSERT_TRUE(found.heating);
+    const float after = secondsAfter(found.firstMs, 1000000, 120);
+    TEST_ASSERT_TRUE(after > 20.0f && after <= 45.0f);
+}
+
+void test_the_command_of_a_second_is_the_highest_reported_in_it() {
+    Detector detector;
+    for (uint32_t s = 0; s < 50; s++) {
+        detector.add(report(1000000 + s * 1000, 25.0f, 0.0f));
+        detector.add(report(1000000 + s * 1000 + 250, 25.0f, s == 40 ? 0.6f : 0.0f));
+        detector.add(report(1000000 + s * 1000 + 500, 25.0f, s == 40 ? 0.2f : 0.0f));
+    }
+    TEST_ASSERT_EQUAL_FLOAT(0.6f, detector.evidence().lags[0].onSeconds);
+}
+
+void test_an_on_fraction_out_of_range_is_clamped_and_one_that_is_no_number_is_on() {
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, uncommanded_heat::commandedOn(report(0, 25.0f, 7.0f)));
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, uncommanded_heat::commandedOn(report(0, 25.0f, -1.0f)));
+    TEST_ASSERT_EQUAL_FLOAT(1.0f, uncommanded_heat::commandedOn(report(0, 25.0f, std::numeric_limits<float>::quiet_NaN())));
+}
+
+void test_no_reports_no_evidence() {
+    Detector detector;
+    float excess;
+    TEST_ASSERT_FALSE(detector.evidence().excess(&excess));
+    TEST_ASSERT_FALSE(detector.evidence().heating());
+    TEST_ASSERT_FALSE(detector.evidence().atRest());
+}
+
+void test_a_long_silence_forgets_the_history() {
+    // Cold, then nothing for three minutes, then hot and steady: two readings 100 °C apart that no ramp joins.
+    std::vector<Report> reports = boiler(1000000, 100, [](float) { return 25.0f; }, off);
+    const std::vector<Report> later = boiler(1280000, 100, [](float) { return 125.0f; }, off);
+    reports.insert(reports.end(), later.begin(), later.end());
+    const Found found = replayed(reports);
+    TEST_ASSERT_FALSE(found.heating);
+    TEST_ASSERT_TRUE(found.largest <= 0.0f);
+}
+
+void test_the_uptime_wrapping_forgets_the_history_and_nothing_else() {
+    // The display's millisecond clock wraps after 49.7 days. The boiler is at rest across it, then the heater comes on.
+    const uint32_t start = 0u - 100000u; // 100 s before the wrap
+    const Found found = replayed(boiler(start, 300, ramp(25, 220, 1.0f), off));
+    TEST_ASSERT_TRUE(found.heating);
+    const float after = static_cast<float>(found.firstMs) / 1000.0f - 120.0f; // the ramp starts 120 s after the wrap
+    TEST_ASSERT_TRUE(after >= 10.0f && after <= 20.0f);
+    // And a boiler at rest across the wrap is not found.
+    TEST_ASSERT_FALSE(replayed(boiler(start, 300, [](float) { return 25.0f; }, off)).heating);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The alarm
+
+// Feeds the reports; returns how many of them raised the alarm and, through `firstMs`, when the first did.
+static int feed(Monitor &monitor, const std::vector<Report> &reports, uint32_t *firstMs = nullptr) {
+    int raised = 0;
+    for (const Report &r : reports) {
+        if (!monitor.add(r))
+            continue;
+        if (raised++ == 0 && firstMs != nullptr)
+            *firstMs = r.ms;
+    }
+    return raised;
+}
+
+// Heater on from 120 s for `heatS`, then cooling slowly, for `totalS` in all.
+static std::vector<Report> episode(uint32_t fromMs, float heatS, float totalS) {
+    return boiler(fromMs, totalS, [=](float t) {
+        if (t < 120)
+            return 25.0f;
+        if (t < 120 + heatS)
+            return 25.0f + (t - 120);
+        return 25.0f + heatS - (t - 120 - heatS) * 0.05f;
+    }, off);
+}
+
+void test_the_alarm_is_raised_once_and_stays() {
+    Monitor monitor;
+    TEST_ASSERT_FALSE(monitor.latched());
+    uint32_t firstMs = 0;
+    const std::vector<Report> reports = episode(1000000, 60, 600);
+    TEST_ASSERT_EQUAL(1, feed(monitor, reports, &firstMs)); // told once, though the rule holds for many seconds
+    TEST_ASSERT_TRUE(secondsAfter(firstMs, 1000000, 120) <= 20.0f);
+    TEST_ASSERT_TRUE(monitor.latched()); // the boiler has been cooling for seven minutes: still up
+    TEST_ASSERT_TRUE(monitor.status(reports.back().ms).latched);
+}
+
+void test_normal_use_raises_no_alarm() {
+    Monitor monitor;
+    TEST_ASSERT_EQUAL(0, feed(monitor, replay::history("steam-heat-up.csv").reports));
+    TEST_ASSERT_FALSE(monitor.latched());
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotLatched), static_cast<int>(monitor.acknowledge(0)));
+}
+
+void test_the_alarm_cannot_be_acknowledged_while_the_boiler_heats() {
+    Monitor monitor;
+    const std::vector<Report> reports = episode(1000000, 60, 170); // still climbing at the end
+    TEST_ASSERT_EQUAL(1, feed(monitor, reports));
+    const Status status = monitor.status(reports.back().ms);
+    TEST_ASSERT_TRUE(status.latched);
+    TEST_ASSERT_FALSE(status.canAcknowledge);
+    TEST_ASSERT_EQUAL_UINT32(0, status.waitSeconds);
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(reports.back().ms)));
+    TEST_ASSERT_TRUE(monitor.latched());
+}
+
+void test_the_alarm_can_be_acknowledged_after_two_minutes_at_rest() {
+    Monitor monitor;
+    // Heat ends 180 s in. "At rest" needs the reading no higher than any from 45 s back: some 45 s after the peak.
+    const std::vector<Report> reports = episode(1000000, 60, 420);
+    uint32_t canFromMs = 0, waitSeen = 0;
+    for (const Report &r : reports) {
+        monitor.add(r);
+        const Status status = monitor.status(r.ms);
+        if (status.waitSeconds > 0)
+            waitSeen = std::max(waitSeen, status.waitSeconds);
+        if (status.canAcknowledge && canFromMs == 0)
+            canFromMs = r.ms;
+    }
+    TEST_ASSERT_TRUE(canFromMs != 0);
+    const float afterPeak = secondsAfter(canFromMs, 1000000, 180);
+    TEST_ASSERT_TRUE(afterPeak >= 120.0f + 40.0f && afterPeak <= 120.0f + 55.0f);
+    TEST_ASSERT_TRUE(waitSeen >= 115 && waitSeen <= 119); // the wait was counted down from two minutes
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(reports.back().ms)));
+    TEST_ASSERT_FALSE(monitor.latched());
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotLatched), static_cast<int>(monitor.acknowledge(reports.back().ms)));
+}
+
+void test_an_acknowledged_alarm_is_raised_again_when_the_heater_disobeys_again() {
+    Monitor monitor;
+    const std::vector<Report> first = episode(1000000, 60, 420);
+    TEST_ASSERT_EQUAL(1, feed(monitor, first));
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(first.back().ms)));
+    // Ten seconds later the same again, from where the boiler now is.
+    const float base = first.back().diagnostics.rawTemperature;
+    const std::vector<Report> second = boiler(first.back().ms + 250, 60, ramp(base, 10, 1.0f), off);
+    uint32_t firstMs = 0;
+    TEST_ASSERT_EQUAL(1, feed(monitor, second, &firstMs));
+    TEST_ASSERT_TRUE(secondsAfter(firstMs, first.back().ms + 250, 10) <= 20.0f);
+    TEST_ASSERT_TRUE(monitor.latched());
+}
+
+void test_reports_that_stop_end_the_chance_to_acknowledge() {
+    Monitor monitor;
+    const std::vector<Report> reports = episode(1000000, 60, 420);
+    feed(monitor, reports);
+    const uint32_t last = reports.back().ms;
+    TEST_ASSERT_TRUE(monitor.status(last + 3000).canAcknowledge);
+    TEST_ASSERT_FALSE(monitor.status(last + 3001).canAcknowledge); // the controller link is gone: nothing is known of now
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(last + 60000)));
+    TEST_ASSERT_TRUE(monitor.latched());
+    // A clock read just before the newest report arrived is not a report from the future.
+    TEST_ASSERT_TRUE(monitor.status(last - 200).canAcknowledge);
+}
+
+void test_a_gap_in_the_reports_starts_the_two_minutes_again() {
+    Monitor monitor;
+    std::vector<Report> reports;
+    for (const Report &r : episode(1000000, 60, 560)) {
+        const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
+        if (t < 400 || t >= 402) // at rest since about 225 s, so acknowledgeable from about 345 s
+            reports.push_back(r);
+    }
+    bool before = false, after = true;
+    uint32_t againMs = 0;
+    for (const Report &r : reports) {
+        monitor.add(r);
+        const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
+        const bool can = monitor.status(r.ms).canAcknowledge;
+        if (t > 399 && t < 400)
+            before = can;
+        if (t > 403 && t < 404)
+            after = can;
+        if (t > 404 && can && againMs == 0)
+            againMs = r.ms;
+    }
+    TEST_ASSERT_TRUE(before);
+    TEST_ASSERT_FALSE(after);
+    TEST_ASSERT_TRUE(againMs != 0);
+    TEST_ASSERT_TRUE(secondsAfter(againMs, 1000000, 402) >= 120.0f);
+}
+
+void test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged() {
+    Monitor monitor;
+    monitor.restore(true); // as stored before the restart
+    TEST_ASSERT_TRUE(monitor.latched());
+    TEST_ASSERT_FALSE(monitor.status(5000).canAcknowledge); // no report yet
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(5000)));
+    // A cold boiler at rest: 45 s of history, 3 s of "now", then two minutes.
+    uint32_t canFromMs = 0;
+    for (const Report &r : boiler(5000, 300, [](float) { return 22.0f; }, off)) {
+        TEST_ASSERT_FALSE(monitor.add(r)); // restored, not raised again
+        if (monitor.status(r.ms).canAcknowledge && canFromMs == 0)
+            canFromMs = r.ms;
+    }
+    const float after = static_cast<float>(canFromMs - 5000) / 1000.0f;
+    TEST_ASSERT_TRUE(after >= 165.0f && after <= 172.0f);
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(canFromMs)));
+    monitor.restore(false);
+    TEST_ASSERT_FALSE(monitor.latched());
+}
+
+void test_record_10_can_never_be_acknowledged_while_it_lasts() {
+    // The boiler paused for 39 s between its two climbs with the switch still on. Two minutes at rest is longer
+    // than that, and than anything else in the three minutes the record holds after the trip.
+    const replay::Run run = replay::flightRecord("flight-record-10.csv");
+    Monitor monitor;
+    int raised = 0;
+    for (const Report &r : run.reports) {
+        raised += monitor.add(r) ? 1 : 0;
+        TEST_ASSERT_FALSE(monitor.status(r.ms).canAcknowledge);
+    }
+    TEST_ASSERT_EQUAL(1, raised);
+}
+
+void test_the_event_at_one_sample_a_second_can_be_acknowledged_two_minutes_after_the_switch_went_off() {
+    const replay::Run run = replay::history("fault-1-hz.csv", 0);
+    Monitor monitor;
+    uint32_t canFromMs = 0;
+    for (const Report &r : run.reports) {
+        monitor.add(r);
+        if (monitor.status(r.ms).canAcknowledge && canFromMs == 0)
+            canFromMs = r.ms;
+    }
+    // The switch went off at t_s 287 and the reading peaked 13 s later.
+    TEST_ASSERT_TRUE(canFromMs >= (287 + 120) * 1000u && canFromMs <= (287 + 170) * 1000u);
+}
+
+void test_the_reasons_an_acknowledgement_is_refused() {
+    TEST_ASSERT_NULL(uncommanded_heat::reason(Ack::Cleared));
+    TEST_ASSERT_EQUAL_STRING("notAtRest", uncommanded_heat::reason(Ack::NotAtRest));
+    TEST_ASSERT_EQUAL_STRING("notLatched", uncommanded_heat::reason(Ack::NotLatched));
+}
+
+int main(int, char **) {
+    UNITY_BEGIN();
+    RUN_TEST(test_record_10_is_found_a_few_seconds_after_the_trip_and_not_before);
+    RUN_TEST(test_record_10_first_rise_and_second_rise_both_pass_the_threshold_with_room);
+    RUN_TEST(test_record_10_seen_from_ten_seconds_before_the_trip_is_found_on_the_second_rise);
+    RUN_TEST(test_the_same_event_at_one_sample_a_second_is_found_in_the_same_seconds);
+    RUN_TEST(test_a_warm_up_to_brew_temperature_is_not_found);
+    RUN_TEST(test_a_steam_heat_up_from_the_touch_screen_is_not_found);
+    RUN_TEST(test_the_coast_after_full_power_is_cut_is_not_found);
+    RUN_TEST(test_the_coast_after_24_s_of_steam_is_not_found);
+    RUN_TEST(test_a_thermocouple_being_handled_is_not_found);
+    RUN_TEST(test_three_shots_are_not_found);
+    RUN_TEST(test_brew_temperature_held_is_not_found);
+    RUN_TEST(test_the_nearest_miss_in_normal_use_is_a_third_of_the_threshold);
+    RUN_TEST(test_the_heater_on_in_standby_is_found_within_twenty_seconds);
+    RUN_TEST(test_the_heater_on_while_holding_brew_temperature_is_found_within_twenty_five_seconds);
+    RUN_TEST(test_a_heater_at_part_power_is_found_by_the_long_lag);
+    RUN_TEST(test_a_slow_drift_is_not_found);
+    RUN_TEST(test_full_power_from_cold_and_its_coast_are_not_found);
+    RUN_TEST(test_a_step_of_the_sensor_is_not_found);
+    RUN_TEST(test_the_verdict_does_not_depend_on_the_report_rate);
+    RUN_TEST(test_a_controller_without_diagnostics_is_never_found);
+    RUN_TEST(test_a_bench_board_with_no_thermocouple_is_never_found);
+    RUN_TEST(test_failed_reads_and_the_trip_latch_do_not_hide_the_reading);
+    RUN_TEST(test_seconds_before_the_first_report_count_as_heater_on);
+    RUN_TEST(test_a_display_that_starts_beside_a_heating_boiler_waits_for_its_history);
+    RUN_TEST(test_seconds_without_a_report_count_as_heater_on);
+    RUN_TEST(test_the_command_of_a_second_is_the_highest_reported_in_it);
+    RUN_TEST(test_an_on_fraction_out_of_range_is_clamped_and_one_that_is_no_number_is_on);
+    RUN_TEST(test_no_reports_no_evidence);
+    RUN_TEST(test_a_long_silence_forgets_the_history);
+    RUN_TEST(test_the_uptime_wrapping_forgets_the_history_and_nothing_else);
+    RUN_TEST(test_the_alarm_is_raised_once_and_stays);
+    RUN_TEST(test_normal_use_raises_no_alarm);
+    RUN_TEST(test_the_alarm_cannot_be_acknowledged_while_the_boiler_heats);
+    RUN_TEST(test_the_alarm_can_be_acknowledged_after_two_minutes_at_rest);
+    RUN_TEST(test_an_acknowledged_alarm_is_raised_again_when_the_heater_disobeys_again);
+    RUN_TEST(test_reports_that_stop_end_the_chance_to_acknowledge);
+    RUN_TEST(test_a_gap_in_the_reports_starts_the_two_minutes_again);
+    RUN_TEST(test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged);
+    RUN_TEST(test_record_10_can_never_be_acknowledged_while_it_lasts);
+    RUN_TEST(test_the_event_at_one_sample_a_second_can_be_acknowledged_two_minutes_after_the_switch_went_off);
+    RUN_TEST(test_the_reasons_an_acknowledgement_is_refused);
+    return UNITY_END();
+}
