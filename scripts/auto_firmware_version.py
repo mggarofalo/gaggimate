@@ -14,7 +14,14 @@ def get_firmware_specifier_build_flag():
     return build_flag
 
 def get_time_specifier_build_flag():
-    build_timestamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # Fork: SOURCE_DATE_EPOCH (https://reproducible-builds.org/specs/source-date-epoch/), when set, is the build
+    # time, so the same source gives the same image again. Unset, the build time is now, as before.
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch:
+        build_time = datetime.datetime.fromtimestamp(int(epoch), datetime.timezone.utc)
+    else:
+        build_time = datetime.datetime.now(datetime.timezone.utc)
+    build_timestamp = build_time.strftime("%Y-%m-%dT%H:%M:%SZ")
     build_flag = "#define BUILD_TIMESTAMP \"" + build_timestamp + "\""
     print ("Build date: " + build_timestamp)
     return build_flag
