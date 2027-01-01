@@ -37,14 +37,17 @@ class Press {
         if (!pressed) {
             const bool lifted = down;
             down = false;
+            if (lifted) {
+                upAfter = now - lastAt;
+                liftedAt = now;
+                everLifted = true;
+            }
             // A drag that lifts with no direction is judged once more, where it was heading (swipe::carried): the
             // finger was last seen up to one read before it lifted.
             bool decided = false;
             if (lifted && what == Kind::Drag && !swipe::hasDirection(swipeVerdict)) {
-                const unsigned long stepMs = lastAt - previousAt;
-                const unsigned long sinceMs = now - lastAt;
-                const swipe::Verdict heading = swipe::judge(dx() + swipe::carried(lastX - previousX, stepMs, sinceMs),
-                                                            dy() + swipe::carried(lastY - previousY, stepMs, sinceMs));
+                const swipe::Verdict heading = swipe::judge(dx() + swipe::carried(lastStepDx(), lastStepMs(), upAfter),
+                                                            dy() + swipe::carried(lastStepDy(), lastStepMs(), upAfter));
                 if (swipe::hasDirection(heading)) {
                     swipeVerdict = heading;
                     atLift = true;
@@ -63,6 +66,9 @@ class Press {
             what = Kind::Tap;
             swipeVerdict = swipe::Verdict::Pending;
             atLift = false;
+            upAfter = 0;
+            afterLift = everLifted;
+            sinceLift = everLifted ? now - liftedAt : 0;
             sampleCount = 0;
             longestGap = 0;
             lastX = x;
@@ -113,6 +119,21 @@ class Press {
     int samples() const { return sampleCount; }
     unsigned long longestGapMs() const { return longestGap; } // between two samples of the press
 
+    // The last step: from the sample before the last to the last. What a judgement at the lift carries the finger by.
+    int lastStepDx() const { return lastX - previousX; }
+    int lastStepDy() const { return lastY - previousY; }
+    unsigned long lastStepMs() const { return lastAt - previousAt; }
+
+    // Whether the finger is on the glass and, once it is not, how long after the last sample the read that found it
+    // up came.
+    bool isDown() const { return down; }
+    unsigned long liftedAfterMs() const { return upAfter; }
+
+    // Whether a press lifted before this one landed, and how long before. A press that lands within one read of a
+    // lift is one stroke in two parts: the touch driver lost the finger for a read.
+    bool followsALift() const { return afterLift; }
+    unsigned long sinceLastLiftMs() const { return sinceLift; }
+
     // Whether it never left the tap circle, so that lifting clicks. A hold that then slid away is neither a tap nor a
     // drag.
     bool isTap() const { return farthestSquared <= static_cast<long>(TRAVEL_LIMIT_PX) * TRAVEL_LIMIT_PX; }
@@ -132,6 +153,11 @@ class Press {
     Kind what = Kind::Tap;
     swipe::Verdict swipeVerdict = swipe::Verdict::Pending;
     bool atLift = false;
+    unsigned long upAfter = 0;
+    bool everLifted = false;
+    unsigned long liftedAt = 0;
+    bool afterLift = false;
+    unsigned long sinceLift = 0;
     int sampleCount = 0;
     unsigned long longestGap = 0;
 };
