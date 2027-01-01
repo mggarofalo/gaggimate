@@ -22,6 +22,7 @@
 #include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
+#include <display/ui/default/TouchFlush.h>
 #include <display/ui/default/TouchGuards.h>
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
@@ -910,12 +911,12 @@ void DefaultUI::updateWarnings() {
     if (stringChanged(warnings.labels(), labels.c_str()))
         warnings.labels(labels.c_str());
     // The same test that puts "Flush recommended" in the overlay's list offers the flush there, while the overlay is up.
-    flush_prompt::update(brewConfirmVisible && (wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)), action_on_flush);
+    flush_prompt::update(brewConfirmVisible && (wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)), startTouchFlush);
     flush_prompt::updateStandalone(
         flushPromptVisible,
         [](lv_event_t *event) {
             static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt();
-            action_on_flush(event);
+            startTouchFlush(event);
         },
         [](lv_event_t *event) { static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt(); }, this);
 }

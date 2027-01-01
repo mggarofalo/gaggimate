@@ -7,6 +7,7 @@
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
 #include <display/ui/default/ModeSwipe.h>
+#include <display/ui/default/TouchFlush.h>
 #include <display/ui/default/TouchGuards.h>
 
 void action_on_wakeup(lv_event_t *e) {
@@ -63,11 +64,15 @@ void action_on_brew_start(lv_event_t *e) { // SHORT_CLICKED in EEZ: never fires 
     controller.activate();
 };
 
+void startTouchFlush(lv_event_t *e) {
+    controller.onFlush();
+    controller.getUI()->onTouchFlushStart();
+}
+
 void action_on_flush(lv_event_t *e) {
     if (!touch_guards::settled())
         return;
-    controller.onFlush();
-    controller.getUI()->onTouchFlushStart();
+    startTouchFlush(e);
 };
 
 void action_on_volumetric_hold(lv_event_t *e) {
