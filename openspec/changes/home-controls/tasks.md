@@ -10,4 +10,4 @@
 ## 3. Checks and bookkeeping
 
 - [x] 3.1 FORK.md lists the new paths and edited upstream files; the suite is named in `platformio.ini`
-- [ ] 3.2 The checks in FORK.md under "CI"; `openspec validate home-controls --strict`
+- [x] 3.2 The checks in FORK.md under "CI"; `openspec validate home-controls --strict`
