@@ -27,6 +27,10 @@
 //   history, after allowing DEGREES_PER_ON_SECOND for every second the heater was commanded on in the last
 //   lag + COAST_S seconds, and it got there as a ramp: half-way back it was in between.
 //
+// A heater does not move the reading by more than DEGREES_PER_ON_SECOND in a second either (1.1 to 1.3 °C at full
+// power), so what a second rose beyond that is a step of the sensor and is taken off the rise first. The ramp test
+// alone passes a reading that stepped up twice.
+//
 // The rule is asked at two lags. The short one finds a heater at full power soonest; the long one finds a heater at
 // part power (a relay half shorted), which the short one never does. A second the display knows nothing about (no
 // report, or a controller that sends no diagnostics) counts as the heater commanded on, so silence can never look
@@ -44,7 +48,7 @@ constexpr size_t NOW_S = 3;         // "now" is the lowest reading of this many 
 constexpr size_t LAGS[] = {20, 45}; // seconds back to where the rise is measured from
 constexpr size_t LAG_COUNT = sizeof(LAGS) / sizeof(LAGS[0]);
 constexpr size_t COAST_S = 20;                // heat commanded this long before the lag can still be arriving
-constexpr float DEGREES_PER_ON_SECOND = 2.0f; // most the reading rises for a second of commanded full power
+constexpr float DEGREES_PER_ON_SECOND = 2.0f; // most the reading rises in, and for, a second of full power
 constexpr float MIN_EXCESS = 8.0f;            // °C of rise the commanded heat does not explain
 constexpr float MIN_RAMP = 2.0f;              // °C between the old readings, the half-way ones and now
 constexpr size_t REST_LAG = 1;                // at rest is judged at LAGS[REST_LAG]
@@ -80,7 +84,8 @@ struct Rise {
     bool ramp = false;      // the readings half-way back lie in between, MIN_RAMP from both
     float rise = 0.0f;      // the lowest of the last NOW_S seconds minus the highest from the lag back
     float onSeconds = 0.0f; // commanded full-power seconds over lag + COAST_S, unknown seconds included
-    float excess() const { return rise - DEGREES_PER_ON_SECOND * onSeconds; }
+    float jumps = 0.0f;     // the part of the rise that came faster than a heater makes it: steps of the sensor
+    float excess() const { return rise - jumps - DEGREES_PER_ON_SECOND * onSeconds; }
     bool heating() const { return known && ramp && excess() >= MIN_EXCESS; }
 };
 
@@ -173,6 +178,7 @@ class Detector {
             r.rise = now - reference;
             for (size_t age = 0; age < lag + COAST_S; age++)
                 r.onSeconds += aged(age).reported ? aged(age).command : 1.0f;
+            r.jumps = jumpsSince(lag);
             r.ramp = true;
             for (size_t age = lag / 2; age < lag / 2 + NOW_S; age++) {
                 const Bin &b = aged(age);
@@ -198,6 +204,26 @@ class Detector {
     };
     static constexpr size_t RING = HISTORY_S + 1; // the whole seconds and the one the newest report is in
     static_assert(LAGS[LAG_COUNT - 1] + COAST_S <= HISTORY_S && LAGS[LAG_COUNT - 1] < HISTORY_S, "the ring holds it");
+
+    // What the reading rose faster than a heater moves it, from the newest second with a reading at or before `lag`
+    // up to the last whole second: for each second with a reading, its lowest sample less that of the one before,
+    // beyond DEGREES_PER_ON_SECOND for each second between them. The caller knows there is a reading that far back.
+    float jumpsSince(size_t lag) const {
+        size_t beforeAge = lag;
+        while (beforeAge + 1 < HISTORY_S && !aged(beforeAge).read)
+            beforeAge++;
+        float before = aged(beforeAge).low;
+        float jumps = 0.0f;
+        for (size_t age = beforeAge; age-- > 0;) {
+            const Bin &b = aged(age);
+            if (!b.read)
+                continue;
+            jumps += std::max(0.0f, b.low - before - DEGREES_PER_ON_SECOND * static_cast<float>(beforeAge - age));
+            before = b.low;
+            beforeAge = age;
+        }
+        return jumps;
+    }
 
     Bin &bin(uint32_t at) { return bins[at % RING]; }
     const Bin &aged(size_t age) const { return bins[(tick - 1 - static_cast<uint32_t>(age)) % RING]; }
