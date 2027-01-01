@@ -147,7 +147,9 @@ void boiler_fault_overlay::update(const View &view, const std::function<void()> 
         confirming = false;
     drawButton();
     char note[96] = "";
-    if (confirming)
+    if (confirming && view.unread) // the second tap is the one that counts: what was not checked stays said
+        snprintf(note, sizeof(note), "The boiler cannot be checked. Tap again only if it has cooled.");
+    else if (confirming)
         snprintf(note, sizeof(note), "Tap again to allow heating");
     else if (!ready && view.waitSeconds > 0)
         snprintf(note, sizeof(note), "Checking that the boiler has stopped heating: %lu s",

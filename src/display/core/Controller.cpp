@@ -498,7 +498,9 @@ void Controller::onUncommandedHeat() {
 uncommanded_heat::Ack Controller::acknowledgeUncommandedHeat() {
     const uncommanded_heat::Ack result = uncommandedHeat.acknowledge(millis());
     if (result == uncommanded_heat::Ack::Cleared)
-        ESP_LOGW(LOG_TAG, "The uncommanded-heat alarm was acknowledged");
+        ESP_LOGW(LOG_TAG, "The uncommanded-heat alarm was acknowledged with the boiler at rest");
+    else if (result == uncommanded_heat::Ack::ClearedUnchecked)
+        ESP_LOGW(LOG_TAG, "The uncommanded-heat alarm was acknowledged unchecked: the display had no reading of the boiler");
     return result;
 }
 
