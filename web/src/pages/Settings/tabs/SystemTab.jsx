@@ -10,6 +10,8 @@ import { Spinner } from '../../../components/Spinner.jsx';
 import Section from '../../../components/Card.jsx';
 import { PatchNotes } from '../PatchNotes.jsx';
 import { PairingCard } from '../../../components/PairingCard.jsx';
+import { UpdateNotice } from '../../../components/UpdateNotice.jsx';
+import { updatesBlocked } from '../../../utils/imageState.js';
 
 const imageUrlToBase64 = async blob => {
   return new Promise((onSuccess, onError) => {
@@ -492,6 +494,8 @@ export function SystemTab() {
               )}
             </div>
           </div>
+          {/* Fork (spec image-rollback): a rolled-back update, or new firmware still checking itself */}
+          <UpdateNotice status={formData} />
           {/* Own grid row, so the update buttons below stay on one line */}
           <div className='flex md:col-span-2'>
             <PatchNotes
@@ -508,7 +512,7 @@ export function SystemTab() {
           <button
             type='button'
             className='btn btn-secondary btn-sm'
-            disabled={!formData.controllerUpdateAvailable || submitting}
+            disabled={!formData.controllerUpdateAvailable || submitting || updatesBlocked(formData)}
             onClick={() => onUpdate('controller')}
           >
             <Trans>Update Controller</Trans>
@@ -516,7 +520,7 @@ export function SystemTab() {
           <button
             type='button'
             className='btn btn-secondary btn-sm'
-            disabled={!formData.displayUpdateAvailable || submitting}
+            disabled={!formData.displayUpdateAvailable || submitting || updatesBlocked(formData)}
             onClick={() => onUpdate('display')}
           >
             {headless ? <Trans>Update Headless</Trans> : <Trans>Update Display</Trans>}
@@ -527,7 +531,8 @@ export function SystemTab() {
               className='btn btn-secondary btn-sm flex-auto'
               disabled={
                 (!formData.controllerUpdateAvailable && !formData.displayUpdateAvailable) ||
-                submitting
+                submitting ||
+                updatesBlocked(formData)
               }
               onClick={() => onUpdate('both')}
             >
