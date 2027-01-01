@@ -41,6 +41,33 @@ constexpr int afterSwipe(const Modes &modes, int shown, int step) {
     return MODE_BREW;
 }
 
+// What a left or right swipe does on the display, and why not when it does nothing.
+enum class SwipeEffect {
+    Moved,       // the page of `mode` is shown
+    AtEnd,       // no page further that way
+    NotModePage, // the screen is not a mode page
+    Active,      // a process runs
+    Asking,      // the brew page asks for confirmation of a warning, or shows the flush caution
+};
+
+struct SwipeOutcome {
+    SwipeEffect effect;
+    int mode; // where Moved leads; otherwise the mode that stays
+};
+
+// `shown` is the mode of the page on the display, MODE_STANDBY when the screen is not a mode page. `step` as for
+// afterSwipe. Nothing interrupts: a swipe is ignored while something runs or a question is up.
+constexpr SwipeOutcome swipeOutcome(const Modes &modes, int shown, bool active, bool asking, int step) {
+    if (shown == MODE_STANDBY)
+        return {SwipeEffect::NotModePage, shown};
+    if (active)
+        return {SwipeEffect::Active, shown};
+    if (asking)
+        return {SwipeEffect::Asking, shown};
+    const int target = afterSwipe(modes, shown, step);
+    return {target == shown ? SwipeEffect::AtEnd : SwipeEffect::Moved, target};
+}
+
 // Whether opening the menu also ends the running process and puts the machine in brew mode, as upstream always does
 // (openspec/specs/menu-open). Only while something runs, or from the status (shot) or standby screen; from an idle
 // page the menu is only shown and the mode stays.

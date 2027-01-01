@@ -105,6 +105,47 @@ void test_from_a_mode_not_offered_both_directions_lead_to_brew() {
 }
 
 // Opening the menu: quiet from an idle page, as upstream while something runs or from the shot or standby screen.
+// --- What a swipe does, and why not ---
+
+static void assertOutcome(mode_menu::SwipeEffect effect, int mode, mode_menu::SwipeOutcome actual) {
+    TEST_ASSERT_TRUE(effect == actual.effect);
+    TEST_ASSERT_EQUAL_INT(mode, actual.mode);
+}
+
+void test_a_swipe_moves_to_the_neighbouring_page() {
+    const auto modes = offered(false, false);
+    assertOutcome(mode_menu::SwipeEffect::Moved, MODE_STEAM, mode_menu::swipeOutcome(modes, MODE_BREW, false, false, LEFT));
+    assertOutcome(mode_menu::SwipeEffect::Moved, MODE_WATER, mode_menu::swipeOutcome(modes, MODE_BREW, false, false, RIGHT));
+}
+
+void test_a_swipe_at_an_end_says_so() {
+    const auto modes = offered(false, false);
+    assertOutcome(mode_menu::SwipeEffect::AtEnd, MODE_STEAM, mode_menu::swipeOutcome(modes, MODE_STEAM, false, false, LEFT));
+    assertOutcome(mode_menu::SwipeEffect::AtEnd, MODE_WATER, mode_menu::swipeOutcome(modes, MODE_WATER, false, false, RIGHT));
+}
+
+void test_a_swipe_off_the_mode_pages_is_not_one() {
+    assertOutcome(mode_menu::SwipeEffect::NotModePage, MODE_STANDBY,
+                  mode_menu::swipeOutcome(offered(false, true), MODE_STANDBY, false, false, LEFT));
+    // Whatever else is true: the status screen during a shot is not a mode page first.
+    assertOutcome(mode_menu::SwipeEffect::NotModePage, MODE_STANDBY,
+                  mode_menu::swipeOutcome(offered(false, true), MODE_STANDBY, true, true, RIGHT));
+}
+
+void test_a_swipe_does_not_interrupt_what_runs_or_a_question() {
+    const auto modes = offered(false, false);
+    assertOutcome(mode_menu::SwipeEffect::Active, MODE_WATER, mode_menu::swipeOutcome(modes, MODE_WATER, true, false, LEFT));
+    assertOutcome(mode_menu::SwipeEffect::Asking, MODE_BREW, mode_menu::swipeOutcome(modes, MODE_BREW, false, true, LEFT));
+    assertOutcome(mode_menu::SwipeEffect::Active, MODE_BREW, mode_menu::swipeOutcome(modes, MODE_BREW, true, true, RIGHT));
+    // Also at an end, where it would do nothing anyway: the reason given is the one that holds wherever the page is.
+    assertOutcome(mode_menu::SwipeEffect::Active, MODE_STEAM, mode_menu::swipeOutcome(modes, MODE_STEAM, true, false, LEFT));
+}
+
+void test_a_swipe_from_a_page_no_longer_offered_moves_to_brew() {
+    assertOutcome(mode_menu::SwipeEffect::Moved, MODE_BREW,
+                  mode_menu::swipeOutcome(offered(false, false), MODE_GRIND, false, false, LEFT));
+}
+
 void test_opening_the_menu_from_an_idle_page_keeps_the_mode() { TEST_ASSERT_FALSE(mode_menu::menuOpenResets(false, false)); }
 
 void test_opening_the_menu_stops_what_runs() {
@@ -129,6 +170,11 @@ int main(int, char **) {
     RUN_TEST(test_dual_boiler_swipes_between_brew_and_steam);
     RUN_TEST(test_left_then_right_returns_away_from_the_ends);
     RUN_TEST(test_from_a_mode_not_offered_both_directions_lead_to_brew);
+    RUN_TEST(test_a_swipe_moves_to_the_neighbouring_page);
+    RUN_TEST(test_a_swipe_at_an_end_says_so);
+    RUN_TEST(test_a_swipe_off_the_mode_pages_is_not_one);
+    RUN_TEST(test_a_swipe_does_not_interrupt_what_runs_or_a_question);
+    RUN_TEST(test_a_swipe_from_a_page_no_longer_offered_moves_to_brew);
     RUN_TEST(test_opening_the_menu_from_an_idle_page_keeps_the_mode);
     RUN_TEST(test_opening_the_menu_stops_what_runs);
     RUN_TEST(test_opening_the_menu_from_the_shot_or_standby_screen_is_as_upstream);
