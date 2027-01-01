@@ -73,7 +73,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | Command | Does |
   |---|---|
   | `tap X Y` | taps the screen at X, Y (0 to 479) |
-  | `swipe X1 Y1 X2 Y2` | drags a finger from X1, Y1 to X2, Y2 in a fifth of a second |
+  | `swipe X1 Y1 X2 Y2 [MS [PAUSE]]` | drags a finger from X1, Y1 to X2, Y2 in a fifth of a second, or in MS milliseconds, resting PAUSE milliseconds halfway |
   | `hold X Y MS` | presses at X, Y and lifts after MS milliseconds: 600 is a long press |
   | `wait MS` | holds the next command back |
   | `shot PATH` | writes a BMP of the current frame |

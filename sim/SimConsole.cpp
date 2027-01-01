@@ -33,11 +33,14 @@ unsigned long busyUntil = 0; // commands wait while a tap or a `wait` is in prog
 unsigned long releaseAt = 0; // when to lift the simulated finger; 0 when it is up
 int tapX = 0;
 int tapY = 0;
-// A swipe in progress: the finger moves from (tapX, tapY) to (swipeToX, swipeToY) in SWIPE_STEPS moves.
-constexpr int SWIPE_STEPS = 10;
+// A swipe in progress: the finger moves from (tapX, tapY) to (swipeToX, swipeToY) in swipeSteps moves, and may rest
+// for swipePauseMs halfway.
+constexpr unsigned long SWIPE_MS = 200; // unless the command says
 constexpr unsigned long SWIPE_STEP_MS = 20;
 int swipeFromX = 0, swipeFromY = 0, swipeToX = 0, swipeToY = 0;
+int swipeSteps = 0;
 int swipeStep = 0; // the next move; 0 when no swipe is in progress
+unsigned long swipePauseMs = 0;
 unsigned long swipeNextAt = 0;
 
 void reply(const std::string &text) {
@@ -184,16 +187,19 @@ void run(const std::string &line) {
         busyUntil = releaseAt + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "swipe" && !second.empty()) {
-        std::string third, fourth;
-        words >> third >> fourth;
+        std::string third, fourth, duration, pause;
+        words >> third >> fourth >> duration >> pause;
         tapX = swipeFromX = atoi(first.c_str());
         tapY = swipeFromY = atoi(second.c_str());
         swipeToX = fourth.empty() ? swipeFromX : atoi(third.c_str());
         swipeToY = fourth.empty() ? swipeFromY : atoi(fourth.c_str());
+        const unsigned long ms = duration.empty() ? SWIPE_MS : strtoul(duration.c_str(), nullptr, 10);
+        swipeSteps = ms < SWIPE_STEP_MS ? 1 : static_cast<int>(ms / SWIPE_STEP_MS);
+        swipePauseMs = strtoul(pause.c_str(), nullptr, 10);
         pushMouse(SDL_MOUSEBUTTONDOWN, tapX, tapY);
         swipeStep = 1;
         swipeNextAt = millis() + 2 * SWIPE_STEP_MS; // LVGL reads the press before the finger moves
-        busyUntil = swipeNextAt + SWIPE_STEPS * SWIPE_STEP_MS + TAP_HOLD_MS + TAP_SETTLE_MS;
+        busyUntil = swipeNextAt + swipeSteps * SWIPE_STEP_MS + swipePauseMs + TAP_HOLD_MS + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "scale" && !first.empty()) {
         // The simulated Bluetooth scale (keys 0 and 3 to 6 in the window): `off`, or the grams on it.
@@ -319,11 +325,11 @@ void simConsolePoll() {
     if (swipeStep != 0 && now >= swipeNextAt) {
         SDL_Event event{};
         event.type = SDL_MOUSEMOTION;
-        event.motion.x = tapX = swipeFromX + (swipeToX - swipeFromX) * swipeStep / SWIPE_STEPS;
-        event.motion.y = tapY = swipeFromY + (swipeToY - swipeFromY) * swipeStep / SWIPE_STEPS;
+        event.motion.x = tapX = swipeFromX + (swipeToX - swipeFromX) * swipeStep / swipeSteps;
+        event.motion.y = tapY = swipeFromY + (swipeToY - swipeFromY) * swipeStep / swipeSteps;
         SDL_PushEvent(&event);
-        swipeNextAt = now + SWIPE_STEP_MS;
-        if (swipeStep++ == SWIPE_STEPS) {
+        swipeNextAt = now + SWIPE_STEP_MS + (swipeStep == (swipeSteps + 1) / 2 ? swipePauseMs : 0);
+        if (swipeStep++ == swipeSteps) {
             swipeStep = 0;
             releaseAt = now + TAP_HOLD_MS;
         }
