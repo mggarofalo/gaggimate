@@ -41,9 +41,9 @@ Two independent design opinions and a synthesis were taken for this change (kept
 
 Nothing here can be tried on the panel. What differs there is only the stream of samples, which can only change what a drag is taken for:
 
-- **A read that comes late** (the UI task redraws the whole screen every 2.5 s when idle) hides the start of a drag: the press then lands, as far as anything can tell, where the finger is at the next read. A quick swipe in that window can be read as short, or as a tap where it ends. Each line gives the longest gap between samples; gaps much over 30 ms on the panel mean the read rate is the thing to fix, not the rule.
+- **A read that comes late** (the UI task redraws the whole screen every 2.5 s when idle) hides the start of a drag: the press then lands, as far as anything can tell, where the finger is at the next read. A quick swipe in that window can be read as short, or as a tap where it ends. Each line gives the longest gap between samples; a gap of 30 to 58 ms is the panel's read rate at work; gaps far over that mean the UI task was held up.
 - **Contact lost mid-swipe** splits one drag into two short ones: two "short" lines within a tenth of a second.
-- **A brisk flick seen in one or two samples**: "short" with a sample count of 1 or 2. The read period (30 ms) is then the lever, not the rule.
+- **A brisk flick seen in one or two samples**: "short" with a sample count of 1 or 2. The read rate is then the lever, not the rule (see `swipe-arc-and-flick` for what a flick that lifts as it moves now does).
 - **A thumb's arc steeper than 2:1**: "diagonal" lines with dx between one and two times dy.
 - **A hesitation before a swipe** is a hold: "held first".
 - **Touch noise over 14 px on a tap**: a tap that did nothing and a "short" line with small dx and dy. This is the existing travel limit, unchanged.

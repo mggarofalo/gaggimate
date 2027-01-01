@@ -4,7 +4,7 @@ The owner, after first use of the page swipe on the panel: "tapping feels fine. 
 
 There is no swipe area: the whole page takes a swipe. What makes it miss is how LVGL 8.4 finds a gesture, which the page swipe was built on (`indev_gesture` in `lv_indev.c`), and what else LVGL does with a press meanwhile:
 
-- **Speed.** LVGL adds up the movement of each read and starts the sum again on any read that moved under 3 px. Reads are due every 30 ms, so a drag slower than about 100 px/s is never a gesture, however far it goes (the simulator reads about every 45 ms, which puts its limit near 65 px/s), and a drag that pauses starts over and needs 50 px more. Two reads that return the same point (a touch controller with no new sample yet) count as a pause.
+- **Speed.** LVGL adds up the movement of each read and starts the sum again on any read that moved under 3 px. LVGL's read is due every 30 ms, but it runs only on a pass of the UI task, which sleeps 25 ms a pass: a read comes every 30 to 58 ms on the panel and about every 45 ms in the simulator. So a drag slower than 50 to 100 px/s is never a gesture, however far it goes (near 65 px/s in the simulator), and a drag that pauses starts over and needs 50 px more. Two reads that return the same point (a touch controller with no new sample yet) count as a pause.
 - **The long press.** After 0.4 s LVGL sends a long press to the control the finger landed on, whatever the travel. A slow swipe that begins on start opens the flush caution.
 
 Measured on the simulator before this change (brew page, swipes left, six tries each; `before-what-misses.txt` in the worker's evidence):
