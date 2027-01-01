@@ -5,6 +5,7 @@
 #include "GaggiMateComm.h"
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 class MockController {
   public:
@@ -44,4 +45,20 @@ class MockController {
     float pressure = 0.0f; // bar
     float flow = 0.0f;     // ml/s
     float weight = 0.0f;   // g accumulated on the scale
+
+    // Replay of a recorded shot: GAGGIMATE_SIM_REPLAY names a file with a line per sample,
+    // `ms,temperature,pressure,flow[,weight]`. While the brew valve is open the boiler temperature, the pressure and the
+    // pump flow come from it, by the time since the valve opened, in place of the model's. When the lines have a
+    // weight, the simulated Bluetooth scale (sim/main.cpp) is switched on and shows it.
+    struct ReplaySample {
+        uint32_t ms;
+        float temperature, pressure, flow, weight;
+    };
+    std::vector<ReplaySample> replay;
+    bool replayWeighs = false;
+    bool replayStarted = false; // a brew has been replayed, or is
+    bool replaying = false;     // the brew valve is open
+    uint32_t replayStartMs = 0;
+    void loadReplay(const char *path);
+    void applyReplay(uint32_t now);
 };
