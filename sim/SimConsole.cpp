@@ -52,6 +52,17 @@ void pushMouse(Uint32 type, int x, int y) {
     SDL_PushEvent(&event);
 }
 
+// The mode, the screen, and the modes the menu and the swipe offer (openspec/specs/mode-swipe).
+std::string modesState() {
+    const mode_menu::Modes modes = controller.getUI()->offeredModes();
+    std::string offered;
+    for (int i = 0; i < modes.count; i++)
+        offered += (i ? "," : "") + std::to_string(modes.mode[i]);
+    return "{\"mode\":" + std::to_string(controller.getMode()) +
+           ",\"screen\":" + std::to_string(static_cast<int>(controller.getUI()->getCurrentScreen())) +
+           ",\"active\":" + (controller.isActive() ? "true" : "false") + ",\"offered\":[" + offered + "]}";
+}
+
 std::string pairingState() {
     const PairingState state = ClientAuth.pairingState();
     JsonDocument doc;
@@ -207,6 +218,12 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "wifi" && first == "clients" && !second.empty()) {
         WiFi.simApClients = atoi(second.c_str());
+        reply("ok");
+    } else if (command == "modes") {
+        reply(modesState());
+    } else if (command == "altrelay" && !first.empty()) {
+        controller.getSettings().setAltRelayFunction(atoi(first.c_str()));
+        busyUntil = millis() + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "quit") {
         reply("ok");
