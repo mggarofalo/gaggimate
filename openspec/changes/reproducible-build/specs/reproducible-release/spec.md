@@ -27,7 +27,7 @@ The build time compiled into the firmware (`BUILD_TIMESTAMP`) SHALL be the time 
 
 #### Scenario: Same commit, built twice
 - **WHEN** one commit is built twice with the same `SOURCE_DATE_EPOCH`, from the same inputs at the same paths
-- **THEN** the two builds' firmware images, bootloaders, partition tables and filesystem image are the same bytes
+- **THEN** the two builds' firmware images, ELF files, bootloaders and partition tables are the same bytes, and their filesystem images hold the same files with the same contents and times
 
 #### Scenario: A build on a desk
 - **WHEN** `pio run` is started with no `SOURCE_DATE_EPOCH`
@@ -48,8 +48,8 @@ A release SHALL carry, beside each `*-firmware.bin`, the ELF file it was made fr
 - **THEN** `rebuild` stops before it builds anything and says the archive does not match its sums
 
 ### Requirement: A release can be built again with the network off
-`scripts/repro/archive.sh rebuild` SHALL build the release from an archive in a container with no network, at the paths the CI runner builds at, and SHALL say whether every file it built is the same bytes as the build the archive was made from.
+`scripts/repro/archive.sh rebuild` SHALL build the release from an archive in a container with no network, at the paths the CI runner builds at, and SHALL say whether every file it built is the same bytes as in the build the archive was made from. For the filesystem image, whose bytes depend on the order the build machine lists the seed profiles in, it SHALL compare the files the image holds.
 
 #### Scenario: Offline rebuild
 - **WHEN** an archive is rebuilt in a container whose only network interface is loopback
-- **THEN** the build succeeds, and every image and ELF file is the same bytes as the build the archive was made from
+- **THEN** the build succeeds, every firmware image, ELF file, bootloader and partition table is the same bytes as in the build the archive was made from, and the filesystem image holds the same files

@@ -88,7 +88,7 @@ rebuild() {
     docker run --rm --network none --platform "$PLATFORM" -v "$dir:/archive:ro" -v "$out:/out" -w "$WORK" "$image" \
         bash -c "$BOOT" boot rebuild "/archive/$PLATFORM_DIR" /out
     if diff "$dir/$PLATFORM_DIR/reference/SHA256SUMS" "$out/SHA256SUMS"; then
-        echo "Every file in $out is identical to the build the archive was made from."
+        echo "Every firmware, bootloader, partition and ELF file in $out is the same bytes as in the build the archive was made from, and the filesystem image holds the same files."
     else
         die "the files above differ from the build the archive was made from (left: archive, right: $out)"
     fi

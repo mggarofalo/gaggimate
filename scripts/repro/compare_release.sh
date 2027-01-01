@@ -14,15 +14,16 @@ released="$(gh release view "$tag" --repo "$repo" --json assets \
 missing=0
 while read -r digest name; do
     built="$(awk -v n="$name" '$2 == n { print $1 }' "$sums")"
-    if [ "$built" = "$digest" ]; then
+    if [[ "$name" == *-filesystem.bin ]]; then
+        # Not the same bytes twice (the order the build machine lists data/p in); a build's sums cover its
+        # contents instead. See scripts/repro/README.md.
+        echo "skipped    $name (its bytes depend on the build machine)"
+    elif [ "$built" = "$digest" ]; then
         echo "same       $name"
-    elif [[ "$name" == *-filesystem.bin && -n "$built" ]]; then
-        # Depends on the order the build machine's filesystem lists data/p in; see scripts/repro/README.md.
-        echo "differs    $name (expected between two machines; not an error)"
     else
         echo "DIFFERENT  $name (release $digest, build ${built:-none})"
         missing=1
     fi
 done <<< "$released"
 [ "$missing" -eq 0 ] || { echo "the build is not the release $tag" >&2; exit 1; }
-echo "Every .bin and .elf file of release $tag is the same bytes as the build."
+echo "Every firmware, bootloader, partition and ELF file of release $tag is the same bytes as the build."

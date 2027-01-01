@@ -118,7 +118,7 @@ scripts/repro/compare_release.sh v1.10.0-fork7 /tmp/rebuilt/SHA256SUMS          
 
 - Make the archive when the release is cut, while the registries still serve everything. `~/.cache` is not a place to keep it: copy it somewhere that lasts (see the README), and rebuild from the copy once a year.
 - A rebuild is the release, byte for byte, only on the release's host architecture, linux x86-64: the compiler packages for other hosts link different runtime libraries. On an Apple Silicon Mac the native archive (`linux-arm64`) builds the same source but not the same bytes, and x86-64 emulation crashed the compiler in tests. `fork-rebuild.yml` is the x86-64 proof.
-- `display-filesystem.bin` may differ between two machines (the order their filesystems list the seed profiles in). Everything else is the same bytes.
+- `display-filesystem.bin` is not the same bytes twice (mklittlefs writes the seed profiles in the order the build machine lists them), so a rebuild compares the files it holds. Every other file is the same bytes.
 - Each release carries `board-firmware.elf`, `display-firmware.elf` and `display-headless-firmware.elf`. To turn a crash's addresses into lines: `xtensa-esp32s3-elf-addr2line -pfiaC -e display-firmware.elf <addresses>` (the tool is in `~/.platformio/packages/toolchain-xtensa-esp32s3/bin/`).
 - The firmware's build time is the tagged commit's time, not the time CI ran.
 
