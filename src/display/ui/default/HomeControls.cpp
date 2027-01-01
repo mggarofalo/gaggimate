@@ -108,7 +108,7 @@ void build(lv_obj_t *screen, int dotCount) {
     for (const Spec &spec : SPECS)
         makeButton(spec);
     for (int i = 0; i < dotCount; i++)
-        dotObjects[i] = makeDisc(root, dotCentre(i, dotCount), DOT_RADIUS + 1);
+        dotObjects[i] = makeDisc(root, dotCentre(i, dotCount), dotRadius(true));
     builtDots = dotCount;
     builtTheme = eez_flow_get_selected_theme_index();
 }
@@ -140,13 +140,13 @@ void applyLook(lv_obj_t *button, lv_obj_t *caption, Look look) {
 void applyDots(const Dots &dots) {
     for (int i = 0; i < builtDots; i++) {
         const bool lit = i == dots.lit;
-        const int radius = lit ? DOT_RADIUS + 1 : DOT_RADIUS;
+        const int radius = dotRadius(lit);
         const Point at = dotCentre(i, builtDots);
         lv_obj_set_size(dotObjects[i], 2 * radius, 2 * radius);
         lv_obj_set_pos(dotObjects[i], at.x - radius, at.y - radius);
         // Shades of the text colour on the background, so every theme gets its own greys.
-        const uint8_t share = lit ? (dots.dim ? 140 : 255) : (dots.dim ? 45 : 90);
-        lv_obj_set_style_bg_color(dotObjects[i], lv_color_mix(textColor(), backgroundColor(), share), LV_PART_MAIN);
+        const lv_color_t shade = lv_color_mix(textColor(), backgroundColor(), static_cast<uint8_t>(dotShare(lit, dots.dim)));
+        lv_obj_set_style_bg_color(dotObjects[i], shade, LV_PART_MAIN);
     }
 }
 

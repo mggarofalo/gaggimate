@@ -107,6 +107,10 @@ constexpr Dots dots(const mode_menu::Modes &pages, const State &state) {
 
 constexpr Point dotCentre(int index, int count) { return {CENTRE - (count - 1) * DOT_PITCH / 2 + index * DOT_PITCH, DOTS_Y}; }
 
+// What a dot looks like: its radius, and how much of the text colour it has over the background, of 255.
+constexpr int dotRadius(bool lit) { return lit ? DOT_RADIUS + 1 : DOT_RADIUS; }
+constexpr int dotShare(bool lit, bool dim) { return lit ? (dim ? 140 : 255) : (dim ? 45 : 90); }
+
 } // namespace home_controls
 
 #endif // HOMECONTROLSMODEL_H
