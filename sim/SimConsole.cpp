@@ -16,6 +16,7 @@
 #include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/HomeControls.h>
 #include <display/ui/default/ModeSwipe.h>
+#include <display/ui/default/WarningRowIcons.h>
 #include <lvgl.h>
 #include <poll.h>
 #include <sstream>
@@ -118,6 +119,35 @@ std::string pairingState() {
 
 // What the display shows: the screen, how many tap handlers the info screen's QR code has (-1 when that screen does
 // not exist), and whether anything sits on LVGL's top layer (the pairing panel).
+// The warning row on the screen shown: the steam valve reminder's icon (WarningRowIcons.h) and, of the row's own,
+// the steam switch's. `"valveIcon":-1` when the screen has no row; else 1 or 0 for shown, with the colour it is in,
+// whether the steam switch's icon shows and in its error state, and the theme's text, warning and error colours.
+std::string warningIconsState() {
+    const warning_row_icons::State valve = warning_row_icons::state(WARNING_STEAM_VALVE, lv_scr_act());
+    if (!valve.built)
+        return ",\"valveIcon\":-1";
+    const auto hex = [](uint32_t rgb) {
+        char text[8];
+        snprintf(text, sizeof(text), "%06x", static_cast<unsigned>(rgb & 0xffffff));
+        return std::string("\"") + text + "\"";
+    };
+    // As the display draws them: through its own colour depth, like the icon's.
+    const auto theme = [](int slot) {
+        return lv_color_to32(lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][slot]));
+    };
+    bool switchShown = false, switchError = false;
+    for (const lv_obj_t *icon : {objects.obj0__steam_switch_on, objects.obj1__steam_switch_on}) {
+        if (icon == nullptr || lv_obj_get_screen(icon) != lv_scr_act())
+            continue;
+        switchShown = !lv_obj_has_flag(icon, LV_OBJ_FLAG_HIDDEN);
+        switchError = lv_obj_has_state(icon, LV_STATE_CHECKED);
+    }
+    return std::string(",\"valveIcon\":") + (valve.shown ? "1" : "0") + ",\"valveIconColor\":" + hex(valve.rgb) +
+           ",\"switchIcon\":" + (switchShown ? "1" : "0") + ",\"switchIconError\":" + (switchError ? "1" : "0") +
+           ",\"themeText\":" + hex(theme(COLOR_ID_NICE_WHITE)) + ",\"themeWarn\":" + hex(theme(COLOR_ID_WARNING)) +
+           ",\"themeError\":" + hex(theme(COLOR_ID_TEMPERATURE));
+}
+
 std::string uiState() {
     int handlers = -1;
     if (objects.qrcode != nullptr)
@@ -130,7 +160,7 @@ std::string uiState() {
            ",\"refill\":" + (controller.isRefilling() ? "1" : "0") +
            ",\"standbyFollows\":" + (controller.isStandbyAfterRefill() ? "1" : "0") +
            ",\"refillNotice\":" + (refill_notice::isShown(lv_scr_act()) ? "1" : "0") +
-           ",\"grind\":" + (controller.isGrindActive() ? "1" : "0") +
+           ",\"grind\":" + (controller.isGrindActive() ? "1" : "0") + warningIconsState() +
            ",\"scaleTares\":" + std::to_string(controller.getClientController()->hardwareScaleTares) + "}";
 }
 
