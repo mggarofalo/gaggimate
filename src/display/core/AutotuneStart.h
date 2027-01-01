@@ -110,7 +110,12 @@ class Tracker {
 
     Verdict verdict(uint32_t nowMs) const {
         std::lock_guard<std::mutex> lock(mutex);
-        if (!hasLatest || nowMs - latest.ms > MAX_REPORT_AGE_MS)
+        if (!hasLatest)
+            return Verdict::Unknown;
+        // A report can arrive between the caller reading the clock and this taking the lock; it is not from the future.
+        if (static_cast<int32_t>(nowMs - latest.ms) < 0)
+            nowMs = latest.ms;
+        if (nowMs - latest.ms > MAX_REPORT_AGE_MS)
             return Verdict::Unknown;
         if (heaterSeen && nowMs - heaterOnMs <= HEATER_OFF_MS)
             return Verdict::Heating;
