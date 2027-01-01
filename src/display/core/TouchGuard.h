@@ -27,7 +27,7 @@ class Press {
     struct Step {
         bool landed;  // the finger came down on this sample
         bool lifted;  // it left the glass on this one; the press's last point is the sample before
-        bool decided; // the drag got its verdict on this one
+        bool decided; // the drag got its direction on this one
     };
 
     // One sample: the point, whether the finger is on the glass, and when (milliseconds, any clock that wraps as
@@ -37,7 +37,21 @@ class Press {
         if (!pressed) {
             const bool lifted = down;
             down = false;
-            return {false, lifted, false};
+            // A drag that lifts with no direction is judged once more, where it was heading (swipe::carried): the
+            // finger was last seen up to one read before it lifted.
+            bool decided = false;
+            if (lifted && what == Kind::Drag && !swipe::hasDirection(swipeVerdict)) {
+                const unsigned long stepMs = lastAt - previousAt;
+                const unsigned long sinceMs = now - lastAt;
+                const swipe::Verdict heading = swipe::judge(dx() + swipe::carried(lastX - previousX, stepMs, sinceMs),
+                                                            dy() + swipe::carried(lastY - previousY, stepMs, sinceMs));
+                if (swipe::hasDirection(heading)) {
+                    swipeVerdict = heading;
+                    atLift = true;
+                    decided = true;
+                }
+            }
+            return {false, lifted, decided};
         }
         const bool landed = !down;
         if (landed) {
@@ -48,11 +62,18 @@ class Press {
             farthestSquared = 0;
             what = Kind::Tap;
             swipeVerdict = swipe::Verdict::Pending;
+            atLift = false;
             sampleCount = 0;
             longestGap = 0;
+            lastX = x;
+            lastY = y;
+            lastAt = now;
         } else if (now - lastAt > longestGap) {
             longestGap = now - lastAt;
         }
+        previousX = lastX;
+        previousY = lastY;
+        previousAt = lastAt;
         lastX = x;
         lastY = y;
         lastAt = now;
@@ -65,11 +86,12 @@ class Press {
             what = Kind::Drag;
         else if (what == Kind::Tap && now - landedAt > holdMs)
             what = Kind::Hold;
-        // A drag is judged until it has a verdict, and then no more. A hold is never a swipe.
+        // A drag is judged on every sample until it has a direction, and then no more: a slanting one may yet
+        // straighten. A hold is never a swipe.
         bool decided = false;
-        if (what == Kind::Drag && swipeVerdict == swipe::Verdict::Pending) {
+        if (what == Kind::Drag && !swipe::hasDirection(swipeVerdict)) {
             swipeVerdict = swipe::judge(dx(), dy());
-            decided = swipeVerdict != swipe::Verdict::Pending;
+            decided = swipe::hasDirection(swipeVerdict);
         }
         return {landed, false, decided};
     }
@@ -77,8 +99,12 @@ class Press {
     // Of the press that is down, or of the last one once it has lifted.
     Kind kind() const { return what; }
 
-    // What the drag is, once it is far enough to say; Pending until then, and for a tap or a hold always.
+    // What the drag is: Pending until it is far enough to say, Diagonal while it slants, and a direction for good
+    // once it has one. Pending for a tap or a hold always.
     swipe::Verdict verdict() const { return swipeVerdict; }
+
+    // Whether the direction was given at the lift, from where the finger was heading.
+    bool judgedAtLift() const { return atLift; }
 
     // From where the finger landed to its last point on the glass, when that was, and what the samples were like.
     int dx() const { return lastX - landedX; }
@@ -99,9 +125,13 @@ class Press {
     int lastX = 0;
     int lastY = 0;
     unsigned long lastAt = 0;
+    int previousX = 0; // the sample before the last
+    int previousY = 0;
+    unsigned long previousAt = 0;
     long farthestSquared = 0;
     Kind what = Kind::Tap;
     swipe::Verdict swipeVerdict = swipe::Verdict::Pending;
+    bool atLift = false;
     int sampleCount = 0;
     unsigned long longestGap = 0;
 };
