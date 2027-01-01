@@ -46,7 +46,7 @@ void modeSwipe(lv_event_t *e, lv_dir_t direction) {
     if (shown == nullptr)
         return;
     DefaultUI *ui = controller.getUI();
-    if (controller.isActive() || ui->isBrewConfirmVisible())
+    if (controller.isActive() || ui->isBrewConfirmVisible() || ui->isFlushPromptVisible())
         return;
     const int target = mode_menu::afterSwipe(ui->offeredModes(), shown->mode, direction == LV_DIR_LEFT ? 1 : -1);
     for (const ModeScreen &entry : MODE_SCREENS) {

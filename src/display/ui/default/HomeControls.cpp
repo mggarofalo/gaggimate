@@ -1,5 +1,8 @@
 #include "HomeControls.h"
 
+#include <display/core/Controller.h>
+#include <display/main.h>
+#include <display/ui/default/DefaultUI.h>
 #include <display/ui/default/eez/actions.h>
 #include <display/ui/default/eez/images.h>
 #include <display/ui/default/eez/screens.h>
@@ -9,24 +12,29 @@ namespace home_controls {
 
 namespace {
 
-// What a button shows and calls. A control with no action gets no button (Flush, until the flush caution exists).
+// Flush asks first: the caution about the drip tray and the portafilter (openspec/specs/flush-from-confirm).
+void askFlush(lv_event_t *) { controller.getUI()->askFlush(); }
+
+// What a button shows and calls, and the caption under it, if any.
 struct Spec {
     Control control;
     const lv_img_dsc_t *image;
     void (*action)(lv_event_t *);
+    const char *caption;
 };
 
 const Spec SPECS[] = {
-    {Control::Profile, &img_dropdown_bar_40x40, action_on_profile_select},
-    {Control::Adjust, &img_settings_40x40, action_on_profile_settings},
-    {Control::Standby, &img_power_40x40, action_on_standby},
-    {Control::Flush, &img_raindrops_filled_20x20, nullptr},
+    {Control::Profile, &img_dropdown_bar_40x40, action_on_profile_select, nullptr},
+    {Control::Adjust, &img_settings_40x40, action_on_profile_settings, nullptr},
+    {Control::Standby, &img_power_40x40, action_on_standby, nullptr},
+    {Control::Flush, &img_raindrops_filled_20x20, askFlush, "Flush"},
 };
 
 constexpr lv_opa_t OFF_OPA = LV_OPA_30;
 
 lv_obj_t *root = nullptr; // transparent, takes no touches; everything else is its child
 lv_obj_t *buttons[CONTROL_COUNT] = {};
+lv_obj_t *captions[CONTROL_COUNT] = {};
 lv_obj_t *dotObjects[mode_menu::MAX_MODES] = {};
 int builtDots = 0;
 uint32_t builtTheme = 0;
@@ -42,6 +50,8 @@ void onRootDeleted(lv_event_t *) {
     root = nullptr;
     for (lv_obj_t *&button : buttons)
         button = nullptr;
+    for (lv_obj_t *&caption : captions)
+        caption = nullptr;
     for (lv_obj_t *&dot : dotObjects)
         dot = nullptr;
     builtDots = 0;
@@ -75,6 +85,15 @@ void makeButton(const Spec &spec) {
     lv_obj_set_style_img_recolor_opa(glyph, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_center(glyph);
     buttons[static_cast<int>(spec.control)] = button;
+    if (spec.caption != nullptr) {
+        lv_obj_t *caption = lv_label_create(root);
+        lv_obj_set_style_text_font(caption, &lv_font_montserrat_14, LV_PART_MAIN);
+        lv_label_set_text_static(caption, spec.caption);
+        lv_obj_update_layout(caption);
+        const Point at = captionCentre(spec.control);
+        lv_obj_set_pos(caption, at.x - lv_obj_get_width(caption) / 2, at.y - lv_obj_get_height(caption) / 2);
+        captions[static_cast<int>(spec.control)] = caption;
+    }
 }
 
 void build(lv_obj_t *screen, int dotCount) {
@@ -86,17 +105,23 @@ void build(lv_obj_t *screen, int dotCount) {
     lv_obj_set_pos(root, 0, 0);
     lv_obj_clear_flag(root, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(root, onRootDeleted, LV_EVENT_DELETE, nullptr);
-    for (const Spec &spec : SPECS) {
-        if (spec.action != nullptr)
-            makeButton(spec);
-    }
+    for (const Spec &spec : SPECS)
+        makeButton(spec);
     for (int i = 0; i < dotCount; i++)
         dotObjects[i] = makeDisc(root, dotCentre(i, dotCount), DOT_RADIUS + 1);
     builtDots = dotCount;
     builtTheme = eez_flow_get_selected_theme_index();
 }
 
-void applyLook(lv_obj_t *button, Look look) {
+void applyLook(lv_obj_t *button, lv_obj_t *caption, Look look) {
+    if (caption != nullptr) {
+        if (look == Look::Hidden)
+            lv_obj_add_flag(caption, LV_OBJ_FLAG_HIDDEN);
+        else
+            lv_obj_clear_flag(caption, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_style_text_color(caption, look == Look::Amber ? amberColor() : lv_color_hex(themeColor(3)), LV_PART_MAIN);
+        lv_obj_set_style_opa(caption, isLive(look) ? LV_OPA_COVER : OFF_OPA, LV_PART_MAIN);
+    }
     if (look == Look::Hidden) {
         lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
         return;
@@ -154,7 +179,7 @@ void update(const State &state, const mode_menu::Modes &pages) {
         const int index = static_cast<int>(spec.control);
         looks[index] = look(spec.control, state);
         if (buttons[index] != nullptr)
-            applyLook(buttons[index], looks[index]);
+            applyLook(buttons[index], captions[index], looks[index]);
     }
     applyDots(dots);
     drawnDots = dots;
