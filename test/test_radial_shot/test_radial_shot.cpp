@@ -24,7 +24,7 @@ std::vector<uint16_t> reference(SIZE *SIZE);
 
 void repaint(const Shot &shot, std::vector<uint16_t> &buffer) {
     fill(buffer.data(), COLOURS.background);
-    paint(buffer.data(), shot, COLOURS, boxOfSlots({0, SLOTS}));
+    paint(buffer.data(), shot, COLOURS, {0, SLOTS});
 }
 
 // The pixel that holds the point at `degrees` clockwise from 12 o'clock and `radius` from the centre.
@@ -387,7 +387,7 @@ void test_a_phase_that_ends_early_moves_the_plan() {
     TEST_ASSERT_EQUAL(MID, at(picture, 60.4, 229)); // the second phase is planned at 10 s
     const SlotRange ahead = shot.phaseChanged(1, 6000);
     TEST_ASSERT_EQUAL(48, ahead.from); // from the head
-    TEST_ASSERT_EQUAL(SLOTS, ahead.to);
+    TEST_ASSERT_EQUAL(336, ahead.to);  // to the 42 s the plan ended at before it moved
     TEST_ASSERT_EQUAL(1, shot.phaseIndex());
     repaint(shot, picture);
     TEST_ASSERT_EQUAL(PRESSURE_GHOST, at(picture, angleOf(shot, 6.0), 186.5)); // 9 bar from 6 s
@@ -440,7 +440,8 @@ void test_phases_past_the_limit_are_left_out() {
     repaint(shot, picture);
     TEST_ASSERT_EQUAL(PRESSURE_GHOST, at(picture, angleOf(shot, 31.0), 150));
     TEST_ASSERT_EQUAL(BACKGROUND, at(picture, angleOf(shot, 33.0), 150));
-    TEST_ASSERT_TRUE(shot.phaseChanged(MAX_PLAN_PHASES + 2, 40000).to == SLOTS); // a phase it does not know: no plan
+    // A phase it does not know: no plan. What changed reaches the pip of the phase that began at 40 s.
+    TEST_ASSERT_EQUAL(322, shot.phaseChanged(MAX_PLAN_PHASES + 2, 40000).to);
     repaint(shot, picture);
     TEST_ASSERT_EQUAL(0, count(picture, PRESSURE_GHOST));
 }
@@ -459,7 +460,7 @@ void test_a_finished_shot_shows_only_what_happened() {
     TEST_ASSERT_EQUAL(MID, at(picture, angleOf(shot, 36.0), 218));
     const SlotRange cleared = shot.finish(); // stopped on weight at 31 s of a planned 40
     TEST_ASSERT_EQUAL(248, cleared.from);
-    TEST_ASSERT_EQUAL(SLOTS, cleared.to);
+    TEST_ASSERT_EQUAL(320, cleared.to);
     repaint(shot, picture);
     TEST_ASSERT_EQUAL(0, count(picture, MID)); // nothing planned is left, on the rim or as a pip
     for (double seconds = 31.0; seconds < 60.0; seconds += 0.25)
@@ -523,7 +524,7 @@ void test_painting_leaves_the_centre_and_the_corners_alone() {
     startNineBar(shot, 28);
     shot.record(20000, reading(9.0f, 2.0f, Controlled::Pressure, 9.0f));
     fill(picture.data(), 999);
-    paint(picture.data(), shot, COLOURS, boxOfSlots({0, SLOTS}));
+    paint(picture.data(), shot, COLOURS, {0, SLOTS});
     int untouched = 0;
     for (int y = 0; y < SIZE; y++) {
         for (int x = 0; x < SIZE; x++) {
@@ -546,13 +547,13 @@ void test_painting_what_changed_equals_painting_everything() {
     const PlanPhase plan[] = {phase(8, Controlled::Flow, 2.0f), phase(20, Controlled::Pressure, 9.0f),
                               phase(12, Controlled::Pressure, 6.0f)};
     fill(picture.data(), COLOURS.background);
-    paint(picture.data(), shot, COLOURS, boxOfSlots(shot.start(plan, 3)));
+    paint(picture.data(), shot, COLOURS, shot.start(plan, 3));
     size_t current = 0;
     int steps = 0, rescales = 0;
     const auto apply = [&](SlotRange changed) {
         if (changed.from == 0 && changed.to == SLOTS)
             rescales++;
-        paint(picture.data(), shot, COLOURS, boxOfSlots(changed));
+        paint(picture.data(), shot, COLOURS, changed);
         repaint(shot, reference);
         steps++;
         TEST_ASSERT_EQUAL_MEMORY(reference.data(), picture.data(), SIZE * SIZE * sizeof(uint16_t));
@@ -572,6 +573,127 @@ void test_painting_what_changed_equals_painting_everything() {
     TEST_ASSERT_EQUAL_UINT32(LONG_PERIOD_MS, shot.periodMs());
     TEST_ASSERT_EQUAL(300, shot.samples());
     TEST_ASSERT_GREATER_THAN(250, steps);
+}
+
+// Paints what an operation says changed into `picture`, which must be up to date, and checks it against a full repaint.
+void paintChanged(const Shot &shot, SlotRange changed) {
+    paint(picture.data(), shot, COLOURS, changed);
+    repaint(shot, reference);
+    TEST_ASSERT_EQUAL_MEMORY(reference.data(), picture.data(), SIZE * SIZE * sizeof(uint16_t));
+}
+
+// The pip at the start of the sample that begins `seconds` into the shot.
+uint16_t pipAt(const Shot &shot, double seconds) {
+    repaint(shot, picture);
+    return at(picture, seconds * 1000.0 * 360.0 / shot.periodMs() + 0.3, 229);
+}
+
+void test_a_phase_that_overruns_leaves_no_pip_where_it_was_planned_to_end() {
+    Shot shot;
+    const PlanPhase plan[] = {phase(10, Controlled::Pressure, 3.0f), phase(20, Controlled::Pressure, 9.0f)};
+    shot.start(plan, 2);
+    TEST_ASSERT_EQUAL(MID, pipAt(shot, 10.0)); // planned
+    shot.record(14000, reading(3.0f, 1.0f, Controlled::Pressure, 3.0f));
+    TEST_ASSERT_EQUAL(BACKGROUND, pipAt(shot, 10.0)); // the head passed it and no phase began there
+    shot.phaseChanged(1, 14000);
+    TEST_ASSERT_EQUAL(MID, pipAt(shot, 14.0)); // began in the sample the head is in
+    shot.record(15000, reading(9.0f, 1.0f, Controlled::Pressure, 9.0f));
+    TEST_ASSERT_EQUAL(TEXT, pipAt(shot, 0.0));
+    TEST_ASSERT_EQUAL(BACKGROUND, pipAt(shot, 10.0));
+    TEST_ASSERT_EQUAL(TEXT, pipAt(shot, 14.0));
+    shot.finish();
+    TEST_ASSERT_EQUAL(BACKGROUND, pipAt(shot, 10.0));
+    TEST_ASSERT_EQUAL(TEXT, pipAt(shot, 14.0));
+}
+
+void test_a_phase_change_repaints_from_the_head_to_the_plan_s_end_only() {
+    Shot shot;
+    const PlanPhase plan[] = {phase(8, Controlled::Flow, 2.0f), phase(20, Controlled::Pressure, 9.0f)};
+    shot.start(plan, 2);
+    shot.record(6000, reading(1.0f, 2.0f, Controlled::Flow, 2.0f));
+    const SlotRange changed = shot.phaseChanged(1, 6000); // planned to 28 s, now to 26 s
+    TEST_ASSERT_EQUAL(48, changed.from);
+    TEST_ASSERT_EQUAL(224, changed.to);
+    fill(picture.data(), 999);
+    int boxes = 0, area = 0;
+    paint(picture.data(), shot, COLOURS, changed, [&](const Box &box) {
+        boxes++;
+        area += box.width() * box.height();
+    });
+    TEST_ASSERT_EQUAL(2, boxes); // one for each quadrant the range is in
+    TEST_ASSERT_LESS_THAN(2 * 240 * 240, area);
+    for (int y = 0; y < SIZE; y++) {
+        for (int x = 0; x < SIZE; x++) {
+            const int dx2 = 2 * (x - CENTRE) + 1, dy2 = 2 * (y - CENTRE) + 1;
+            const int d2 = dx2 * dx2 + dy2 * dy2;
+            const bool dial = d2 >= 4 * DIAL_INNER * DIAL_INNER && d2 < 4 * DIAL_OUTER * DIAL_OUTER;
+            const int slot = slotOf(dx2, dy2);
+            TEST_ASSERT_EQUAL(dial && slot >= 48 && slot < 224, picture[y * SIZE + x] != 999);
+        }
+    }
+}
+
+void test_the_end_repaints_from_the_head_to_the_plan_s_end_only() {
+    Shot shot;
+    startNineBar(shot, 28);
+    shot.record(6000, reading(9.0f, 2.0f, Controlled::Pressure, 9.0f));
+    const SlotRange changed = shot.finish();
+    TEST_ASSERT_EQUAL(48, changed.from);
+    TEST_ASSERT_EQUAL(224, changed.to);
+}
+
+void test_a_phase_change_seen_after_the_head_passed_it_paints_its_pip() {
+    Shot shot;
+    const PlanPhase plan[] = {phase(8, Controlled::Flow, 2.0f), phase(20, Controlled::Pressure, 9.0f)};
+    fill(picture.data(), COLOURS.background);
+    paintChanged(shot, shot.start(plan, 2));
+    paintChanged(shot, shot.record(8000, reading(1.0f, 2.0f, Controlled::Flow, 2.0f)));
+    const SlotRange changed = shot.phaseChanged(1, 6000);
+    TEST_ASSERT_EQUAL(48, changed.from);
+    paintChanged(shot, changed);
+    TEST_ASSERT_EQUAL(TEXT, at(picture, 36.3, 229));
+}
+
+void test_a_rescale_a_phase_change_and_the_end_in_one_pass() {
+    Shot shot;
+    const PlanPhase plan[] = {phase(30, Controlled::Pressure, 3.0f), phase(25, Controlled::Pressure, 9.0f)};
+    fill(picture.data(), COLOURS.background);
+    paintChanged(shot, shot.start(plan, 2));
+    paintChanged(shot, shot.record(59900, reading(3.0f, 1.0f, Controlled::Pressure, 3.0f)));
+    TEST_ASSERT_EQUAL_UINT32(BASE_PERIOD_MS, shot.periodMs());
+    paintChanged(shot, shot.phaseChanged(1, 60200)); // past the 60 s dial's end
+    paintChanged(shot, shot.record(60300, reading(9.0f, 1.0f, Controlled::Pressure, 9.0f)));
+    TEST_ASSERT_EQUAL_UINT32(LONG_PERIOD_MS, shot.periodMs());
+    TEST_ASSERT_EQUAL(PRESSURE_GHOST, at(picture, angleOf(shot, 80.0), 186.5));
+    paintChanged(shot, shot.finish());
+    TEST_ASSERT_EQUAL(0, count(picture, PRESSURE_GHOST));
+    TEST_ASSERT_EQUAL(TEXT, at(picture, 60.0 * 3.0 + 0.3, 229)); // the second phase began in the sample at 60 s
+}
+
+void test_a_shot_that_ends_as_it_starts_has_nothing_planned_left() {
+    Shot shot;
+    const PlanPhase plan[] = {phase(8, Controlled::Flow, 2.0f), phase(20, Controlled::Pressure, 9.0f)};
+    fill(picture.data(), COLOURS.background);
+    paintChanged(shot, shot.start(plan, 2));
+    TEST_ASSERT_GREATER_THAN(0, count(picture, PRESSURE_GHOST));
+    paintChanged(shot, shot.finish());
+    TEST_ASSERT_EQUAL(0, count(picture, PRESSURE_GHOST));
+    TEST_ASSERT_EQUAL(0, count(picture, FLOW_GHOST));
+    TEST_ASSERT_EQUAL(0, count(picture, MID));
+    TEST_ASSERT_EQUAL(0, count(picture, TEXT));
+}
+
+void test_past_the_dial_s_end_the_numbers_still_follow_the_shot() {
+    Shot shot;
+    shot.start(nullptr, 0);
+    shot.record(120000, reading(9.0f, 2.0f));
+    TEST_ASSERT_EQUAL(MAX_SAMPLES, shot.samples());
+    TEST_ASSERT_TRUE(shot.record(125000, reading(11.0f, 4.0f)).empty()); // nothing more to draw
+    TEST_ASSERT_EQUAL(MAX_SAMPLES, shot.samples());
+    TEST_ASSERT_EQUAL_FLOAT(11.0f, shot.peakPressure());
+    TEST_ASSERT_FLOAT_WITHIN(0.001f, (480 * 2.0f + 20 * 4.0f) / 500.0f, shot.averageFlow());
+    TEST_ASSERT_TRUE(shot.phaseChanged(1, 126000).empty());
+    TEST_ASSERT_TRUE(shot.finish().empty());
 }
 
 // --- Colours and the scripted puck ----------------------------------------------------------------------------------
@@ -671,6 +793,13 @@ int main(int, char **) {
     RUN_TEST(test_the_120_s_dial_has_twenty_four_gaps);
     RUN_TEST(test_painting_leaves_the_centre_and_the_corners_alone);
     RUN_TEST(test_painting_what_changed_equals_painting_everything);
+    RUN_TEST(test_a_phase_that_overruns_leaves_no_pip_where_it_was_planned_to_end);
+    RUN_TEST(test_a_phase_change_repaints_from_the_head_to_the_plan_s_end_only);
+    RUN_TEST(test_the_end_repaints_from_the_head_to_the_plan_s_end_only);
+    RUN_TEST(test_a_phase_change_seen_after_the_head_passed_it_paints_its_pip);
+    RUN_TEST(test_a_rescale_a_phase_change_and_the_end_in_one_pass);
+    RUN_TEST(test_a_shot_that_ends_as_it_starts_has_nothing_planned_left);
+    RUN_TEST(test_past_the_dial_s_end_the_numbers_still_follow_the_shot);
     RUN_TEST(test_mixing_gives_the_dark_theme_s_dim_colours);
     RUN_TEST(test_the_scripted_puck_follows_the_target);
     RUN_TEST(test_numbers_have_one_decimal_place);

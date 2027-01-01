@@ -10,8 +10,8 @@
 //
 // The dial is a stopwatch face. Time is the angle, clockwise from 12 o'clock, over 480 slots of 0.75 degrees. Pump flow
 // and pressure are two rings filled outward from their inner radius; the plan is a dim track in the same ring. Every
-// pixel of the dial has exactly one colour rule (Shot::colourAt), so a sample is painted by painting its bounding box
-// and a full repaint is the same loop over the whole dial: the two cannot disagree.
+// pixel of the dial has exactly one colour rule (Shot::colourAt), so a sample is painted by painting its slots and a
+// full repaint is the same loop over every slot: the two cannot disagree.
 namespace radial_shot {
 
 constexpr int SIZE = 480; // the view is SIZE by SIZE pixels
@@ -217,6 +217,7 @@ class Shot {
             total += plan[i].durationMs;
         }
         recorded = 0;
+        measured = 0;
         period = total > BASE_PERIOD_MS ? LONG_PERIOD_MS : BASE_PERIOD_MS;
         active = true;
         phase = 0;
@@ -228,29 +229,38 @@ class Shot {
         return all();
     }
 
-    // The profile moved to phase `index`, which began `startedMs` into the shot: the plan ahead moves with it.
+    // The profile moved to phase `index`, which began `startedMs` into the shot: the plan ahead moves with it. Only the
+    // dial from the head to where the old or the new plan ends is redrawn.
     SlotRange phaseChanged(size_t index, uint32_t startedMs) {
         if (!active)
             return {};
+        const int before = aheadExtent();
         phase = index;
         phaseStartMs = startedMs;
         layPlanAhead();
-        const int began = static_cast<int>(startedMs / SAMPLE_MS);
-        if (began < MAX_SAMPLES)
+        const uint32_t began = startedMs / SAMPLE_MS;
+        if (began < static_cast<uint32_t>(MAX_SAMPLES))
             cells[began].flags |= PHASE_START;
-        const int first = began < recorded ? began : recorded;
-        return {first * slotsPerSample(), SLOTS};
+        const int after = aheadExtent();
+        const int first = began < static_cast<uint32_t>(recorded) ? static_cast<int>(began) : recorded;
+        return onDial(first, before > after ? before : after);
     }
 
     // Records every sample that has ended by `elapsedMs` and is not recorded yet, all with this reading, so a late
-    // pass cannot stretch or shorten the trace. Returns what to redraw.
+    // pass cannot stretch or shorten the trace. Returns what to redraw. Past the dial's 120 s nothing more is drawn,
+    // but the peak and the average still follow the shot.
     SlotRange record(uint32_t elapsedMs, const Reading &reading) {
         if (!active)
             return {};
-        uint32_t ended = elapsedMs / SAMPLE_MS;
-        if (ended > static_cast<uint32_t>(MAX_SAMPLES))
-            ended = MAX_SAMPLES;
-        const int target = static_cast<int>(ended);
+        const uint32_t ended = elapsedMs / SAMPLE_MS;
+        if (ended <= measured)
+            return {};
+        if (reading.pressure > peak)
+            peak = reading.pressure;
+        if (reading.flow > 0.0f)
+            flowSum += reading.flow * static_cast<float>(ended - measured);
+        measured = ended;
+        const int target = ended > static_cast<uint32_t>(MAX_SAMPLES) ? MAX_SAMPLES : static_cast<int>(ended);
         if (target <= recorded)
             return {};
         const bool rescale = period == BASE_PERIOD_MS && target > static_cast<int>(BASE_PERIOD_MS / SAMPLE_MS);
@@ -264,14 +274,11 @@ class Shot {
             cell.flowTarget = reading.controlled == Controlled::Flow ? targetRadius(Controlled::Flow, reading.target) : 0;
             cell.pressureTarget =
                 reading.controlled == Controlled::Pressure ? targetRadius(Controlled::Pressure, reading.target) : 0;
-            if (reading.pressure > peak)
-                peak = reading.pressure;
-            if (reading.flow > 0.0f)
-                flowSum += reading.flow;
+            cell.flags &= static_cast<uint8_t>(~PHASE_PLANNED); // a phase planned here did not begin here
         }
         if (plannedEnd < recorded)
             plannedEnd = recorded;
-        return rescale ? all() : SlotRange{first * slotsPerSample(), recorded * slotsPerSample()};
+        return rescale ? all() : onDial(first, recorded);
     }
 
     // The shot ended: the plan ahead of the head goes, the rest stays as it is.
@@ -279,10 +286,11 @@ class Shot {
         if (!active)
             return {};
         active = false;
+        const int before = aheadExtent();
         for (int i = recorded; i < MAX_SAMPLES; i++)
             cells[i] = Cell{};
         plannedEnd = recorded;
-        return {recorded * slotsPerSample(), SLOTS};
+        return onDial(recorded, before);
     }
 
     bool running() const { return active; }
@@ -291,7 +299,7 @@ class Shot {
     int slotsPerSample() const { return period == BASE_PERIOD_MS ? 2 : 1; }
     size_t phaseIndex() const { return phase; }
     float peakPressure() const { return peak; }
-    float averageFlow() const { return recorded > 0 ? flowSum / static_cast<float>(recorded) : 0.0f; }
+    float averageFlow() const { return measured > 0 ? flowSum / static_cast<float>(measured) : 0.0f; }
 
     // The colour of a dial pixel in `slot` at distance r from the centre, given as (4 r)^2. Only for
     // DIAL_INNER <= r < DIAL_OUTER.
@@ -328,13 +336,16 @@ class Shot {
         }
         if (q < square(4 * PIP_INNER))
             return palette.background;
-        if ((cell.flags & PHASE_START) != 0 && slot % per == 0)
-            return have ? palette.text : palette.mid;
-        return palette.background;
+        if (slot % per != 0)
+            return palette.background;
+        if ((cell.flags & PHASE_START) != 0)
+            return have ? palette.text : palette.mid; // a phase that began in a sample the head has not passed yet
+        return (cell.flags & PHASE_PLANNED) != 0 && !have ? palette.mid : palette.background;
     }
 
   private:
-    static constexpr uint8_t PHASE_START = 1;
+    static constexpr uint8_t PHASE_START = 1;   // a phase began in this sample
+    static constexpr uint8_t PHASE_PLANNED = 2; // a later phase is planned to begin in it
 
     // Radii are kept in quarter pixels; 0 means nothing to draw. A recorded sample holds what was measured and the
     // target applied; a sample ahead of the head holds the plan.
@@ -347,6 +358,23 @@ class Shot {
     };
 
     static SlotRange all() { return {0, SLOTS}; }
+
+    // The slots of samples from..to-1 on the current dial, which may end before the samples do.
+    SlotRange onDial(int from, int to) const {
+        const int per = slotsPerSample();
+        return {from * per, to * per > SLOTS ? SLOTS : to * per};
+    }
+
+    // One past the last sample ahead of the head that has anything drawn in it: the plan's end, or a pip past it.
+    int aheadExtent() const {
+        int extent = plannedEnd > recorded ? plannedEnd : recorded;
+        for (int i = MAX_SAMPLES - 1; i >= extent; i--) {
+            const Cell &cell = cells[i];
+            if (cell.flags != 0 || cell.flowTarget != 0 || cell.pressureTarget != 0)
+                return i + 1;
+        }
+        return extent;
+    }
 
     static uint16_t radius(int base, int pxPerUnit, int max, float value) {
         if (!(value > 0.0f)) // also a value that is not a number
@@ -374,7 +402,7 @@ class Shot {
             const uint32_t ends = begins + plan[k].durationMs;
             int from = static_cast<int>(begins / SAMPLE_MS);
             if (k > phase && from >= recorded && from < MAX_SAMPLES)
-                cells[from].flags |= PHASE_START;
+                cells[from].flags |= PHASE_PLANNED;
             if (from < recorded)
                 from = recorded;
             const uint32_t last = ends / SAMPLE_MS;
@@ -400,8 +428,9 @@ class Shot {
     size_t phase = 0;
     uint32_t phaseStartMs = 0;
     uint32_t period = BASE_PERIOD_MS;
-    int recorded = 0;   // samples recorded; the head is after the last of them
-    int plannedEnd = 0; // samples below this index are inside the plan
+    int recorded = 0;      // samples recorded; the head is after the last of them
+    uint32_t measured = 0; // samples the peak and the average cover: the same, and those past the dial's end
+    int plannedEnd = 0;    // samples below this index are inside the plan
     bool active = false;
     float peak = 0.0f;
     float flowSum = 0.0f;
@@ -413,10 +442,11 @@ inline void fill(uint16_t *buffer, uint16_t colour) {
         buffer[i] = colour;
 }
 
-// Gives every dial pixel inside the box its colour. Pixels outside the dial are not touched.
-inline void paint(uint16_t *buffer, const Shot &shot, const Palette &palette, const Box &box) {
-    if (box.empty())
-        return;
+namespace detail {
+
+// Gives every dial pixel of the slots its colour and returns the box it looked through.
+inline Box paintSlots(uint16_t *buffer, const Shot &shot, const Palette &palette, SlotRange slots) {
+    const Box box = boxOfSlots(slots);
     const int32_t inner = 4 * DIAL_INNER * DIAL_INNER;
     const int32_t outer = 4 * DIAL_OUTER * DIAL_OUTER;
     for (int y = box.y1; y <= box.y2; y++) {
@@ -427,9 +457,35 @@ inline void paint(uint16_t *buffer, const Shot &shot, const Palette &palette, co
             const int32_t d2 = dx2 * dx2 + dy2 * dy2; // (2 r)^2
             if (d2 < inner || d2 >= outer)
                 continue;
-            row[x] = shot.colourAt(slotOf(dx2, dy2), 4 * d2, palette);
+            const int slot = slotOf(dx2, dy2);
+            if (slot >= slots.from && slot < slots.to)
+                row[x] = shot.colourAt(slot, 4 * d2, palette);
         }
     }
+    return box;
+}
+
+} // namespace detail
+
+// Gives every dial pixel of the slots its colour, and touches nothing else: not the other slots, not the centre. The
+// slots are painted a quadrant at a time, because the box of a range that crosses an axis holds most of the dial;
+// `painted` is called with the box of each part, which is what has to reach the screen.
+template <typename Painted>
+void paint(uint16_t *buffer, const Shot &shot, const Palette &palette, SlotRange slots, Painted painted) {
+    if (slots.from < 0)
+        slots.from = 0;
+    if (slots.to > SLOTS)
+        slots.to = SLOTS;
+    while (!slots.empty()) {
+        const int quadrantEnd = (slots.from / QUADRANT_SLOTS + 1) * QUADRANT_SLOTS;
+        const SlotRange part{slots.from, slots.to < quadrantEnd ? slots.to : quadrantEnd};
+        painted(detail::paintSlots(buffer, shot, palette, part));
+        slots.from = part.to;
+    }
+}
+
+inline void paint(uint16_t *buffer, const Shot &shot, const Palette &palette, SlotRange slots) {
+    paint(buffer, shot, palette, slots, [](const Box &) {});
 }
 
 // The numbers in the centre, written without printf: the UI task's stack is small and these run on every pass.

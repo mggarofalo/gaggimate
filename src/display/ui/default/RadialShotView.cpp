@@ -25,7 +25,10 @@ static_assert(sizeof(lv_color_t) == sizeof(uint16_t), "the view's buffer is one 
 constexpr char LOG_TAG[] = "RadialShotView";
 constexpr uint32_t LIGHT_THEME_FLOW = 0x0a8f5e; // the theme's progress green cannot be seen on white
 constexpr lv_coord_t CONTROL_EXTRA = 16;        // the stop control's touch area reaches this far past its 40x40 image
-constexpr unsigned long SLOW_PAINT_MS = 20;     // a paint that takes longer is logged
+// A brew first seen later than this is not taken: the samples the view did not see would be drawn with the first
+// reading it took. The generated screen shows such a brew. An idle display renders every 2.5 s, so a brew started
+// from the web UI can be first seen that late.
+constexpr unsigned long LATE_START_MS = 3000;
 
 // The shot and its picture: allocated once in PSRAM the first time the view shows, and kept.
 struct Store {
@@ -49,15 +52,24 @@ lv_obj_t *control = nullptr;
 Palette palette;
 int paletteTheme = -1; // the theme the buffer was last painted in
 
-bool haveShot = false;           // the model holds a shot
-unsigned long shotStarted = 0;   // that shot's BrewProcess::processStarted
+bool haveShot = false;           // the model holds the brew the status screen is about, from its start
+unsigned long shotStarted = 0;   // that brew's BrewProcess::processStarted
 unsigned long shotElapsedMs = 0; // for the timer; stops when the shot ends
 Reading lastReading;             // for the numbers while the shot runs
 bool brewActive = false;         // the stop control is the pause while true
 PlanPhase planScratch[MAX_PLAN_PHASES];
 
+// The numbers' text. The labels show these buffers (lv_label_set_text_static), so a number that changes allocates
+// nothing.
+constexpr char BAR[] = "bar", PEAK[] = "peak", ML_PER_S[] = "ml/s", AVERAGE[] = "avg";
+char pressureText[8] = "";
+char flowText[8] = "";
+char timerText[8] = "";
+
 #ifdef GM_SHOT_VIEW_DEMO
 ScriptedPuck demoPuck; // bench builds: see the header of ScriptedPuck
+// Bench builds also time the painting, and log it once when a shot ends. Other builds do not log on these paths.
+unsigned long repaints = 0, repaintMs = 0, slowestRepaintMs = 0;
 #endif
 
 uint32_t themeRgb(int theme, int slot) { return theme_colors[theme][slot] & 0xffffff; }
@@ -87,29 +99,41 @@ void setHidden(lv_obj_t *object, bool hidden) {
         lv_obj_clear_flag(object, LV_OBJ_FLAG_HIDDEN);
 }
 
-void setText(lv_obj_t *label, const char *text) {
-    if (strcmp(lv_label_get_text(label), text) != 0)
-        lv_label_set_text(label, text);
+void setNumber(lv_obj_t *label, char *shown, const char *text) {
+    if (strcmp(shown, text) == 0)
+        return;
+    strcpy(shown, text);
+    lv_label_set_text_static(label, shown); // the same buffer: this makes the label measure and draw it again
 }
 
-// Paints what changed into the buffer and tells LVGL which part of the view to copy to the screen again.
+void setCaption(lv_obj_t *label, const char *literal) {
+    if (lv_label_get_text(label) != literal)
+        lv_label_set_text_static(label, literal);
+}
+
+// Paints what changed into the buffer and tells LVGL which parts of the view to copy to the screen again.
 void redraw(SlotRange changed) {
     if (changed.empty())
         return;
-    const Box box = boxOfSlots(changed);
+#ifdef GM_SHOT_VIEW_DEMO
     const unsigned long before = millis();
-    paint(store->pixels, store->shot, palette, box);
+#endif
+    paint(store->pixels, store->shot, palette, changed, [](const Box &box) {
+        if (canvas == nullptr)
+            return;
+        lv_area_t area;
+        area.x1 = static_cast<lv_coord_t>(box.x1);
+        area.y1 = static_cast<lv_coord_t>(box.y1);
+        area.x2 = static_cast<lv_coord_t>(box.x2);
+        area.y2 = static_cast<lv_coord_t>(box.y2);
+        lv_obj_invalidate_area(canvas, &area); // the view is at the screen's origin; a hidden view invalidates nothing
+    });
+#ifdef GM_SHOT_VIEW_DEMO
     const unsigned long took = millis() - before;
-    if (took >= SLOW_PAINT_MS)
-        ESP_LOGI(LOG_TAG, "Painted %d by %d pixels in %lu ms", box.width(), box.height(), took);
-    if (canvas == nullptr)
-        return;
-    lv_area_t area;
-    area.x1 = static_cast<lv_coord_t>(box.x1);
-    area.y1 = static_cast<lv_coord_t>(box.y1);
-    area.x2 = static_cast<lv_coord_t>(box.x2);
-    area.y2 = static_cast<lv_coord_t>(box.y2);
-    lv_obj_invalidate_area(canvas, &area); // the view is at the screen's origin; a hidden view invalidates nothing
+    repaints++;
+    repaintMs += took;
+    slowestRepaintMs = took > slowestRepaintMs ? took : slowestRepaintMs;
+#endif
 }
 
 // The view's labels and control in the current theme's colours.
@@ -156,13 +180,13 @@ void onDeleted(lv_event_t *) { // the generated code deleted the status screen, 
     canvas = pressureLabel = pressureCaption = flowLabel = flowCaption = timerLabel = control = nullptr;
 }
 
-// A label of fixed width with its text centred on (CENTRE + dx, CENTRE + dy).
-lv_obj_t *makeLabel(const lv_font_t *font, lv_coord_t width, lv_coord_t dx, lv_coord_t dy) {
+// A label of fixed width that shows `text`, which must outlive it, centred on (CENTRE + dx, CENTRE + dy).
+lv_obj_t *makeLabel(const lv_font_t *font, const char *text, lv_coord_t width, lv_coord_t dx, lv_coord_t dy) {
     lv_obj_t *label = lv_label_create(canvas);
     lv_obj_set_style_text_font(label, font, LV_PART_MAIN);
     lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_set_width(label, width);
-    lv_label_set_text(label, "");
+    lv_label_set_text_static(label, text);
     lv_obj_align(label, LV_ALIGN_CENTER, dx, dy);
     return label;
 }
@@ -194,11 +218,11 @@ void build() {
     lv_obj_add_flag(canvas, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(canvas, onDeleted, LV_EVENT_DELETE, nullptr);
 
-    pressureLabel = makeLabel(&lv_font_montserrat_24, 68, -36, -44);
-    pressureCaption = makeLabel(&lv_font_montserrat_14, 68, -36, -23);
-    flowLabel = makeLabel(&lv_font_montserrat_24, 68, 36, -44);
-    flowCaption = makeLabel(&lv_font_montserrat_14, 68, 36, -23);
-    timerLabel = makeLabel(&lv_font_montserrat_34, 140, 0, 8);
+    pressureLabel = makeLabel(&lv_font_montserrat_24, pressureText, 68, -36, -44);
+    pressureCaption = makeLabel(&lv_font_montserrat_14, BAR, 68, -36, -23);
+    flowLabel = makeLabel(&lv_font_montserrat_24, flowText, 68, 36, -44);
+    flowCaption = makeLabel(&lv_font_montserrat_14, ML_PER_S, 68, 36, -23);
+    timerLabel = makeLabel(&lv_font_montserrat_34, timerText, 140, 0, 8);
 
     control = lv_img_create(canvas);
     lv_img_set_src(control, &img_pause_40x40);
@@ -212,8 +236,24 @@ void build() {
         styleObjects(); // a view built again over a buffer that is already painted
 }
 
-// Starts the model on a new brew: its plan is the profile's phases.
-void startShot(const BrewProcess &brew) {
+// What one pass reads of the brew. It is copied out under the process lock, which the controller's logic and the
+// scale's callback wait for, so that nothing is painted while the lock is held.
+struct Seen {
+    bool brew = false;    // there is a brew, running or the last one
+    bool settled = true;  // false while the brew's profile and its phase index do not agree: keep what is shown
+    bool active = false;  // the brew is running
+    bool fresh = false;   // a brew the model does not hold, seen early enough: planScratch holds its plan
+    size_t planCount = 0; // the phases in planScratch
+    unsigned long started = 0;
+    unsigned long finished = 0;
+    unsigned long phaseStarted = 0;
+    size_t phaseIndex = 0;
+    Controlled controlled = Controlled::None; // what the pump is told to follow now
+    float target = 0.0f;
+};
+
+// The profile's phases as the model's plan, in planScratch.
+size_t copyPlan(const BrewProcess &brew) {
     size_t count = 0;
     for (const Phase &phase : brew.profile.phases) {
         if (count == MAX_PLAN_PHASES)
@@ -227,74 +267,102 @@ void startShot(const BrewProcess &brew) {
         planned.controlled = pressure ? Controlled::Pressure : Controlled::Flow;
         planned.target = pressure ? phase.pumpAdvanced.pressure : phase.pumpAdvanced.flow; // -1: known only at its start
     }
-    haveShot = true;
-    shotStarted = brew.processStarted;
-    shotElapsedMs = 0;
-    lastReading = Reading{};
-#ifdef GM_SHOT_VIEW_DEMO
-    demoPuck.reset();
-#endif
-    redraw(store->shot.start(planScratch, count));
+    return count;
 }
 
-Reading readingOf(const BrewProcess &brew, const Controller &controller, unsigned long elapsedMs) {
-    Reading reading;
-    reading.pressure = controller.getCurrentPressure();
-    reading.flow = controller.getCurrentPumpFlow();
-    if (brew.isAdvancedPump()) {
-        const bool pressure = brew.getPumpTarget() == PumpTarget::PUMP_TARGET_PRESSURE;
-        reading.controlled = pressure ? Controlled::Pressure : Controlled::Flow;
-        reading.target = pressure ? brew.getPumpPressure() : brew.getPumpFlow();
-    }
-#ifdef GM_SHOT_VIEW_DEMO
-    reading = demoPuck.step(reading.controlled, reading.target, static_cast<uint32_t>(elapsedMs));
-#else
-    (void)elapsedMs;
-#endif
-    return reading;
-}
-
-// Brings the model up to date with the brew, as the generated chart's sampling does: on this task, under the process
-// lock, from the controller's current values.
-void follow(Controller &controller) {
+Seen see(Controller &controller) {
+    Seen seen;
     std::lock_guard<std::recursive_mutex> guard(controller.getProcessLock());
     Process *running = controller.getProcess();
     Process *process = running != nullptr ? running : controller.getLastProcess();
-    const BrewProcess *brew =
-        process != nullptr && process->getType() == MODE_BREW ? static_cast<BrewProcess *>(process) : nullptr;
-    brewActive = brew != nullptr && process == running && process->isActive();
-    if (brew != nullptr && (brew->profile.phases.empty() || brew->phaseIndex >= brew->profile.phases.size()))
-        return; // mid-change, as DefaultUI::updateBrewProcess guards: keep what is shown
-    if (brewActive && (!haveShot || brew->processStarted != shotStarted))
-        startShot(*brew);
-    if (!haveShot || !store->shot.running())
+    if (process == nullptr || process->getType() != MODE_BREW)
+        return seen;
+    const BrewProcess &brew = *static_cast<BrewProcess *>(process);
+    seen.brew = true;
+    seen.active = process == running && process->isActive();
+    seen.settled = !brew.profile.phases.empty() && brew.phaseIndex < brew.profile.phases.size();
+    if (!seen.settled)
+        return seen; // mid-change, as DefaultUI::updateBrewProcess guards
+    seen.started = brew.processStarted;
+    seen.finished = brew.finished;
+    seen.phaseStarted = brew.currentPhaseStarted;
+    seen.phaseIndex = brew.phaseIndex;
+    if (brew.isAdvancedPump()) {
+        const bool pressure = brew.getPumpTarget() == PumpTarget::PUMP_TARGET_PRESSURE;
+        seen.controlled = pressure ? Controlled::Pressure : Controlled::Flow;
+        seen.target = pressure ? brew.getPumpPressure() : brew.getPumpFlow();
+    }
+    const bool held = haveShot && seen.started == shotStarted;
+    seen.fresh = !held && seen.active && millis() - seen.started <= LATE_START_MS;
+    if (seen.fresh)
+        seen.planCount = copyPlan(brew);
+    return seen;
+}
+
+// Ends the model's shot, if it is running.
+void endShot() {
+    if (!store->shot.running())
         return;
-    if (brew == nullptr || brew->processStarted != shotStarted) { // stopped and cleared, or replaced unseen
-        redraw(store->shot.finish());
+    redraw(store->shot.finish());
+#ifdef GM_SHOT_VIEW_DEMO
+    ESP_LOGI(LOG_TAG, "Shot ended: %lu repaints took %lu ms, the slowest %lu ms", repaints, repaintMs, slowestRepaintMs);
+#endif
+}
+
+// Brings the model up to date with the brew, as the generated chart's sampling does: on this task, from the
+// controller's current values.
+void follow(Controller &controller) {
+    const Seen seen = see(controller);
+    brewActive = seen.active;
+    if (!seen.settled)
+        return;
+    if (seen.fresh) {
+        haveShot = true;
+        shotStarted = seen.started;
+        shotElapsedMs = 0;
+        lastReading = Reading{};
+#ifdef GM_SHOT_VIEW_DEMO
+        demoPuck.reset();
+        repaints = repaintMs = slowestRepaintMs = 0;
+#endif
+        redraw(store->shot.start(planScratch, seen.planCount));
+    }
+    const bool held = haveShot && seen.brew && seen.started == shotStarted;
+    if (!held) {
+        endShot(); // stopped and cleared, or replaced
+        if (seen.brew)
+            haveShot = false; // a brew the view did not see start: the generated screen shows it
         return;
     }
-    const unsigned long now = brewActive || brew->finished == 0 ? millis() : brew->finished;
-    shotElapsedMs = now - brew->processStarted;
-    if (brewActive && brew->phaseIndex != store->shot.phaseIndex())
-        redraw(
-            store->shot.phaseChanged(brew->phaseIndex, static_cast<uint32_t>(brew->currentPhaseStarted - brew->processStarted)));
-    lastReading = readingOf(*brew, controller, shotElapsedMs);
+    if (!store->shot.running())
+        return;
+    const unsigned long now = seen.active || seen.finished == 0 ? millis() : seen.finished;
+    shotElapsedMs = now - seen.started;
+    if (seen.active && seen.phaseIndex != store->shot.phaseIndex())
+        redraw(store->shot.phaseChanged(seen.phaseIndex, static_cast<uint32_t>(seen.phaseStarted - seen.started)));
+    lastReading.pressure = controller.getCurrentPressure();
+    lastReading.flow = controller.getCurrentPumpFlow();
+    lastReading.controlled = seen.controlled;
+    lastReading.target = seen.target;
+#ifdef GM_SHOT_VIEW_DEMO
+    lastReading = demoPuck.step(seen.controlled, seen.target, static_cast<uint32_t>(shotElapsedMs));
+#endif
     redraw(store->shot.record(static_cast<uint32_t>(shotElapsedMs), lastReading));
-    if (!brewActive)
-        redraw(store->shot.finish());
+    if (!seen.active)
+        endShot();
 }
 
 void refreshNumbers() {
     char text[8];
-    const bool summary = haveShot && !store->shot.running();
+    const bool summary = !store->shot.running();
     formatTenths(summary ? store->shot.peakPressure() : lastReading.pressure, text);
-    setText(pressureLabel, text);
-    setText(pressureCaption, summary ? "peak" : "bar");
+    setNumber(pressureLabel, pressureText, text);
+    setCaption(pressureCaption, summary ? PEAK : BAR);
     formatTenths(summary ? store->shot.averageFlow() : lastReading.flow, text);
-    setText(flowLabel, text);
-    setText(flowCaption, summary ? "avg" : "ml/s");
+    setNumber(flowLabel, flowText, text);
+    setCaption(flowCaption, summary ? AVERAGE : ML_PER_S);
     formatClock(static_cast<uint32_t>(shotElapsedMs), text);
-    setText(timerLabel, text);
+    setNumber(timerLabel, timerText, text);
     const void *image = brewActive ? &img_pause_40x40 : &img_check_40x40;
     if (lv_img_get_src(control) != image)
         lv_img_set_src(control, image);
@@ -309,12 +377,11 @@ void radial_shot_view::update(Controller &controller, bool chartMode) {
     if (store == nullptr)
         return; // the view has never shown: nothing of it exists and nothing is hidden
     followTheme();
-    if (chartMode)
-        follow(controller); // also while another screen is up, so a shot it comes back to is whole
+    follow(controller); // whatever the mode and the screen, so a shot the view comes back to is whole
     if (canvas == nullptr)
         return;
     lv_obj_t *contents = generatedContents();
-    const bool show = wanted && contents != nullptr;
+    const bool show = wanted && contents != nullptr && haveShot;
     setHidden(canvas, !show);
     if (contents != nullptr) {
         setHidden(objects.status_dials, show);
