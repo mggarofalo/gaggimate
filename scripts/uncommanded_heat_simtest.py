@@ -165,7 +165,7 @@ def the_alarm(device, status, shots, started):
           "system state: error 100 with its title", sys_)
     check("commanded off" in sys_["d"] and "steam switch off" in sys_["d"] and "Do not restart" in sys_["d"],
           "and what to do", sys_["d"])
-    check(status.state.get("uh") == {"ack": 0, "w": 0}, "uh: up, not acknowledgeable, no countdown while it heats",
+    check(status.state.get("uh") == {"ack": 0, "w": 0, "u": 0}, "uh: up, not acknowledgeable, no countdown while it heats",
           status.state.get("uh"))
     check(status.state["m"] == 0 and status.state["bd"]["sp"] == 0 and status.state["bd"]["on"] == 0,
           "standby, no setpoint, and the controller's reports still say the heater is off", status.state["bd"])
@@ -228,7 +228,7 @@ def restart(device, status, shots):
     check(answer and answer["success"] is False and answer["reason"] == "notAtRest",
           "an acknowledgement straight after the restart is refused: nothing is known of the boiler yet", answer)
 
-    section("A boiler the display cannot read")
+    section("A boiler the display cannot check")
     took = status.until(lambda state: (state.get("uh") or {}).get("u") == 1, 130)
     check(took is not None and took >= 100, "after two minutes without a reading, and not before", took)
     check(status.state.get("uh") == {"ack": 1, "w": 0, "u": 1}, "the alarm can be acknowledged, marked as not checked",

@@ -70,7 +70,7 @@ export function BoilerFaultBanner() {
             )}
             {ready && view.unread && (
               <span className='text-sm'>
-                The boiler cannot be read. Acknowledge only if it has cooled.
+                The boiler cannot be checked. Acknowledge only if it has cooled.
               </span>
             )}
           </div>

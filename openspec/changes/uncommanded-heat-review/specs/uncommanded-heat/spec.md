@@ -100,12 +100,12 @@ The touch screen SHALL show a boiler fault (the alarm, or the controller's therm
 - **WHEN** the alarm is up and the boiler has been at rest for 30 s
 - **THEN** the panel says "Checking that the boiler has stopped heating: 90 s"
 
-#### Scenario: The boiler cannot be read
+#### Scenario: The boiler cannot be checked
 - **WHEN** the alarm is up and no report has given a temperature sample for 120 s
-- **THEN** the button is enabled and the panel says "The boiler cannot be read. Acknowledge only if it has cooled."
+- **THEN** the button is enabled and the panel says "The boiler cannot be checked. Acknowledge only if it has cooled."
 
 ### Requirement: The status frames carry the alarm
-While the alarm is up the slow `evt:status` frame on `/ws` SHALL carry `sys.c` 100. The fast frame SHALL carry an object `uh` while the alarm is up and not otherwise: `ack`, 1 when the alarm can be acknowledged now; `w`, the seconds until it can be once the boiler is at rest, 0 before that; and `u`, 1 when it can be acknowledged only because the boiler cannot be read.
+While the alarm is up the slow `evt:status` frame on `/ws` SHALL carry `sys.c` 100. The fast frame SHALL carry an object `uh` while the alarm is up and not otherwise: `ack`, 1 when the alarm can be acknowledged now; `w`, the seconds until it can be once the boiler is at rest, 0 before that; and `u`, 1 when it can be acknowledged only because the boiler cannot be checked.
 
 #### Scenario: Alarm up, boiler rising
 - **WHEN** the alarm is up and the boiler is rising
@@ -134,9 +134,9 @@ The web UI SHALL show a boiler fault in a banner on every page whenever the stat
 - **WHEN** the system state is `updating` and the status frame carries `sys.c` 100 with the fault's title and detail
 - **THEN** the banner shows
 
-#### Scenario: The boiler cannot be read
+#### Scenario: The boiler cannot be checked
 - **WHEN** `uh` is `{"ack":1,"w":0,"u":1}`
-- **THEN** the button is enabled and the banner says "The boiler cannot be read. Acknowledge only if it has cooled."
+- **THEN** the button is enabled and the banner says "The boiler cannot be checked. Acknowledge only if it has cooled."
 
 ## ADDED Requirements
 
@@ -180,7 +180,7 @@ When the alarm is up and no report has given a temperature sample for 120 s on e
 
 #### Scenario: Readings return after a long silence
 - **WHEN** no report arrived for 95 s and reports with samples have arrived for 30 s since
-- **THEN** the display does not say the boiler cannot be read, though the rule has no verdict yet
+- **THEN** the display does not say the boiler cannot be checked, though the rule has no verdict yet
 
 #### Scenario: Blind for a month
 - **WHEN** no report has given a sample for 30 days
