@@ -195,6 +195,21 @@ void test_the_heater_on_while_holding_brew_temperature_is_found_within_twenty_fi
     TEST_ASSERT_TRUE(after >= 10.0f && after <= 25.0f);
 }
 
+void test_a_boiler_that_was_cooling_is_found_later() {
+    // A rise is measured from the hottest reading of the last 90 s, so a boiler that was cooling first has to pass
+    // where it was. The machine cools by 0.2 °C/s from brew temperature and 0.4 °C/s from 190 °C.
+    const float cooling[] = {0.2f, 0.4f};
+    const float within[] = {30.0f, 40.0f};
+    for (int i = 0; i < 2; i++) {
+        const float rate = cooling[i];
+        const auto raw = [=](float t) { return t < 150 ? 150.0f - rate * t : 150.0f - rate * 150.0f + (t - 150); };
+        const Found found = replayed(boiler(1000000, 260, raw, off));
+        TEST_ASSERT_TRUE(found.heating);
+        const float after = secondsAfter(found.firstMs, 1000000, 150);
+        TEST_ASSERT_TRUE(after > 20.0f && after <= within[i]);
+    }
+}
+
 void test_a_heater_at_part_power_is_found_by_the_long_lag() {
     // A relay half shorted heats at about half power. The short lag never reaches 8 °C at these rates.
     const float rates[] = {0.35f, 0.45f, 0.6f};
@@ -631,6 +646,7 @@ int main(int, char **) {
     RUN_TEST(test_the_nearest_miss_in_normal_use_is_a_third_of_the_threshold);
     RUN_TEST(test_the_heater_on_in_standby_is_found_within_twenty_seconds);
     RUN_TEST(test_the_heater_on_while_holding_brew_temperature_is_found_within_twenty_five_seconds);
+    RUN_TEST(test_a_boiler_that_was_cooling_is_found_later);
     RUN_TEST(test_a_heater_at_part_power_is_found_by_the_long_lag);
     RUN_TEST(test_a_slow_drift_is_not_found);
     RUN_TEST(test_full_power_from_cold_and_its_coast_are_not_found);
