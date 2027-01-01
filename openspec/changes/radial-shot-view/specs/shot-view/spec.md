@@ -151,11 +151,15 @@ The view SHALL allocate its pixel buffer (480×480 pixels of 16 bits) and its sa
 - **THEN** the same dial is shown again from the kept buffer, without allocating
 
 ### Requirement: The view's redraw is bounded
-The view SHALL draw by writing pixels into its buffer from the UI task's render pass and SHALL NOT draw from an LVGL draw callback. For one new sample it SHALL ask LVGL to redraw no more than the bounding box of that sample's angle between radius 91 and 234, and the number labels whose text changed. It SHALL redraw the whole dial only when a shot starts, when the period changes, when the theme changes, and when the status screen is created again.
+The view SHALL draw by writing pixels into its buffer in the UI task's render pass, never from an LVGL draw callback. For one new sample it SHALL ask LVGL to redraw no more than the bounding box of that sample's angle between radius 91 and 234, and the number labels whose text changed. At a phase change and at the end of a shot it SHALL repaint only the dial ahead of the head. It SHALL repaint the whole dial only when a shot starts, when the period changes and when the theme changes.
 
 #### Scenario: A sample arrives
 - **WHEN** one more sample is recorded during a shot, with no phase change
 - **THEN** the area LVGL is asked to redraw for the dial is one box of at most 12,000 pixels, no longer than 150 pixels in either direction
+
+#### Scenario: A phase change
+- **WHEN** the profile moves to its next phase 6 s into a shot
+- **THEN** the dial is repainted from the angle of 6 s onward, and what was drawn before it is not touched
 
 ### Requirement: The stack monitor reports the UI task
 The line the display writes to its serial log once a minute with the least free stack of named tasks SHALL include the UI task (`DefaultUI::loop`), which runs the view's drawing.
