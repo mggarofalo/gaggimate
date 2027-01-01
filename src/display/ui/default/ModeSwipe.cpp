@@ -23,17 +23,26 @@ const ModeScreen MODE_SCREENS[] = {
     {MODE_GRIND, SCREEN_ID_GRIND_SCREEN, action_on_grind_screen},
 };
 
+const ModeScreen *shownEntry() {
+    const int screen = eez_flow_get_current_screen();
+    for (const ModeScreen &entry : MODE_SCREENS) {
+        if (entry.screen == screen)
+            return &entry;
+    }
+    return nullptr;
+}
+
 } // namespace
+
+int shownModePage() {
+    const ModeScreen *shown = shownEntry();
+    return shown == nullptr ? MODE_STANDBY : shown->mode;
+}
 
 void modeSwipe(lv_event_t *e, lv_dir_t direction) {
     if (direction != LV_DIR_LEFT && direction != LV_DIR_RIGHT)
         return;
-    const int screen = eez_flow_get_current_screen();
-    const ModeScreen *shown = nullptr;
-    for (const ModeScreen &entry : MODE_SCREENS) {
-        if (entry.screen == screen)
-            shown = &entry;
-    }
+    const ModeScreen *shown = shownEntry();
     if (shown == nullptr)
         return;
     DefaultUI *ui = controller.getUI();
