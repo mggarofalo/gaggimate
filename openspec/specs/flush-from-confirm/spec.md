@@ -45,7 +45,7 @@ Choosing "Flush" SHALL start the same flush as the display's other flush control
 - **THEN** it closes on both
 
 ### Requirement: The flush caution can be opened on its own from the brew screen
-The touch screen SHALL have one function, `DefaultUI::askFlush`, that shows the caution about the drip tray and the portafilter by itself, with two answers, back and "Flush", and no start. "Flush" SHALL run the existing flush and close the caution; back SHALL close it and start nothing. Nothing on the fork's screens calls the function yet.
+The touch screen SHALL have one function, `DefaultUI::askFlush`, that shows the caution about the drip tray and the portafilter by itself, with two answers, back and "Flush", and no start. "Flush" SHALL run the existing flush and close the caution; back SHALL close it and start nothing. The brew page's Flush button (`home-controls`) and a hold on the start control call it.
 
 #### Scenario: Asked on the brew screen
 - **WHEN** `askFlush` is called on the brew screen with nothing running
@@ -69,3 +69,14 @@ The caution SHALL open only on the brew screen, with no process running and no c
 #### Scenario: Not on the brew screen
 - **WHEN** `askFlush` is called while another screen shows, or while a process runs
 - **THEN** nothing opens
+
+### Requirement: A hold on start asks before it flushes
+A long press on the brew page's start control SHALL open the flush caution where upstream starts the flush. The flush SHALL start only from the caution's "Flush". With a flush duration of 0 the owner holds the caution's "Flush" for as long as the flush should run.
+
+#### Scenario: Hold on start
+- **WHEN** the brew page is shown with nothing running and the owner holds the start control
+- **THEN** the flush caution is shown and nothing is pumped
+
+#### Scenario: Then Flush
+- **WHEN** the caution was opened by a hold and the owner taps "Flush" more than 700 ms after it opened
+- **THEN** the flush runs
