@@ -89,6 +89,10 @@ msgid "{host} isn't answering. Make sure the machine is on and your phone is on 
 msgstr "{host} 没有响应。请确认咖啡机已开机，并且手机与咖啡机处于同一 Wi-Fi 网络。"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "{label} reminder"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "{label} severity"
 msgstr "{label} 严重程度"
 

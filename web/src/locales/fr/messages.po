@@ -89,6 +89,10 @@ msgid "{host} isn't answering. Make sure the machine is on and your phone is on 
 msgstr "{host} ne répond pas. Vérifiez que la machine est allumée et que votre téléphone est sur le même réseau Wi-Fi."
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "{label} reminder"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "{label} severity"
 msgstr "Gravité {label}"
 
