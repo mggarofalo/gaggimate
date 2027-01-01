@@ -3,8 +3,8 @@
 ### Requirement: A swipe is judged from where the finger landed
 On a mode page a drag SHALL count as a swipe left or right when the finger is first 60 px from where it landed and is then at least twice as far sideways as up or down: wherever it landed, whatever it crossed, however slowly it went. The control it landed on SHALL NOT be clicked or held. Any other drag SHALL change no page. The rule is in `src/display/core/Swipe.h`.
 
-#### Scenario: A short swipe across a control's edge
-- **WHEN** the brew page is shown and the owner drags 70 px left from bare screen across the edge of a control
+#### Scenario: A short swipe
+- **WHEN** the brew page is shown and the owner drags 70 px left from anywhere on it
 - **THEN** the steam page is shown
 
 #### Scenario: A swipe that begins on a button
@@ -16,7 +16,7 @@ On a mode page a drag SHALL count as a swipe left or right when the finger is fi
 - **THEN** the page to the right is shown
 
 #### Scenario: A slow drag
-- **WHEN** the owner drags 120 px left over one and a half seconds
+- **WHEN** the owner drags 120 px left over three seconds
 - **THEN** the page to the right is shown
 
 #### Scenario: A pause on the way
@@ -43,7 +43,7 @@ A swipe up SHALL open the menu as upstream does, and left and right on the profi
 - **THEN** the other shot view is shown and the shot runs on
 
 ### Requirement: Every drag is logged
-The display SHALL write one line to its log, at info level with the tag `Swipe`, for every press that travelled more than a tap may: its displacement from the landing point, how long it lasted, how many samples it had, and what was made of it (the page it changed to, why a swipe was ignored, or why it was no swipe).
+The display SHALL write one line to its log, at info level with the tag `Swipe`, for every press that travelled more than a tap may: its displacement from the landing point, how long it lasted, how many samples it had, the longest time between two of them, and what was made of it (the page it changed to, why a swipe was ignored, or why it was no swipe).
 
 #### Scenario: A swipe that changes page
 - **WHEN** a swipe left on the brew page shows the steam page
