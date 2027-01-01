@@ -26,8 +26,8 @@ uint32_t confirmSince = 0;
 bool ready = false;   // the view last shown could be acknowledged
 std::string drawn[4]; // the texts last set: title, detail, temperature, note
 
-lv_color_t textColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][0]); }
-lv_color_t backgroundColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][1]); }
+lv_color_t textColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][COLOR_ID_NICE_WHITE]); }
+lv_color_t backgroundColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][COLOR_ID_DARK]); }
 
 lv_obj_t *makeLabel(const lv_font_t *font, lv_coord_t width, lv_coord_t y) {
     lv_obj_t *label = lv_label_create(panel);

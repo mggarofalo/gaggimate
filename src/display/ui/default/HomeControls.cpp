@@ -70,9 +70,9 @@ Look looks[CONTROL_COUNT] = {};
 PageIcons drawnPageIcons = NO_PAGE_ICONS; // what the image objects were last given
 
 uint32_t themeColor(int index) { return theme_colors[eez_flow_get_selected_theme_index()][index]; }
-lv_color_t textColor() { return lv_color_hex(themeColor(0)); }
-lv_color_t backgroundColor() { return lv_color_hex(themeColor(1)); }
-lv_color_t amberColor() { return lv_color_hex(themeColor(8)); }
+lv_color_t textColor() { return lv_color_hex(themeColor(COLOR_ID_NICE_WHITE)); }
+lv_color_t backgroundColor() { return lv_color_hex(themeColor(COLOR_ID_DARK)); }
+lv_color_t amberColor() { return lv_color_hex(themeColor(COLOR_ID_WARNING)); }
 
 void onRootDeleted(lv_event_t *) {
     root = nullptr;
@@ -104,9 +104,9 @@ lv_obj_t *makeDisc(lv_obj_t *parent, Point at, int radius) {
 
 void makeButton(const Spec &spec) {
     lv_obj_t *button = makeDisc(root, centre(spec.control), BUTTON_RADIUS);
-    lv_obj_set_style_bg_color(button, lv_color_hex(themeColor(9)), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(button, lv_color_hex(themeColor(COLOR_ID_CARD_SHADE)), LV_PART_MAIN);
     lv_obj_set_style_border_width(button, 2, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(button, lv_color_hex(themeColor(10)), LV_PART_MAIN | LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(button, lv_color_hex(themeColor(COLOR_ID_BORDER_SHADE)), LV_PART_MAIN | LV_STATE_PRESSED);
     lv_obj_set_ext_click_area(button, TARGET_RADIUS - BUTTON_RADIUS);
     lv_obj_add_event_cb(button, onButtonClicked, LV_EVENT_CLICKED, const_cast<Spec *>(&spec));
     lv_obj_t *glyph = lv_img_create(button);
@@ -157,7 +157,8 @@ void applyLook(lv_obj_t *button, lv_obj_t *caption, Look look) {
             lv_obj_add_flag(caption, LV_OBJ_FLAG_HIDDEN);
         else
             lv_obj_clear_flag(caption, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_style_text_color(caption, look == Look::Amber ? amberColor() : lv_color_hex(themeColor(3)), LV_PART_MAIN);
+        lv_obj_set_style_text_color(caption, look == Look::Amber ? amberColor() : lv_color_hex(themeColor(COLOR_ID_SEMI_DARK)),
+                                    LV_PART_MAIN);
         lv_obj_set_style_opa(caption, isLive(look) ? LV_OPA_COVER : OFF_OPA, LV_PART_MAIN);
     }
     if (look == Look::Hidden) {
@@ -166,7 +167,8 @@ void applyLook(lv_obj_t *button, lv_obj_t *caption, Look look) {
     }
     lv_obj_clear_flag(button, LV_OBJ_FLAG_HIDDEN);
     const lv_color_t ink = look == Look::Amber ? amberColor() : textColor();
-    lv_obj_set_style_border_color(button, look == Look::Amber ? amberColor() : lv_color_hex(themeColor(10)), LV_PART_MAIN);
+    lv_obj_set_style_border_color(button, look == Look::Amber ? amberColor() : lv_color_hex(themeColor(COLOR_ID_BORDER_SHADE)),
+                                  LV_PART_MAIN);
     lv_obj_set_style_img_recolor(lv_obj_get_child(button, 0), ink, LV_PART_MAIN);
     lv_obj_set_style_opa(button, isLive(look) ? LV_OPA_COVER : OFF_OPA, LV_PART_MAIN);
     if (isLive(look))
