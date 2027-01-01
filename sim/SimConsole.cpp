@@ -43,6 +43,7 @@ int swipeFromX = 0, swipeFromY = 0, swipeToX = 0, swipeToY = 0;
 int swipeSteps = 0;
 int swipeStep = 0; // the next move; 0 when no swipe is in progress
 unsigned long swipePauseMs = 0;
+unsigned long swipeHoldMs = 0; // how long the finger stays where the stroke ends before it lifts
 unsigned long swipeNextAt = 0;
 
 void reply(const std::string &text) {
@@ -232,7 +233,8 @@ std::string touchState() {
         return "{\"count\":0}";
     return "{\"count\":" + std::to_string(drag.count) + ",\"verdict\":\"" + drag.verdict + "\",\"made\":\"" + drag.made +
            "\",\"dx\":" + std::to_string(drag.dx) + ",\"dy\":" + std::to_string(drag.dy) + ",\"ms\":" + std::to_string(drag.ms) +
-           ",\"samples\":" + std::to_string(drag.samples) + ",\"gapMs\":" + std::to_string(drag.gapMs) + "}";
+           ",\"samples\":" + std::to_string(drag.samples) + ",\"gapMs\":" + std::to_string(drag.gapMs) +
+           ",\"atLift\":" + (drag.atLift ? "true" : "false") + "}";
 }
 
 void run(const std::string &line) {
@@ -247,8 +249,8 @@ void run(const std::string &line) {
         busyUntil = releaseAt + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "swipe" && !second.empty()) {
-        std::string third, fourth, duration, pause, rest;
-        words >> third >> fourth >> duration >> pause >> rest;
+        std::string third, fourth, duration, pause, rest, hold;
+        words >> third >> fourth >> duration >> pause >> rest >> hold;
         tapX = swipeFromX = atoi(first.c_str());
         tapY = swipeFromY = atoi(second.c_str());
         swipeToX = fourth.empty() ? swipeFromX : atoi(third.c_str());
@@ -256,11 +258,14 @@ void run(const std::string &line) {
         const unsigned long ms = duration.empty() ? SWIPE_MS : strtoul(duration.c_str(), nullptr, 10);
         swipeSteps = ms < SWIPE_STEP_MS ? 1 : static_cast<int>(ms / SWIPE_STEP_MS);
         swipePauseMs = strtoul(pause.c_str(), nullptr, 10);
+        // A stroke that stops and rests before it lifts, unless told otherwise: 0 lifts the finger on its last move, as
+        // a flick does, and no read need ever see it there.
+        swipeHoldMs = hold.empty() ? TAP_HOLD_MS : strtoul(hold.c_str(), nullptr, 10);
         pushMouse(SDL_MOUSEBUTTONDOWN, tapX, tapY);
         swipeStep = 1;
         // LVGL reads the press before the finger moves, which it does after resting where it landed for `rest`.
         swipeNextAt = millis() + 2 * SWIPE_STEP_MS + strtoul(rest.c_str(), nullptr, 10);
-        busyUntil = swipeNextAt + swipeSteps * SWIPE_STEP_MS + swipePauseMs + TAP_HOLD_MS + TAP_SETTLE_MS;
+        busyUntil = swipeNextAt + swipeSteps * SWIPE_STEP_MS + swipePauseMs + swipeHoldMs + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "scale" && !first.empty()) {
         // The simulated Bluetooth scale (keys 0 and 3 to 6 in the window): `off`, or the grams on it.
@@ -404,7 +409,7 @@ void simConsolePoll() {
         SDL_PushEvent(&event);
         if (done) {
             swipeStep = 0;
-            releaseAt = now + TAP_HOLD_MS;
+            releaseAt = now + swipeHoldMs;
         }
     }
     if (releaseAt != 0 && now >= releaseAt) {

@@ -7,7 +7,7 @@ configured, that no swipe reaches Grind once "Alt Relay / SSR2 Function" is None
 then leads to brew, that a drag starting on the start button changes mode without starting anything, that a 70 px
 swipe changes page wherever it begins (each button, the tick ring, the title, a page icon, bare screen) and presses
 nothing, that a slow one and one with a rest on the way do too, that a short, a diagonal and a held drag change
-nothing, that a swipe on standby does nothing (it is not a tap), that one does nothing on the menu, while water runs,
+nothing, what a flick that lifts as it moves does, that a swipe on standby does nothing (it is not a tap), that one does nothing on the menu, while water runs,
 over the brew page's warning confirmation or flush caution and during a shot, that swipe up still opens the menu, and
 that opening it keeps the mode unless something runs (openspec/specs/menu-open). After each drag it reads what the
 display made of it (`touch`, the `Swipe` log line) and at the end that the log has one line for each.
@@ -178,6 +178,32 @@ def main():
             check(state["screen"] == STEAM and not state["active"] and said and ui["flushPrompt"] == 0,
                   f"{name}: the steam page", f"{state} {report} {ui}")
             walk(device, RIGHT, [BREW], "and back")
+
+        section("A flick: the finger lifts on its last move, and no read need see it there")
+        flick = "{} 200 {} 200 {} 0 0 0"  # swipe X1 Y1 X2 Y2 MS, no pause, no rest where it landed or where it ends
+        for _ in range(4):
+            device.console("wait 800")
+            state = swipe(device, flick.format(340, 240, 200))
+            check(state["screen"] == STEAM and not state["active"], "100 px in 0.2 s: the steam page",
+                  f"{state} {touch(device)}")
+            walk(device, RIGHT, [BREW], "and back")
+        for _ in range(4):
+            device.console("wait 800")
+            state = swipe(device, flick.format(340, 300, 100))
+            check(state["screen"] == BREW and not state["active"], "40 px in 0.1 s changes nothing",
+                  f"{state} {touch(device)}")
+        # What depends on when the reads fall is reported, not checked: a 70 px flick is judged at the lift, from
+        # where the finger was heading (swipe::carried), unless its last sample was already 60 px out.
+        shown, at_lift = 0, 0
+        for _ in range(6):
+            device.console("wait 800")
+            state = swipe(device, flick.format(340, 270, 140))
+            if state["screen"] == STEAM:
+                shown += 1
+                at_lift += touch(device)["atLift"]
+                swipe(device, RIGHT)
+        print(f"note 70 px in 0.14 s: the steam page {shown} times of 6, {at_lift} of them judged at the lift")
+        check(modes(device)["screen"] == BREW, "the brew page is shown again")
 
         section("No swipe")
         device.console("wait 800")

@@ -73,7 +73,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | Command | Does |
   |---|---|
   | `tap X Y` | taps the screen at X, Y (0 to 479) |
-  | `swipe X1 Y1 X2 Y2 [MS [PAUSE [REST]]]` | drags a finger from X1, Y1 to X2, Y2 in a fifth of a second, or in MS milliseconds, resting PAUSE milliseconds halfway and REST milliseconds where it landed before it moves |
+  | `swipe X1 Y1 X2 Y2 [MS [PAUSE [REST [HOLD]]]]` | drags a finger from X1, Y1 to X2, Y2 in a fifth of a second, or in MS milliseconds, resting PAUSE milliseconds halfway, REST milliseconds where it landed before it moves and HOLD milliseconds where it ends before it lifts (120 unless given; 0 lifts it on its last move, as a flick does) |
   | `hold X Y MS` | presses at X, Y and lifts after MS milliseconds: 600 is a long press |
   | `wait MS` | holds the next command back |
   | `shot PATH` | writes a BMP of the current frame |
@@ -94,7 +94,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `controller trip` | the mock controller trips without reporting an error, as when its Error frame is lost: only the diagnostics (if on) show it |
   | `modes` | prints the mode, the screen, whether a process is active, and the modes the menu and a left or right swipe offer, as JSON |
   | `hit X Y` | prints what a press at X, Y lands on, as LVGL finds it: the area that takes the press, whether that is the screen itself, and whether the press stays with it when the finger slides off (`pressLock`) |
-  | `touch` | prints the last press that travelled beyond a tap, as the display's `Swipe` log line had it: `count` (how many there have been), `verdict` (left, right, up, down, diagonal or none), `made` (what came of it), `dx`, `dy`, `ms`, `samples` and `gapMs` |
+  | `touch` | prints the last press that travelled beyond a tap, as the display's `Swipe` log line had it: `count` (how many there have been), `verdict` (left, right, up, down, diagonal or none), `made` (what came of it), `dx`, `dy`, `ms`, `samples`, `gapMs` and `atLift` (the direction was given at the lift, from where the finger was heading) |
   | `home` | prints the side buttons and page icons on the mode pages as JSON: which buttons are shown, live and amber and where each is, the page icons in order (`pageIcons`, as modes), where each is (`pageIconAt`), which is the shown page's (`shownPage`), whether they are dim, whether the row lies over no label or image of the page (`pageIconsClear`), and whether the brew page's two generated icons are hidden |
   | `altrelay N` | sets "Alt Relay / SSR2 Function" as the web UI does: 0 none, 1 grind, 2 steam boiler |
   | `nvs fail on` / `off` | makes every write to the simulated NVS fail, or work again |
