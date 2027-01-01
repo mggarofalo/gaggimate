@@ -175,6 +175,16 @@ void test_dots_are_dim_while_something_runs() {
     TEST_ASSERT_TRUE(dots(mode_menu::offered(false, false), running).dim);
 }
 
+// The lit dot is a pixel larger and the brightest; dimmed, both are darker and the lit one still stands out.
+void test_the_lit_dot_is_larger_and_brighter() {
+    TEST_ASSERT_EQUAL_INT(DOT_RADIUS + 1, dotRadius(true));
+    TEST_ASSERT_EQUAL_INT(DOT_RADIUS, dotRadius(false));
+    TEST_ASSERT_EQUAL_INT(255, dotShare(true, false));
+    TEST_ASSERT_EQUAL_INT(90, dotShare(false, false));
+    TEST_ASSERT_EQUAL_INT(140, dotShare(true, true));
+    TEST_ASSERT_EQUAL_INT(45, dotShare(false, true));
+}
+
 void test_dots_are_centred_under_the_title() {
     for (int count = 2; count <= mode_menu::MAX_MODES; count++) {
         TEST_ASSERT_EQUAL_INT(2 * CENTRE, dotCentre(0, count).x + dotCentre(count - 1, count).x);
@@ -206,6 +216,7 @@ int main(int, char **) {
     RUN_TEST(test_two_pages_on_a_dual_boiler);
     RUN_TEST(test_no_dot_is_lit_on_a_page_no_longer_offered);
     RUN_TEST(test_dots_are_dim_while_something_runs);
+    RUN_TEST(test_the_lit_dot_is_larger_and_brighter);
     RUN_TEST(test_dots_are_centred_under_the_title);
     return UNITY_END();
 }
