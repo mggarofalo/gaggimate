@@ -11,7 +11,8 @@
 // is 0.0.0 here, so any real release is an update for it.
 namespace controller_update {
 
-inline bool required(const semver_t &latest, const semver_t &installed) {
+// Whether `latest` is a newer upstream version than `installed`: major.minor.patch only.
+inline bool newerUpstreamVersion(const semver_t &latest, const semver_t &installed) {
     if (latest.major != installed.major) {
         return latest.major > installed.major;
     }
@@ -20,6 +21,8 @@ inline bool required(const semver_t &latest, const semver_t &installed) {
     }
     return latest.patch > installed.patch;
 }
+
+inline bool required(const semver_t &latest, const semver_t &installed) { return newerUpstreamVersion(latest, installed); }
 
 } // namespace controller_update
 
