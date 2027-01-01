@@ -171,8 +171,8 @@ void test_the_coast_after_24_s_of_steam_is_not_found() { assertNormal("steam-24-
 void test_a_thermocouple_being_handled_is_not_found() { assertNormal("thermocouple-handling.csv", 3.0f); }
 void test_three_shots_are_not_found() { assertNormal("three-shots.csv", 2.0f); }
 void test_brew_temperature_held_is_not_found() { assertNormal("brew-held-20-min.csv", 2.0f); }
-// The nearest the normal data come: 2.75 °C, a third of the threshold, and not a ramp.
-void test_the_nearest_miss_in_normal_use_is_a_third_of_the_threshold() { assertNormal("standby-sensor-steps.csv", 3.0f); }
+// The sensor stepping 1.5 °C twice within a minute in standby: 2.75 °C before jumps were taken off, 1 °C since.
+void test_the_sensor_stepping_in_standby_is_not_found() { assertNormal("standby-sensor-steps.csv", 1.5f); }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Synthetic boilers: what was never recorded
@@ -248,11 +248,91 @@ void test_a_step_of_the_sensor_is_not_found() {
     const auto stays = [](float t) { return t < 120.4f ? 60.0f : 72.0f; };
     const Found stayed = replayed(boiler(1000000, 300, stays, off));
     TEST_ASSERT_FALSE(stayed.heating);
-    TEST_ASSERT_TRUE(stayed.largest >= uncommanded_heat::MIN_EXCESS); // only the ramp test stands between
+    TEST_ASSERT_TRUE(stayed.largest <= 2.0f); // of the 12 °C, 2 could be a heater: and it is not a ramp either
     const auto returns = [](float t) { return t >= 120.4f && t < 131 ? 75.0f : 60.0f; };
     TEST_ASSERT_FALSE(replayed(boiler(1000000, 300, returns, off)).heating);
     const auto dips = [](float t) { return t >= 120.4f && t < 150 ? 48.0f : 60.0f; };
     TEST_ASSERT_FALSE(replayed(boiler(1000000, 300, dips, off)).heating);
+}
+
+// At rest at 40 °C, then upward steps that stay: {seconds after the first, °C}.
+static std::function<float(float)> steps(std::initializer_list<std::pair<float, float>> list) {
+    const std::vector<std::pair<float, float>> all(list);
+    return [all](float t) {
+        float raw = 40.0f;
+        for (const auto &step : all)
+            if (t >= 150.4f + step.first)
+                raw += step.second;
+        return raw;
+    };
+}
+
+void test_two_steps_of_the_sensor_are_not_found() {
+    // The ramp test looks at one place half-way back, and a reading on two levels passes it: what was there before,
+    // a step, and a second step. A heater does not move the reading by more than 2 °C in a second, so what a second
+    // rose beyond that is taken off the rise.
+    const std::pair<float, float> sizes[] = {{2, 6}, {4, 4}, {5, 5}, {6, 6}, {6, 2}, {15, 15}};
+    for (const auto &size : sizes) {
+        for (float apart : {2.0f, 5.0f, 8.0f, 12.0f, 20.0f, 30.0f, 40.0f}) {
+            const Found found = replayed(boiler(1000000, 300, steps({{0, size.first}, {apart, size.second}}), off));
+            TEST_ASSERT_FALSE(found.heating);
+            TEST_ASSERT_TRUE(found.largest <= 4.0f); // each step counts for 2 °C at most
+        }
+    }
+}
+
+void test_three_steps_of_the_sensor_are_not_found() {
+    for (float apart : {5.0f, 12.0f, 20.0f}) {
+        const Found found = replayed(boiler(1000000, 300, steps({{0, 3}, {apart, 3}, {2 * apart, 3}}), off));
+        TEST_ASSERT_FALSE(found.heating);
+        TEST_ASSERT_TRUE(found.largest <= 6.0f);
+    }
+}
+
+void test_steps_while_the_boiler_really_heats_do_not_hide_it() {
+    // 1 °C/s with nothing commanded, and the sensor jumps 5 °C on the way: found as soon as without the jump.
+    const auto raw = [](float t) { return t < 120 ? 25.0f : 25.0f + (t - 120) + (t >= 126.4f ? 5.0f : 0.0f); };
+    const Found found = replayed(boiler(1000000, 180, raw, off));
+    TEST_ASSERT_TRUE(found.heating);
+    TEST_ASSERT_TRUE(secondsAfter(found.firstMs, 1000000, 120) <= 20.0f);
+}
+
+void test_a_ramp_has_nothing_taken_off() {
+    // The rates a heater makes: the fault's 1 °C/s, and 1.3 °C/s at full power with the sensor's own 0.25 °C steps.
+    for (float rate : {0.35f, 1.0f, 1.3f}) {
+        Detector detector;
+        const auto raw = [=](float t) { return t < 120 ? 25.0f : 25.0f + std::floor((t - 120) * rate * 4.0f) / 4.0f; };
+        for (const Report &r : boiler(1000000, 180, raw, off)) {
+            if (!detector.add(r))
+                continue;
+            for (const uncommanded_heat::Rise &rise : detector.evidence().lags)
+                TEST_ASSERT_EQUAL_FLOAT(0.0f, rise.jumps);
+        }
+    }
+}
+
+void test_a_boiler_that_heats_faster_than_any_heater_should_is_still_found() {
+    // 4 °C/s, as a boiler with no water in it might: counted at 2 °C/s, so found a little later, not missed.
+    const Found found = replayed(boiler(1000000, 180, ramp(25, 120, 4.0f), off));
+    TEST_ASSERT_TRUE(found.heating);
+    TEST_ASSERT_TRUE(secondsAfter(found.firstMs, 1000000, 120) <= 20.0f);
+}
+
+void test_a_jump_across_seconds_without_a_reading_is_allowed_their_rise() {
+    // 6 s without a report, and the reading 16 °C higher after them. The last second with a reading and the first
+    // one after are 7 s apart: 14 °C could be a heater, 2 °C is a jump.
+    Detector detector;
+    uncommanded_heat::Rise seen;
+    for (const Report &r : boiler(1000000, 200, [](float t) { return t < 150 ? 40.0f : 56.0f; }, off)) {
+        const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
+        if (t >= 144 && t < 150)
+            continue;
+        if (detector.add(r) && t >= 154 && t < 155)
+            seen = detector.evidence().lags[0];
+    }
+    TEST_ASSERT_TRUE(seen.known);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 16.0f, seen.rise);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, seen.jumps);
 }
 
 void test_the_verdict_does_not_depend_on_the_report_rate() {
@@ -756,7 +836,7 @@ int main(int, char **) {
     RUN_TEST(test_a_thermocouple_being_handled_is_not_found);
     RUN_TEST(test_three_shots_are_not_found);
     RUN_TEST(test_brew_temperature_held_is_not_found);
-    RUN_TEST(test_the_nearest_miss_in_normal_use_is_a_third_of_the_threshold);
+    RUN_TEST(test_the_sensor_stepping_in_standby_is_not_found);
     RUN_TEST(test_the_heater_on_in_standby_is_found_within_twenty_seconds);
     RUN_TEST(test_the_heater_on_while_holding_brew_temperature_is_found_within_twenty_five_seconds);
     RUN_TEST(test_a_boiler_that_was_cooling_is_found_later);
@@ -764,6 +844,12 @@ int main(int, char **) {
     RUN_TEST(test_a_slow_drift_is_not_found);
     RUN_TEST(test_full_power_from_cold_and_its_coast_are_not_found);
     RUN_TEST(test_a_step_of_the_sensor_is_not_found);
+    RUN_TEST(test_two_steps_of_the_sensor_are_not_found);
+    RUN_TEST(test_three_steps_of_the_sensor_are_not_found);
+    RUN_TEST(test_steps_while_the_boiler_really_heats_do_not_hide_it);
+    RUN_TEST(test_a_ramp_has_nothing_taken_off);
+    RUN_TEST(test_a_boiler_that_heats_faster_than_any_heater_should_is_still_found);
+    RUN_TEST(test_a_jump_across_seconds_without_a_reading_is_allowed_their_rise);
     RUN_TEST(test_the_verdict_does_not_depend_on_the_report_rate);
     RUN_TEST(test_a_controller_without_diagnostics_is_never_found);
     RUN_TEST(test_a_bench_board_with_no_thermocouple_is_never_found);
