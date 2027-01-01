@@ -58,8 +58,8 @@ void onPanelFlushPressed(lv_event_t *event) {
     panelFlushHandler(event);
 }
 
-lv_color_t textColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][0]); }
-lv_color_t backgroundColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][1]); }
+lv_color_t textColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][COLOR_ID_NICE_WHITE]); }
+lv_color_t backgroundColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][COLOR_ID_DARK]); }
 
 // The outlined "Flush" button, on the buttons' row at `x` from the centre; `onPress` gets `userData`.
 lv_obj_t *buildButton(lv_obj_t *dialog, lv_coord_t x, lv_event_cb_t onPress, void *userData) {

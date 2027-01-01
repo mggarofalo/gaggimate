@@ -84,8 +84,8 @@ void update(lv_obj_t *screen, bool refilling, bool standbyFollows) {
     if (refilling && lv_obj_has_flag(panel, LV_OBJ_FLAG_HIDDEN)) {
         // The theme may have changed since it last showed.
         const int theme = eez_flow_get_selected_theme_index();
-        lv_obj_set_style_bg_color(panel, lv_color_hex(theme_colors[theme][1]), LV_PART_MAIN);
-        lv_obj_set_style_text_color(panel, lv_color_hex(theme_colors[theme][0]), LV_PART_MAIN);
+        lv_obj_set_style_bg_color(panel, lv_color_hex(theme_colors[theme][COLOR_ID_DARK]), LV_PART_MAIN);
+        lv_obj_set_style_text_color(panel, lv_color_hex(theme_colors[theme][COLOR_ID_NICE_WHITE]), LV_PART_MAIN);
     }
     // Hidden, never deleted while its screen lives: deleting an object a finger rests on hands the rest of that press
     // to whatever lies underneath.

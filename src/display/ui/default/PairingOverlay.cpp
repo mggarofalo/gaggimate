@@ -39,8 +39,8 @@ uint32_t noticeSince = 0;
 int confirmCid = 0; // the client whose revoke button reads "Confirm"
 uint32_t confirmSince = 0;
 
-lv_color_t textColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][0]); }
-lv_color_t backgroundColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][1]); }
+lv_color_t textColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][COLOR_ID_NICE_WHITE]); }
+lv_color_t backgroundColor() { return lv_color_hex(theme_colors[eez_flow_get_selected_theme_index()][COLOR_ID_DARK]); }
 
 // The address a client reaches the web server at: on Wi-Fi, or the access point's while in setup mode.
 std::string deviceHost() {
