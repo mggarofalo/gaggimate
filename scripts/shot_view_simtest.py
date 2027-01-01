@@ -4,7 +4,8 @@
 Starts the simulator with a fresh data folder, a pro profile and its console (sim/README.md), pulls simulated shots
 through the real tap path and reads the view's state (`shotview`) and the pixels of screenshots. Checks that progress
 mode is as upstream draws it, that chart mode shows the view and hides the ring gauges and the generated contents,
-that the mode can change while the status screen is open, that the view's stop control stops a shot and its check
+that a brew the view did not see start is left to the generated screen, that the mode can change while the status
+screen is open with no part of the shot lost, that the view's stop control stops a shot and its check
 leaves a finished one, that the picture has the rings, the plan and the rim where the spec puts them, that the light
 theme repaints it, and that error 4 during a shot puts the standby screen up with nothing of the view on it. The spec
 is openspec/specs/shot-view.
@@ -94,6 +95,11 @@ def near(pixel, colour, tolerance=10):
     return all(abs(a - b) <= tolerance for a, b in zip(pixel, want))
 
 
+def ring(image, radius):
+    """How many of 360 points around the circle of this radius are not the dark background."""
+    return sum(not near(image.polar(angle, radius), DARK["background"], 12) for angle in range(360))
+
+
 def view(device):
     return json.loads(device.console("shotview"))
 
@@ -158,8 +164,17 @@ def progress_mode(device, shots):
     image = picture(device, shots, "progress-mode")
     check(near(image.at(*PAUSE_BAR), DARK["text"], 40), "the generated pause button is drawn", image.at(*PAUSE_BAR))
     check(near(image.polar(135, 150), DARK["background"]), "no ring is drawn", image.polar(135, 150))
-    ticks = sum(not near(image.polar(angle, 225), DARK["background"]) for angle in range(200, 340))
-    check(ticks > 30, "the ring gauges are drawn", ticks)
+    check(ring(image, 215) > 100, "the ring gauges are drawn", ring(image, 215))
+
+    section("A brew the view did not see start is left to the generated screen")
+    wait(device, 1500)  # more than 3 s into the brew
+    settings(device, statusDisplayMode=1)
+    state = view(device)
+    check(state["built"] and not state["shown"], "in chart mode the view is built and not shown", state)
+    check(not state["dialsHidden"] and not state["contentsHidden"], "and hides nothing", state)
+    image = picture(device, shots, "late-chart-mode")
+    check(ring(image, 227) > 100, "the generated chart's ring gauges are drawn", ring(image, 227))
+    settings(device, statusDisplayMode=0)
     device.console("tap " + GENERATED_PAUSE)
     check(wait_for(device, lambda: screen(device) == BREW, 5), "the generated pause button stops the brew")
 
@@ -196,7 +211,9 @@ def chart_mode(device, shots):
     check(near(image.polar(200, 218), mix(DARK["text"], DARK["background"], 10)), "and faint past it",
           image.polar(200, 218))
     check(near(image.polar(200, 150), DARK["background"]), "nothing is planned there", image.polar(200, 150))
-    check(near(image.polar(300, 238), DARK["background"]), "the ring gauges are not drawn", image.polar(300, 238))
+    # The generated chart's gauges fill the circle at radius 227, where the view has only its pips.
+    check(ring(image, 227) < 10 and ring(image, 237) == 0, "the ring gauges are not drawn",
+          (ring(image, 227), ring(image, 237)))
 
     section("The mode changes while the status screen is open")
     settings(device, statusDisplayMode=0)
@@ -205,6 +222,11 @@ def chart_mode(device, shots):
     check(not state["dialsHidden"] and not state["contentsHidden"], "and shows what it had hidden", state)
     image = picture(device, shots, "back-to-progress")
     check(near(image.at(*PAUSE_BAR), DARK["text"], 40), "the generated pause button is back", image.at(*PAUSE_BAR))
+    check(ring(image, 215) > 100, "and the ring gauges", ring(image, 215))
+    before = view(device)["samples"]
+    wait(device, 2000)
+    during = view(device)["samples"]
+    check(during - before >= 6, "the shot is recorded while the view is hidden", (before, during))
     settings(device, statusDisplayMode=1)
     state = view(device)
     check(state["shown"] and state["dialsHidden"] and state["contentsHidden"], "chart mode shows the view again", state)
@@ -214,7 +236,9 @@ def chart_mode(device, shots):
     section("The stop control")
     tap_control(device)
     check(wait_for(device, lambda: screen(device) == BREW, 5), "a tap on it stops the brew and returns to the brew screen")
-    check(not view(device)["shown"], "the view is not shown on the brew screen")
+    state = view(device)
+    check(not state["shown"], "the view is not shown on the brew screen", state)
+    check(not state["dialsHidden"] and not state["contentsHidden"], "and nothing is left hidden", state)
 
 
 def themed(device, shots, name, degrees, theme):
@@ -277,6 +301,7 @@ def error_during_a_shot(device, shots):
     wait(device, 600)
     state = view(device)
     check(not state["shown"], "the view is not on the display", state)
+    check(not state["dialsHidden"] and not state["contentsHidden"], "and nothing is left hidden", state)
     check(device.ui()["topLayer"] == 0, "nothing is on the top layer")
     image = picture(device, shots, "error-4")
     empty = all(near(image.polar(angle, radius), DARK["background"])
