@@ -70,6 +70,7 @@ def main():
         device.console("flush ask")
         check(device.ui()["flushPrompt"] == 0, "not on the standby screen")
 
+        time.sleep(0.9)  # as below: the standby screen has only just appeared
         device.console(WAKE)
         check(wait_for(lambda: device.ui()["screen"] == BREW, 5), "the brew screen shows")
 
