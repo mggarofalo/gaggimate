@@ -26,6 +26,25 @@ export function BrewConfirmHost() {
   }, [processActive]);
 
   if (!warnings) return null;
+  // Starts the display's flush, as the dashboard's button does. The stop ends a hold-to-flush and is ignored by a
+  // fixed-length one; the release is caught on the window because this dialog is gone by then.
+  const flush = held => {
+    setWarnings(null);
+    const stop = () => apiService.send({ tp: 'req:flush:stop' });
+    apiService
+      .request({ tp: 'req:flush:start' })
+      .then(() => !held && stop())
+      .catch(() => {});
+    if (held) {
+      const release = () => {
+        window.removeEventListener('pointerup', release);
+        window.removeEventListener('pointercancel', release);
+        stop();
+      };
+      window.addEventListener('pointerup', release);
+      window.addEventListener('pointercancel', release);
+    }
+  };
   return (
     <BrewConfirmModal
       warnings={warnings}
@@ -33,6 +52,7 @@ export function BrewConfirmHost() {
         setWarnings(null);
         apiService.send({ tp: 'req:brew:confirm:cancel' });
       }}
+      onFlush={warnings.some(w => w.key === 'flush') ? flush : undefined}
       onIgnore={() => {
         setWarnings(null);
         apiService.send({ tp: 'req:process:activate', ignoreWarnings: true });

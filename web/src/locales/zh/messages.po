@@ -606,6 +606,10 @@ msgstr "咖啡豆类型"
 msgid "Beans"
 msgstr "咖啡豆"
 
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Before flushing, make sure the drip tray is in place and no portafilter is locked in."
+msgstr ""
+
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotDetailsCard.jsx
 #: src/pages/ShotHistory/ShotNotesCard.jsx
 msgid "Bitter"
@@ -2096,6 +2100,7 @@ msgstr "流量目标"
 msgid "Flow Target"
 msgstr "流量目标"
 
+#: src/pages/Home/BrewConfirmModal.jsx
 #: src/pages/Home/FlushButton.jsx
 msgctxt "action"
 msgid "Flush"
