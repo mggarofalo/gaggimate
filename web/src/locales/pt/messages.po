@@ -2323,6 +2323,10 @@ msgstr "Balanças de hardware"
 msgid "Headless Version"
 msgstr "Versão do Headless"
 
+#: src/utils/metricDefinitions.js
+msgid "Heater Command"
+msgstr "Comando do aquecedor"
+
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "Heater coordination"
 msgstr "Coordenação dos aquecedores"
@@ -2334,10 +2338,6 @@ msgstr "Coordenação dos aquecedores"
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Heater off, waiting for the temperature to rise…"
 msgstr "Aquecedor desligado, aguardando a temperatura subir…"
-
-#: src/utils/metricDefinitions.js
-msgid "Heater Power"
-msgstr "Potência do aquecedor"
 
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Heater Wattage (W)"

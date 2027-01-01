@@ -2315,6 +2315,10 @@ msgstr "Hardware scales"
 msgid "Headless Version"
 msgstr "Headless Version"
 
+#: src/utils/metricDefinitions.js
+msgid "Heater Command"
+msgstr "Heater Command"
+
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "Heater coordination"
 msgstr "Heater coordination"
@@ -2326,10 +2330,6 @@ msgstr "Heater Coordination"
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Heater off, waiting for the temperature to rise…"
 msgstr "Heater off, waiting for the temperature to rise…"
-
-#: src/utils/metricDefinitions.js
-msgid "Heater Power"
-msgstr "Heater Power"
 
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Heater Wattage (W)"

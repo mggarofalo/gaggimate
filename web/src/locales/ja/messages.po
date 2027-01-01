@@ -2315,6 +2315,10 @@ msgstr "ハードウェアスケール"
 msgid "Headless Version"
 msgstr "Headless のバージョン"
 
+#: src/utils/metricDefinitions.js
+msgid "Heater Command"
+msgstr "ヒーター指令"
+
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "Heater coordination"
 msgstr "ヒーター協調"
@@ -2326,10 +2330,6 @@ msgstr "ヒーター協調"
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Heater off, waiting for the temperature to rise…"
 msgstr "ヒーター停止中、温度の上昇を待っています…"
-
-#: src/utils/metricDefinitions.js
-msgid "Heater Power"
-msgstr "ヒーター出力"
 
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Heater Wattage (W)"
