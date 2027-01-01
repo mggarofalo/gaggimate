@@ -9,11 +9,11 @@
 
 ## 3. The view
 
-- [ ] 3.1 `src/display/ui/default/RadialShotView.{h,cpp}`: the canvas and its one buffer, the numbers and the stop control, the three hidden flags from one boolean, the delete hook, the theme, the bench flag; `DefaultUI::loop()` calls it
-- [ ] 3.2 `StackMonitorPlugin` reports `DefaultUI::loop`
-- [ ] 3.3 Simulator: a `shotview` console command that prints the view's state; `scripts/shot_view_simtest.py` covers chart mode showing the view and hiding the containers, progress mode unchanged, the mode changing while the screen is open, the stop control, the finished state and its check, and error 4 during a shot replacing the view; screenshots at several moments of a shot
+- [x] 3.1 `src/display/ui/default/RadialShotView.{h,cpp}`: the canvas and its one buffer, the numbers and the stop control, the three hidden flags from one boolean, the delete hook, the theme, the bench flag; `DefaultUI::loop()` calls it
+- [x] 3.2 `StackMonitorPlugin` reports `DefaultUI::loop`
+- [x] 3.3 Simulator: a `shotview` console command that prints the view's state; `scripts/shot_view_simtest.py` covers chart mode showing the view and hiding the containers, progress mode unchanged, the mode changing while the screen is open, the stop control, the finished state and its check, and error 4 during a shot replacing the view; screenshots at several moments of a shot
 
 ## 4. Checks and bookkeeping
 
-- [ ] 4.1 FORK.md lists the new paths and edited files; the suite is named in `platformio.ini`; `sim/README.md` lists the command
+- [x] 4.1 FORK.md lists the new paths and edited files; the suite is named in `platformio.ini`; `sim/README.md` lists the command
 - [ ] 4.2 The checks in FORK.md under "CI"; `openspec validate radial-shot-view --strict`
