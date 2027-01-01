@@ -1,12 +1,74 @@
 #include "MockController.h"
 
+#include "SdlDriver.h"
 #include <Arduino.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 void MockController::begin() {
     active = true;
     lastUpdateMs = millis();
+    if (const char *path = getenv("GAGGIMATE_SIM_REPLAY"))
+        loadReplay(path);
+}
+
+void MockController::loadReplay(const char *path) {
+    FILE *file = fopen(path, "r");
+    if (file == nullptr) {
+        fprintf(stderr, "GAGGIMATE_SIM_REPLAY: cannot read %s\n", path);
+        return;
+    }
+    char line[256];
+    while (fgets(line, sizeof(line), file) != nullptr) {
+        ReplaySample sample{0, 0.0f, 0.0f, 0.0f, -1.0f};
+        float ms = 0.0f;
+        const int fields =
+            sscanf(line, "%f,%f,%f,%f,%f", &ms, &sample.temperature, &sample.pressure, &sample.flow, &sample.weight);
+        if (fields < 4)
+            continue; // a heading, or a line that is not a sample
+        sample.ms = static_cast<uint32_t>(ms);
+        replayWeighs = replayWeighs || fields == 5;
+        replay.push_back(sample);
+    }
+    fclose(file);
+    if (replay.empty())
+        return;
+    temperature = replay.front().temperature; // the boiler is where the recording starts
+    if (replayWeighs)
+        g_simScaleTarget = 0.0f; // the scale is on, with nothing on it
+}
+
+// The recording's values for now, on the straight line between its two samples around now. The cup goes on filling to
+// the recording's end after the valve closes, as a real one does while the puck drips.
+void MockController::applyReplay(uint32_t now) {
+    if (brewValveOpen && !replaying) {
+        replayStartMs = now;
+        replayStarted = true;
+    }
+    replaying = brewValveOpen;
+    if (!replaying)
+        pressure = flow = 0.0f;
+    if (!replayStarted) {
+        temperature = replay.front().temperature; // the boiler waits where the recording starts
+        return;
+    }
+    const uint32_t at = now - replayStartMs;
+    size_t i = 0;
+    while (i + 1 < replay.size() && replay[i + 1].ms <= at)
+        i++;
+    const ReplaySample &from = replay[i];
+    const ReplaySample &to = replay[i + 1 < replay.size() ? i + 1 : i];
+    const float part =
+        to.ms > from.ms && at > from.ms ? std::min(1.0f, static_cast<float>(at - from.ms) / (to.ms - from.ms)) : 0.0f;
+    if (replayWeighs)
+        g_simScaleTarget = g_simScaleOffset + from.weight + (to.weight - from.weight) * part;
+    if (!replaying)
+        return;
+    temperature = from.temperature + (to.temperature - from.temperature) * part;
+    pressure = from.pressure + (to.pressure - from.pressure) * part;
+    flow = from.flow + (to.flow - from.flow) * part;
 }
 
 void MockController::setBoiler(const BoilerCommand &c) {
@@ -60,6 +122,8 @@ void MockController::update() {
     }
     pressure += (pDest - pressure) * (1.0f - expf(-dt / 0.4f));
     flow += (fDest - flow) * (1.0f - expf(-dt / 0.4f));
+    if (!replay.empty())
+        applyReplay(now);
 
     // Water reaches the cup (scale) only with the brew valve open.
     if (brewValveOpen && flow > 0.05f)
