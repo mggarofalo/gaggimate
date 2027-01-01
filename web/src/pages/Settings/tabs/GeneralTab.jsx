@@ -23,7 +23,7 @@ const headless = computed(() => !!machine.value.capabilities.headless);
 
 const FLUSH_DURATION_STEPS = [0, 5, 10, 15, 20];
 
-function WarningLevelSelect({ id, label, icon, value, onChange }) {
+function WarningLevelSelect({ id, label, icon, value, onChange, levels }) {
   const { t } = useLingui();
   const current = Number(value ?? 1);
   return (
@@ -38,7 +38,7 @@ function WarningLevelSelect({ id, label, icon, value, onChange }) {
       noMargin
     >
       <div className='join w-full' role='group' aria-label={t`${label} severity`}>
-        {WARNING_LEVELS.map(l => (
+        {levels.map(l => (
           <button
             key={l.value}
             type='button'
@@ -497,6 +497,7 @@ export function GeneralTab({
               icon={w.icon}
               value={formData[w.settingKey]}
               onChange={onChange(w.settingKey)}
+              levels={WARNING_LEVELS}
             />
           ))}
         </div>

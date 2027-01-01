@@ -8,8 +8,9 @@ import broom from '../assets/warnings/broom.svg?raw';
 import steamValve from '../assets/warnings/steam-valve.svg?raw';
 import { msg } from '@lingui/core/macro';
 import { withTranslatedLabel } from './translatedLabel.js';
+import { WARNING_LEVEL } from './warningTone.js';
 
-export const WARNING_LEVEL = { IGNORE: 0, WARN: 1, ERROR: 2 };
+export { WARNING_LEVEL };
 
 // `label` is a getter so every consumer reads the string in the active locale.
 const translated = entries => entries.map(withTranslatedLabel);

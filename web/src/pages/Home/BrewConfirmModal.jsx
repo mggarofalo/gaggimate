@@ -2,7 +2,7 @@ import PropTypes from 'prop-types';
 import { createPortal } from 'preact/compat';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { WarningIcon } from '../../components/WarningIcon.jsx';
-import { WARNING_LEVEL } from '../../utils/warnings.js';
+import { warningToneClass } from '../../utils/warningTone.js';
 
 // Portaled to <body> and lifted above the sidebar (z-9999) so the backdrop dims the whole page.
 // `onFlush` is given when "Flush recommended" is listed: a third answer, with what a flush needs.
@@ -25,10 +25,7 @@ export function BrewConfirmModal({ warnings, onBack, onIgnore, onFlush }) {
         <ul className='space-y-2'>
           {warnings.map(w => (
             <li key={w.key} className='flex items-center gap-3'>
-              <WarningIcon
-                icon={w.icon}
-                className={`text-xl ${w.level === WARNING_LEVEL.ERROR ? 'text-error' : 'text-warning'}`}
-              />
+              <WarningIcon icon={w.icon} className={`text-xl ${warningToneClass(w)}`} />
               <span className='flex-1 text-sm'>{w.label}</span>
             </li>
           ))}
