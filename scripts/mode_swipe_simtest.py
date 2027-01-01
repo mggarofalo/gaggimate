@@ -5,15 +5,14 @@ Starts the simulator with a fresh data folder and its console (sim/README.md), d
 real screens and reads the mode and the screen back (`modes`). Checks the pages in both directions and that a swipe stops at each end with a grinder
 configured, that no swipe reaches Grind once "Alt Relay / SSR2 Function" is None, that a swipe from the grind screen
 then leads to brew, that a drag starting on the start button changes mode without starting anything, that a swipe
-on standby only wakes the display as any touch does, that one does nothing on the menu, while water runs and during
-a shot, and that swipe up still opens the menu.
+on standby only wakes the display as any touch does, that one does nothing on the menu, while water runs, over the brew page's
+warning confirmation and during a shot, and that swipe up still opens the menu.
 
     pio run -e display-sim
     scripts/mode_swipe_simtest.py [--port 8096] [--shots DIR]
 
 Python standard library only. Takes about a minute. Exits 0 when every check passes. The order itself is covered
-case by case in test/test_mode_menu. The simulator's mock machine is single-boiler, and the brew screen's warning
-confirmation is not raised here. Set SDL_VIDEODRIVER=dummy to run it without a window.
+case by case in test/test_mode_menu. The simulator's mock machine is single-boiler. Set SDL_VIDEODRIVER=dummy to run it without a window.
 """
 
 import argparse
@@ -35,6 +34,7 @@ MODE_OF = {BREW: MODE_BREW, STEAM: MODE_STEAM, WATER: MODE_WATER, GRIND: MODE_GR
 LEFT, RIGHT, UP = "340 240 140 240", "140 240 340 240", "240 340 240 140"
 MENU_LEFT, MENU_DOWN = "275 385 205 385", "240 350 240 410"  # between the icons: a drag from an icon taps it
 WAKE, START = "240 390", "240 372"
+START_ANYWAY = "335 372"  # on the brew page's warning confirmation
 LEFT_FROM_START = "240 372 40 372"  # a swipe left that begins on the start button
 
 
@@ -152,7 +152,17 @@ def main():
         state = modes(device)
         check(not state["active"] and state["screen"] == WATER, "a tap stops it", json.dumps(state))
         walk(device, LEFT, [BREW], "swipe left again")
+        # The machine has been in steam mode, so the start asks first ("Close the steam valve", spec steam-valve-reminder).
         device.console("tap " + START)
+        device.console("wait 1000")
+        state = modes(device)
+        check(not state["active"] and state["screen"] == BREW, "start asks for confirmation of a warning",
+              json.dumps(state))
+        for stroke, name in ((LEFT, "left"), (RIGHT, "right")):
+            state = swipe(device, stroke)
+            check(state["screen"] == BREW and state["mode"] == MODE_BREW,
+                  f"a swipe {name} leaves the confirmation alone", json.dumps(state))
+        device.console("tap " + START_ANYWAY)
         device.console("wait 2000")
         state = modes(device)
         check(state["active"] and state["screen"] == STATUS, "a shot runs on the status screen", json.dumps(state))
