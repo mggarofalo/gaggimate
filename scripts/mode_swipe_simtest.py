@@ -6,7 +6,8 @@ real screens and reads the mode and the screen back (`modes`). Checks the pages 
 configured, that no swipe reaches Grind once "Alt Relay / SSR2 Function" is None, that a swipe from the grind screen
 then leads to brew, that a drag starting on the start button changes mode without starting anything, that a swipe
 on standby does nothing (it is not a tap), that one does nothing on the menu, while water runs, over the brew page's
-warning confirmation and during a shot, and that swipe up still opens the menu.
+warning confirmation and during a shot, that swipe up still opens the menu, and that opening it keeps the
+mode unless something runs (openspec/specs/menu-open).
 
     pio run -e display-sim
     scripts/mode_swipe_simtest.py [--port 8096] [--shots DIR]
@@ -35,6 +36,7 @@ LEFT, RIGHT, UP = "340 240 140 240", "140 240 340 240", "240 340 240 140"
 MENU_LEFT, MENU_DOWN = "275 385 205 385", "240 350 240 410"  # between the icons: a drag from an icon taps it
 WAKE, START = "240 390", "240 372"
 START_ANYWAY = "335 372"  # on the brew page's warning confirmation
+MENU_BREW, MENU_STEAM = "240 110", "355 300"  # the menu's icons with three shown
 LEFT_FROM_START = "240 372 40 372"  # a swipe left that begins on the start button
 
 
@@ -132,6 +134,33 @@ def main():
               json.dumps(state))
         state = swipe(device, MENU_DOWN)
         check(state["screen"] == MENU, "a swipe down leaves the menu alone", json.dumps(state))
+
+        section("Opening the menu keeps the mode (openspec/specs/menu-open)")
+        device.console("tap " + MENU_BREW)
+        device.console("wait 500")
+        walk(device, LEFT, [STEAM], "swipe left")
+        state = swipe(device, UP)
+        check(state["screen"] == MENU and state["mode"] == MODE_STEAM, "from the steam page the machine stays in steam",
+              json.dumps(state))
+        device.console("tap " + MENU_STEAM)
+        device.console("wait 500")
+        state = modes(device)
+        check(state["screen"] == STEAM and state["mode"] == MODE_STEAM and not state["active"],
+              "Steam from there shows the steam page and starts nothing", json.dumps(state))
+        swipe(device, UP)
+        device.console("tap " + MENU_BREW)
+        device.console("wait 500")
+        state = modes(device)
+        check(state["screen"] == BREW and state["mode"] == MODE_BREW, "Brew from there sets brew mode",
+              json.dumps(state))
+        walk(device, RIGHT, [WATER], "swipe right")
+        device.console("wait 800")  # a start control ignores taps for 0.7 s after its page appears
+        device.console("tap " + START)
+        device.console("wait 500")
+        check(modes(device)["active"], "water runs")
+        state = swipe(device, UP)
+        check(state["screen"] == MENU and state["mode"] == MODE_BREW and not state["active"],
+              "with water running, the menu still stops it and sets brew mode", json.dumps(state))
 
         section("While something runs")
         device.console("altrelay 1")
