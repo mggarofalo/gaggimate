@@ -7,8 +7,11 @@
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
 #include <display/ui/default/ModeSwipe.h>
+#include <display/ui/default/TouchGuards.h>
 
 void action_on_wakeup(lv_event_t *e) {
+    if (!touch_guards::settled())
+        return;
     if (!controller.getClientController()->isConnected() || controller.getSystemInfo().protocolMismatch ||
         !controller.isReady()) {
         return;
@@ -54,9 +57,15 @@ void action_on_grind_screen(lv_event_t *e) {
     controller.deactivate();
 };
 
-void action_on_brew_start(lv_event_t *e) { controller.activate(); }; // SHORT_CLICKED in EEZ: never fires after a long press
+void action_on_brew_start(lv_event_t *e) { // SHORT_CLICKED in EEZ: never fires after a long press
+    if (!touch_guards::settled())
+        return;
+    controller.activate();
+};
 
 void action_on_flush(lv_event_t *e) {
+    if (!touch_guards::settled())
+        return;
     controller.onFlush();
     controller.getUI()->onTouchFlushStart();
 };
@@ -227,11 +236,15 @@ void action_on_volumetric_click(lv_event_t *e) {
 };
 
 void action_on_grind_toggle(lv_event_t *e) {
+    if (!touch_guards::settled())
+        return;
     controller.isGrindActive() ? controller.deactivateGrind() : controller.activateGrind();
     controller.getUI()->markDirty();
 };
 
 void action_on_simple_process_toggle(lv_event_t *e) {
+    if (!touch_guards::settled())
+        return;
     if (controller.getSystemInfo().capabilities.dualBoiler && controller.getUI()->getCurrentScreen() == SCREEN_ID_STEAM_SCREEN) {
         controller.toggleSteamHeater();
         controller.getUI()->markDirty();
@@ -263,7 +276,11 @@ void action_on_brew_cancel(lv_event_t *e) {
     controller.clear();
 }
 
-void action_on_standby(lv_event_t *e) { controller.activateStandby(); }
+void action_on_standby(lv_event_t *e) {
+    if (!touch_guards::settled())
+        return;
+    controller.activateStandby();
+}
 
 void applyClickArea(lv_obj_t *obj, lv_coord_t size) {
     if (obj == nullptr) {
@@ -370,6 +387,8 @@ void action_on_info_screen(lv_event_t *e) { controller.getUI()->changeScreen(SCR
 void action_on_warning_back(lv_event_t *e) { controller.cancelBrewConfirm(); }
 
 void action_on_warning_ignore(lv_event_t *e) {
+    if (!touch_guards::settled())
+        return;
     controller.getUI()->setBrewConfirmVisible(false);
     controller.activate(true);
 }
