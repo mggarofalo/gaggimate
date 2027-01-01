@@ -10,6 +10,7 @@
 #include <display/core/AutotuneStart.h>
 #include <display/core/ButtonHandler.h>
 #include <display/core/ProfileManager.h>
+#include <display/core/SteamValveReminder.h>
 #include <display/core/WarningManager.h>
 #include <display/core/WifiRejoin.h>
 #include <display/core/process/Process.h>
@@ -194,6 +195,7 @@ class Controller {
     bool isSteamBoilerLow() const { return steamBoilerLow; }
     bool isSteamSwitchOn() const { return steamSwitchOn; }
     bool isFlushPending() const { return flushPending; }
+    bool isSteamValveReminderPending() const { return steamValveReminder.isPending(); }
     WarningManager &getWarnings() { return warnings; }
     const WarningManager &getWarnings() const { return warnings; }
 
@@ -348,6 +350,7 @@ class Controller {
     bool steamReady = false;
     bool steamSwitchOn = false;
     bool flushPending = false; // no flush since entering brew mode, waking up, or the last shot
+    SteamValveReminder steamValveReminder;
     bool waterValveActive = false;
     bool waterButtonPressed = false;
     bool sdcard = false;

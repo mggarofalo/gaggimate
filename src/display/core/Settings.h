@@ -332,6 +332,7 @@ class Settings {
     int getWarnTemperature() const { return warnTemperature.get(); }
     int getWarnBackflush() const { return warnBackflush.get(); }
     int getWarnDescaling() const { return warnDescaling.get(); }
+    int getWarnSteamValve() const { return warnSteamValve.get(); }
     int getBackflushIntervalDays() const { return backflushIntervalDays.get(); }   // 0 = off
     int getBackflushIntervalShots() const { return backflushIntervalShots.get(); } // 0 = off
     int getDescalingIntervalWeeks() const { return descalingIntervalWeeks.get(); } // 0 = off
@@ -442,6 +443,7 @@ class Settings {
     void setWarnTemperature(int level);
     void setWarnBackflush(int level);
     void setWarnDescaling(int level);
+    void setWarnSteamValve(int level);
     void setBackflushIntervalDays(int days);
     void setBackflushIntervalShots(int shots);
     void setDescalingIntervalWeeks(int weeks);
@@ -619,6 +621,7 @@ class Settings {
     Property<int> warnTemperature{registry, "wl_temp", WARNING_LEVEL_WARN};
     Property<int> warnBackflush{registry, "wl_backflush", WARNING_LEVEL_WARN};
     Property<int> warnDescaling{registry, "wl_descale", WARNING_LEVEL_WARN};
+    Property<int> warnSteamValve{registry, "wl_valve", WARNING_LEVEL_ERROR}; // error: only that asks before a brew
 
     // Cleaning schedule
     Property<int> backflushIntervalDays{registry, "cl_bid", 14};

@@ -313,6 +313,8 @@ void Settings::setWarnBackflush(int level) { warnBackflush.set(clampWarningLevel
 
 void Settings::setWarnDescaling(int level) { warnDescaling.set(clampWarningLevel(level)); }
 
+void Settings::setWarnSteamValve(int level) { warnSteamValve.set(clampWarningLevel(level)); }
+
 void Settings::setBackflushIntervalDays(int days) { backflushIntervalDays.set(std::max(0, days)); }
 
 void Settings::setBackflushIntervalShots(int shots) { backflushIntervalShots.set(std::max(0, shots)); }

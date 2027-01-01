@@ -1291,6 +1291,7 @@ void Controller::activate(bool ignoreWarnings) {
         brewStarted = currentProcess != nullptr && currentProcess->getType() == MODE_BREW;
     }
     if (brewStarted) {
+        steamValveReminder.onBrewStarted();
         pluginManager->trigger("controller:brew:start");
     }
 }
@@ -1450,6 +1451,7 @@ void Controller::setMode(int newMode) {
     }
     if (mode == MODE_BREW && previousMode != MODE_BREW)
         flushPending = true; // entering brew mode, including wake-up from standby
+    steamValveReminder.onModeEntered(mode);
     steamReady = false;
 
     updateLastAction();

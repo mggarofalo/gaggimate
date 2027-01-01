@@ -14,6 +14,7 @@ const WarningInfo WARNING_INFO[WARNING_TYPE_COUNT] = {
     {"switch", "Steam switch is on"},      {"scaleConnected", "Scale not connected"},
     {"scaleBattery", "Scale battery low"}, {"temperature", "Temperature not stable"},
     {"backflush", "Backflush due"},        {"descaling", "Descaling due"},
+    {"steamValve", "Close the steam valve"},
 };
 } // namespace
 
@@ -74,6 +75,7 @@ void WarningManager::evaluate() {
     const String selectedProfile = settings.getSelectedProfile();
     active[WARNING_BACKFLUSH] = selectedProfile != BACKFLUSH_PROFILE_ID && CleaningSchedulePlugin::isBackflushDue(settings);
     active[WARNING_DESCALING] = selectedProfile != DESCALING_PROFILE_ID && CleaningSchedulePlugin::isDescalingDue(settings);
+    active[WARNING_STEAM_VALVE] = controller->isSteamValveReminderPending();
 
     level[WARNING_WATER] = settings.getWarnWaterLevel();
     level[WARNING_FLUSH] = settings.getWarnFlush();
@@ -83,6 +85,7 @@ void WarningManager::evaluate() {
     level[WARNING_TEMPERATURE] = settings.getWarnTemperature();
     level[WARNING_BACKFLUSH] = settings.getWarnBackflush();
     level[WARNING_DESCALING] = settings.getWarnDescaling();
+    level[WARNING_STEAM_VALVE] = settings.getWarnSteamValve();
 }
 
 bool WarningManager::isWarn(WarningType type) const { return active[type] && level[type] == WARNING_LEVEL_WARN; }
