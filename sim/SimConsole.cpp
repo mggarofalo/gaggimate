@@ -277,6 +277,9 @@ void simConsolePoll() {
     if (releaseAt != 0 && now >= releaseAt) {
         pushMouse(SDL_MOUSEBUTTONUP, tapX, tapY);
         releaseAt = 0;
+        // On a busy host the finger lifts later than planned: the next command still waits for the settle time.
+        if (busyUntil < now + TAP_SETTLE_MS)
+            busyUntil = now + TAP_SETTLE_MS;
     }
     if (now < busyUntil || commands.empty())
         return;
