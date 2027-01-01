@@ -74,6 +74,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   |---|---|
   | `tap X Y` | taps the screen at X, Y (0 to 479) |
   | `swipe X1 Y1 X2 Y2` | drags a finger from X1, Y1 to X2, Y2 in a fifth of a second |
+  | `swipe X1 Y1 X2 Y2` | drags a finger from X1, Y1 to X2, Y2 in 240 ms and lifts it: `swipe 340 240 140 240` is a swipe left |
   | `wait MS` | holds the next command back |
   | `shot PATH` | writes a BMP of the current frame |
   | `screen info` / `screen standby` | shows that screen |
@@ -88,6 +89,8 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `controller diagnostics on` / `off` | the mock controller's sensor reports carry boiler diagnostics, as the fork's controller firmware sends them, or none, as stock |
   | `controller error N` | the mock controller reports error N; 4 is the thermal error, which also marks the diagnostics as tripped |
   | `controller trip` | the mock controller trips without reporting an error, as when its Error frame is lost: only the diagnostics (if on) show it |
+  | `modes` | prints the mode, the screen, whether a process is active, and the modes the menu and a left or right swipe offer, as JSON |
+  | `altrelay N` | sets "Alt Relay / SSR2 Function" as the web UI does: 0 none, 1 grind, 2 steam boiler |
   | `nvs fail on` / `off` | makes every write to the simulated NVS fail, or work again |
   | `wifi state` | prints the Wi-Fi mode (1 station, 3 access point plus station), whether the station is connected, and how many joins were started |
   | `wifi misses N` | the next N joins get no address; `GAGGIMATE_SIM_WIFI_MISSES=N` does the same from the start, so the display boots into setup mode with credentials |
