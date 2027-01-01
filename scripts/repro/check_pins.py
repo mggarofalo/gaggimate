@@ -20,7 +20,7 @@ FRAMEWORK_LIBRARIES = {"FS", "SPIFFS", "LittleFS", "Wire", "SPI"}
 EXACT_VERSION = re.compile(r"^\d+(\.\d+)*([+-][0-9A-Za-z.+-]+)?$")
 GIT_COMMIT = re.compile(r"#[0-9a-f]{40}$")
 # Workflows that run in the fork and install PlatformIO.
-WORKFLOWS = ["build.yml", "fork-ci.yml", "check.yml", "ota-testbench.yml"]
+WORKFLOWS = ["build.yml", "fork-ci.yml", "fork-rebuild.yml", "check.yml", "ota-testbench.yml"]
 
 
 def classify(spec):
