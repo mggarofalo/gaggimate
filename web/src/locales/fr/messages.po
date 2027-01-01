@@ -2315,6 +2315,10 @@ msgstr "Balances matérielles"
 msgid "Headless Version"
 msgstr "Version Headless"
 
+#: src/utils/metricDefinitions.js
+msgid "Heater Command"
+msgstr "Commande de chauffe"
+
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "Heater coordination"
 msgstr "Coordination des chauffes"
@@ -2326,10 +2330,6 @@ msgstr "Coordination des chauffes"
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Heater off, waiting for the temperature to rise…"
 msgstr "Résistance éteinte, en attente de la montée en température…"
-
-#: src/utils/metricDefinitions.js
-msgid "Heater Power"
-msgstr "Puissance de chauffe"
 
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Heater Wattage (W)"

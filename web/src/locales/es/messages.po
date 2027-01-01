@@ -2315,6 +2315,10 @@ msgstr "Básculas de hardware"
 msgid "Headless Version"
 msgstr "Versión de Headless"
 
+#: src/utils/metricDefinitions.js
+msgid "Heater Command"
+msgstr "Orden de la resistencia"
+
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "Heater coordination"
 msgstr "Coordinación de resistencias"
@@ -2326,10 +2330,6 @@ msgstr "Coordinación de resistencias"
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Heater off, waiting for the temperature to rise…"
 msgstr "Resistencia apagada, esperando a que suba la temperatura…"
-
-#: src/utils/metricDefinitions.js
-msgid "Heater Power"
-msgstr "Potencia de la resistencia"
 
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Heater Wattage (W)"

@@ -1,5 +1,6 @@
 import { createContext } from 'preact';
 import { parseWarningStates } from '../utils/warnings.js';
+import { parseInputs, parseUncommandedHeat } from '../utils/boilerFault.js';
 import { signal } from '@preact/signals';
 import uuidv4 from '../utils/uuid.js';
 import { isApp } from '../app/platform.js';
@@ -254,9 +255,17 @@ export default class ApiService {
     map('cv', 'currentCoffeeVolume', v => v ?? 0);
     map('up', 'update', v => !!v);
     map('warn', 'warnings', parseWarningStates);
-    map('sys', 'system', v => ({ state: v?.s ?? 'ready', message: v?.m ?? '', code: v?.c ?? 0 }));
+    map('sys', 'system', v => ({
+      state: v?.s ?? 'ready',
+      message: v?.m ?? '',
+      code: v?.c ?? 0,
+      detail: v?.d ?? '', // fork: what to do about a boiler fault
+    }));
     // What the display makes of the boiler before a PID autotune: 'heating', 'steady' or 'unknown'.
     if (has('ct')) status.autotuneStart = message.ats ?? null;
+    // Fork: the display's uncommanded-heat alarm while it is up, and the switch inputs and valve command it holds.
+    if (has('ct')) status.uncommandedHeat = parseUncommandedHeat(message.uh);
+    if (has('ct')) status.inputs = parseInputs(message.io);
     status.activeTargetWeight = (status.process?.a && status.targetWeight) || 0;
     status.timestamp = new Date();
 

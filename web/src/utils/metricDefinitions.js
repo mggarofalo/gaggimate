@@ -98,7 +98,8 @@ export const METRIC_DEFINITIONS = [
   },
   {
     id: 'heaterpower',
-    labelMsg: msg`Heater Power`,
+    // Fork: what the controller asks of the heater. Neither board measures what the heater draws.
+    labelMsg: msg`Heater Command`,
     required: false,
     available: () => true,
     getValue: ds => `${Math.round(ds.mode === 0 ? 0 : (ds.currentBoilerPower ?? 0))}%`,

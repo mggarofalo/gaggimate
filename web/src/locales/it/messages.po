@@ -2319,6 +2319,10 @@ msgstr "Bilance hardware"
 msgid "Headless Version"
 msgstr "Versione Headless"
 
+#: src/utils/metricDefinitions.js
+msgid "Heater Command"
+msgstr "Comando resistenza"
+
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "Heater coordination"
 msgstr "Coordinamento resistenze"
@@ -2330,10 +2334,6 @@ msgstr "Coordinamento resistenze"
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Heater off, waiting for the temperature to rise…"
 msgstr "Resistenza spenta, in attesa dell'aumento di temperatura…"
-
-#: src/utils/metricDefinitions.js
-msgid "Heater Power"
-msgstr "Potenza resistenza"
 
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Heater Wattage (W)"

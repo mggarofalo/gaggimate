@@ -2315,6 +2315,10 @@ msgstr "硬件秤"
 msgid "Headless Version"
 msgstr "Headless 版本"
 
+#: src/utils/metricDefinitions.js
+msgid "Heater Command"
+msgstr "加热指令"
+
 #: src/pages/Settings/tabs/HeaterCoordinationSection.jsx
 msgid "Heater coordination"
 msgstr "加热协调"
@@ -2326,10 +2330,6 @@ msgstr "加热协调"
 #: src/pages/SetupWizard/TestStep.jsx
 msgid "Heater off, waiting for the temperature to rise…"
 msgstr "加热器已关闭，正在等待温度上升…"
-
-#: src/utils/metricDefinitions.js
-msgid "Heater Power"
-msgstr "加热功率"
 
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Heater Wattage (W)"
