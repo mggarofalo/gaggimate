@@ -19,6 +19,10 @@ cd "$ROOT/web"
 npm ci
 npm run build
 
+# Fork: with SOURCE_DATE_EPOCH set, that is the time gzip and the filesystem image record, not the time of this
+# build (see "Rebuilding a release" in FORK.md).
+python3 "$ROOT/scripts/repro/set_times.py" dist "$ROOT/data"
+
 # Gzip the compressible assets in place (served with Content-Encoding: gzip).
 gzip -f dist/assets/*.js
 gzip -f dist/assets/*.css

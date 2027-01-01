@@ -46,6 +46,8 @@ jobs:
           git tag -d nightly
           git tag -d db
           git describe --tags --dirty --match "v*" > out/version.txt
+          # Fork: the build time stamped into the firmware is the tagged commit's, so a rebuild gives the same bytes.
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - name: Build Web
         run: ./scripts/build_webui.sh
       - name: Package app web bundle
