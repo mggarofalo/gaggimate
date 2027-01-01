@@ -1500,6 +1500,7 @@ void DefaultUI::updateBoilerFault() {
         view.acknowledgeable = fault.acknowledgeable;
         view.canAcknowledge = alarm.canAcknowledge;
         view.waitSeconds = alarm.waitSeconds;
+        view.unread = alarm.unread;
     }
     const bool wasShown = boiler_fault_overlay::shown();
     boiler_fault_overlay::update(view, [this] { controller->acknowledgeUncommandedHeat(); });

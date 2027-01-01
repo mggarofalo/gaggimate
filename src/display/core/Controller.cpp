@@ -64,7 +64,7 @@ void Controller::setup() {
     // Fork: an uncommanded-heat alarm that was not acknowledged is still up after a restart.
     const bool storedAlarm = uncommandedHeatStore.load();
     uncommandedHeatStored.restore(storedAlarm);
-    uncommandedHeat.restore(storedAlarm);
+    uncommandedHeat.restore(storedAlarm, millis());
 
     // Web assets are served from this partition. LittleFS (not SPIFFS): SPIFFS
     // has no directory tree, so stat()/exists() is O(whole filesystem) and a

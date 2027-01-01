@@ -241,7 +241,8 @@ class Detector {
 // What the display can say about the alarm at a given moment.
 struct Status {
     bool latched = false;        // the alarm is up: the display commands no heating
-    bool canAcknowledge = false; // latched, and the boiler has been at rest for REST_S judged seconds
+    bool canAcknowledge = false; // latched, and the boiler has been at rest for REST_S judged seconds, or is unread
+    bool unread = false;         // latched, and no report has had a reading for REST_S: the boiler cannot be checked
     uint32_t waitSeconds = 0;    // until it can be, once the boiler is at rest; 0 when it is not, or when it can be now
 };
 
@@ -264,14 +265,17 @@ inline const char *reason(Ack ack) {
     }
 }
 
-// The alarm: latched by a finding, kept until the owner acknowledges it with the boiler at rest. Nothing else clears
-// it: not a restart (the caller stores it), not time, not cooling. Fed by the comms task, asked by the tasks that
+// The alarm: latched by a finding, kept until the owner acknowledges it with the boiler at rest, or with a boiler the
+// display cannot read at all. Nothing else clears it: not a restart (the caller stores it), not time, not cooling. Fed by the comms task, asked by the tasks that
 // draw the screen, build the status frame and handle requests.
 class Monitor {
   public:
     // One sensor report, in the order they arrive. True when this report raised the alarm.
     bool add(const boiler_report::Report &report) {
         std::lock_guard<std::mutex> lock(mutex);
+        float celsius;
+        if (reading(report, &celsius))
+            readMs = report.ms;
         if (!detector.add(report))
             return false;
         const Evidence evidence = detector.evidence();
@@ -289,8 +293,12 @@ class Monitor {
         return true;
     }
 
-    // The alarm as it was stored before the display restarted.
-    void restore(bool latched) { latched_ = latched; }
+    // The alarm as it was stored before the display restarted, and the uptime now.
+    void restore(bool latched, uint32_t nowMs) {
+        std::lock_guard<std::mutex> lock(mutex);
+        latched_ = latched;
+        readMs = nowMs;
+    }
 
     // Lock-free: asked on every pass of the control loop.
     bool latched() const { return latched_; }
@@ -311,15 +319,26 @@ class Monitor {
     }
 
   private:
+    // Milliseconds from `thenMs` to `nowMs`, right across the uptime's wrap. A report can arrive between the caller
+    // reading the clock and this taking the lock: a time up to a minute after now is now, not 49.7 days ago.
+    static uint32_t since(uint32_t nowMs, uint32_t thenMs) {
+        const uint32_t elapsed = nowMs - thenMs;
+        return elapsed > UINT32_MAX - 60000u ? 0 : elapsed;
+    }
+
     Status statusLocked(uint32_t nowMs) const {
         Status s;
         s.latched = latched_;
-        if (!s.latched || !detector.hasReport())
+        if (!s.latched)
             return s;
-        // A report can arrive between the caller reading the clock and this taking the lock; it is not from the future.
-        if (static_cast<int32_t>(nowMs - detector.lastReportMs()) < 0)
-            nowMs = detector.lastReportMs();
-        if (nowMs - detector.lastReportMs() > MAX_REPORT_AGE_MS || restSeconds == 0)
+        // No reading for REST_S: no link, a controller that sends no diagnostics, a sensor in its error state.
+        // Refusing would keep the alarm up with no way to clear it but erasing storage, and protect nothing: the
+        // display could not have found the fault beside such a controller either. The caller says what is not known.
+        if (since(nowMs, readMs) >= REST_S * 1000u) {
+            s.canAcknowledge = s.unread = true;
+            return s;
+        }
+        if (!detector.hasReport() || since(nowMs, detector.lastReportMs()) > MAX_REPORT_AGE_MS || restSeconds == 0)
             return s;
         s.canAcknowledge = restSeconds >= REST_S;
         s.waitSeconds = REST_S - restSeconds;
@@ -330,6 +349,7 @@ class Monitor {
     Detector detector;
     std::atomic<bool> latched_{false};
     uint32_t restSeconds = 0; // judged seconds at rest since the last one that was not, up to REST_S
+    uint32_t readMs = 0;      // when a report last had a reading, or the alarm was restored if that is later
 };
 
 // What storage holds of the alarm, and when to write it. The alarm is raised and acknowledged on other tasks; the

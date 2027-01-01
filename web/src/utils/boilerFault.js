@@ -8,7 +8,8 @@ export const UNCOMMANDED_HEAT = 100;
 // The `uh` object of a fast status frame as ApiService keeps it; null when the alarm is not up.
 export function parseUncommandedHeat(uh) {
   if (!uh || typeof uh !== 'object') return null;
-  return { canAcknowledge: !!uh.ack, waitSeconds: Number(uh.w) || 0 };
+  // `u`: it can be acknowledged only because the display has no reading of the boiler to check.
+  return { canAcknowledge: !!uh.ack, waitSeconds: Number(uh.w) || 0, unread: !!uh.u };
 }
 
 // The `io` object of a fast status frame: the brew and steam switch inputs (null until the controller has reported
@@ -33,6 +34,7 @@ export function boilerFaultView({ connected, status }) {
     // Without the alarm's own state (its frame not in yet) nothing says the boiler is at rest.
     canAcknowledge: !!alarm?.canAcknowledge,
     waitSeconds: alarm?.waitSeconds ?? 0, // until it can be, once the boiler is at rest; 0 before that
+    unread: !!alarm?.unread, // nothing was checked: the banner says so
   };
 }
 

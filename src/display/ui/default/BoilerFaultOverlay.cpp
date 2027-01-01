@@ -154,5 +154,7 @@ void boiler_fault_overlay::update(const View &view, const std::function<void()> 
                  static_cast<unsigned long>(view.waitSeconds));
     else if (!ready)
         snprintf(note, sizeof(note), "Checking that the boiler has stopped heating");
+    else if (view.unread) // nothing was checked: say so, and leave the judgement to the owner
+        snprintf(note, sizeof(note), "The boiler cannot be read. Acknowledge only if it has cooled.");
     setText(noteLabel, drawn[3], note);
 }

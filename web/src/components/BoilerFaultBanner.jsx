@@ -68,6 +68,11 @@ export function BoilerFaultBanner() {
                 {view.waitSeconds > 0 ? `: ${view.waitSeconds} s` : ''}
               </span>
             )}
+            {ready && view.unread && (
+              <span className='text-sm'>
+                The boiler cannot be read. Acknowledge only if it has cooled.
+              </span>
+            )}
           </div>
         )}
         {refused && <p className='mt-2 text-sm'>{refused}</p>}

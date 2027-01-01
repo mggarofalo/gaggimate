@@ -35,6 +35,7 @@ test('the thermal trip: the display’s words and the temperature, nothing to ac
       acknowledgeable: false,
       canAcknowledge: false,
       waitSeconds: 0,
+      unread: false,
     },
   );
 });
@@ -68,6 +69,20 @@ test('at rest for long enough: it can be acknowledged', () => {
   assert.equal(v.canAcknowledge, true);
 });
 
+test('a boiler the display cannot read: acknowledgeable, and marked as not checked', () => {
+  const v = view({
+    system: system(UNCOMMANDED_HEAT),
+    uncommandedHeat: parseUncommandedHeat({ ack: 1, w: 0, u: 1 }),
+  });
+  assert.equal(v.canAcknowledge, true);
+  assert.equal(v.unread, true);
+  const checked = view({
+    system: system(UNCOMMANDED_HEAT),
+    uncommandedHeat: parseUncommandedHeat({ ack: 1, w: 0, u: 0 }),
+  });
+  assert.equal(checked.unread, false);
+});
+
 test('the alarm’s state not in yet: not acknowledgeable now', () => {
   const v = view({ system: system(UNCOMMANDED_HEAT) });
   assert.equal(v.acknowledgeable, true);
@@ -86,6 +101,7 @@ test('the uh object: absent means the alarm is not up', () => {
   assert.deepEqual(parseUncommandedHeat({ ack: 0, w: 12 }), {
     canAcknowledge: false,
     waitSeconds: 12,
+    unread: false,
   });
 });
 

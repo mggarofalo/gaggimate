@@ -101,8 +101,8 @@ The touch screen SHALL show a boiler fault (the alarm, or the controller's therm
 - **THEN** the panel says "Checking that the boiler has stopped heating: 90 s"
 
 #### Scenario: The boiler cannot be read
-- **WHEN** the alarm is up and the display has not been able to judge the boiler for 120 s
-- **THEN** the button is enabled and the panel says "The boiler's temperature cannot be read. Make sure it has cooled before you acknowledge."
+- **WHEN** the alarm is up and no report has given a temperature sample for 120 s
+- **THEN** the button is enabled and the panel says "The boiler cannot be read. Acknowledge only if it has cooled."
 
 ### Requirement: The status frames carry the alarm
 While the alarm is up the slow `evt:status` frame on `/ws` SHALL carry `sys.c` 100. The fast frame SHALL carry an object `uh` while the alarm is up and not otherwise: `ack`, 1 when the alarm can be acknowledged now; `w`, the seconds until it can be once the boiler is at rest, 0 before that; and `u`, 1 when it can be acknowledged only because the boiler cannot be read.
@@ -116,7 +116,7 @@ While the alarm is up the slow `evt:status` frame on `/ws` SHALL carry `sys.c` 1
 - **THEN** the fast frame has no `uh`
 
 #### Scenario: Alarm up beside a controller that sends no diagnostics
-- **WHEN** the alarm was restored at start and 120 s have passed with no second the display could judge
+- **WHEN** the alarm was restored at start and 120 s have passed with no temperature sample
 - **THEN** `uh` is `{"ack":1,"w":0,"u":1}`
 
 ### Requirement: The web UI shows a boiler fault on every page
@@ -136,7 +136,7 @@ The web UI SHALL show a boiler fault in a banner on every page whenever the stat
 
 #### Scenario: The boiler cannot be read
 - **WHEN** `uh` is `{"ack":1,"w":0,"u":1}`
-- **THEN** the button is enabled and the banner says "The boiler's temperature cannot be read. Make sure it has cooled before you acknowledge."
+- **THEN** the button is enabled and the banner says "The boiler cannot be read. Acknowledge only if it has cooled."
 
 ## ADDED Requirements
 
@@ -164,7 +164,7 @@ From the newest second with samples at or before the lag up to now, the display 
 - **THEN** the finding still holds, within 20 s
 
 ### Requirement: An alarm the display cannot check can be acknowledged
-When the alarm is up and the display has not been able to judge the boiler for 120 s on end, counted from its last judged second, from the alarm's restore at start or from its raising, an acknowledgement SHALL be accepted without the boiler shown at rest. The display judges nothing without a link, beside a controller that sends no diagnostics, or with the sensor in its error state. One judged second ends this, and the count of seconds at rest then decides again.
+When the alarm is up and no report has given a temperature sample for 120 s on end, counted from the last such report or from the alarm's restore at start, an acknowledgement SHALL be accepted without the boiler shown at rest. There is no sample without a link, beside a controller that sends no diagnostics, or with the sensor in its error state. One sample ends this, and the count of seconds at rest then decides again.
 
 #### Scenario: Controller without diagnostics
 - **WHEN** the display starts with the alarm stored, beside a controller that sends no diagnostics
@@ -175,8 +175,16 @@ When the alarm is up and the display has not been able to judge the boiler for 1
 - **THEN** an acknowledgement is accepted
 
 #### Scenario: Readings return
-- **WHEN** the display could not judge the boiler for 200 s and then judges one second
+- **WHEN** no report has given a sample for 200 s and then one does
 - **THEN** an acknowledgement again needs the boiler at rest for 120 judged seconds
+
+#### Scenario: Readings return after a long silence
+- **WHEN** no report arrived for 95 s and reports with samples have arrived for 30 s since
+- **THEN** the display does not say the boiler cannot be read, though the rule has no verdict yet
+
+#### Scenario: Blind for a month
+- **WHEN** no report has given a sample for 30 days
+- **THEN** an acknowledgement is accepted, as after two minutes
 
 #### Scenario: A short gap is not blindness
 - **WHEN** the boiler is rising and no report arrives for 10 s
