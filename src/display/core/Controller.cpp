@@ -835,9 +835,9 @@ bool Controller::isVolumetricAvailable() const {
 #endif
 }
 
-void Controller::autotune(int testTime, int samples, int heaterWattage) {
+autotune_start::StartResult Controller::autotune(int testTime, int samples, int heaterWattage) {
     if (isActive() || !isReady()) {
-        return;
+        return autotune_start::StartResult::Busy;
     }
     if (mode != MODE_STANDBY) {
         activateStandby();
@@ -845,6 +845,7 @@ void Controller::autotune(int testTime, int samples, int heaterWattage) {
     autotuning = true;
     comms.sendAutotune(testTime, samples, heaterWattage);
     pluginManager->trigger("controller:autotune:start");
+    return autotune_start::StartResult::Started;
 }
 
 void Controller::startProcess(Process *process) {
