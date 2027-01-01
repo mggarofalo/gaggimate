@@ -24,6 +24,13 @@ So a fall earns nothing on the way back, however deep or long, and the seconds s
 
 - `src/display/core/Controller.cpp`: the acknowledgement's log line says which kind (a fork line).
 
+## Measured after the change
+
+- The reviewer's table on flight record 10 (one sample 2.8 to 7.8 °C low every 5, 10 or 20 s): found 7.6 to 10.6 s after the trip in every case. A ramp of 1.2 °C/s with samples 3 to 30 °C low every 5 to 20 s: found in 15 s, as without them.
+- Gaussian noise on every sample of a 1.2 °C/s ramp: found in 200 of 200 runs at a standard deviation of 4 °C, mean 40 s (was 77 of 200).
+- Not changed: a sample that reads 5 °C or more low in every 3 s still hides record 10, because "now" is the lowest sample of 3 s. The rule before jumps were taken off did the same.
+- A silence of 86 s that ends on a second's boundary now also starts the count again, where a reading from before was in fact still in the reference: the rule goes by what a judged second guarantees, not by what a given second happened to hold. The cost is a wait of two minutes more.
+
 ## Risks
 
 - A sensor that reads low for most of the time (a failing junction) makes most seconds "without a reading" for the jump term, so sensor steps during it earn less credit and the alarm can be raised by them. The alarm then points at a sensor that needs attention; the cost is an acknowledgement.
