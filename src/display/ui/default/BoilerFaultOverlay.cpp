@@ -80,7 +80,7 @@ void onButtonClicked(lv_event_t *) {
 void build() {
     panel = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(panel);
-    lv_obj_set_size(panel, 480, 480);
+    lv_obj_set_size(panel, lv_pct(100), lv_pct(100)); // the panels are 480 or 466 pixels across
     lv_obj_center(panel);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_color(panel, backgroundColor(), LV_PART_MAIN);
