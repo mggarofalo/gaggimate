@@ -20,14 +20,16 @@ export function parseInputs(io) {
 }
 
 // The banner for a machine state (ApiService's `connected` and `status`), or null when there is nothing to show.
-// A fault is one the display has instructions for; other errors keep the dashboard's one-line message.
+// A fault is one the display sends a title and instructions for; other errors keep the dashboard's one-line message.
+// The system state is not asked: the display shows an update or an autotune before an error, and a fault is to be
+// seen during those too.
 export function boilerFaultView({ connected, status }) {
   const system = status?.system;
-  if (!connected || system?.state !== 'error' || !system.detail) return null;
+  if (!connected || !system?.faultTitle || !system.detail) return null;
   const alarm = system.code === UNCOMMANDED_HEAT ? (status.uncommandedHeat ?? null) : null;
   const temperature = Number.isFinite(status.currentTemperature) ? status.currentTemperature : null;
   return {
-    title: system.message,
+    title: system.faultTitle,
     detail: system.detail,
     temperature,
     acknowledgeable: system.code === UNCOMMANDED_HEAT,

@@ -10,16 +10,20 @@ import {
 
 // openspec/specs/uncommanded-heat
 
-const system = (code, detail = 'Do this.', message = 'A title') => ({
-  state: 'error',
-  message,
+const system = (code, detail = 'Do this.', faultTitle = 'A title', state = 'error') => ({
+  state,
+  message: state === 'error' ? faultTitle : 'Updating...',
   code,
+  faultTitle,
   detail,
 });
 const view = (status, connected = true) => boilerFaultView({ connected, status });
 
 test('no banner when the machine is ready, not connected or has nothing to say', () => {
-  assert.equal(view({ system: { state: 'ready', message: '', code: 0, detail: '' } }), null);
+  assert.equal(
+    view({ system: { state: 'ready', message: '', code: 0, faultTitle: '', detail: '' } }),
+    null,
+  );
   assert.equal(view({}), null);
   assert.equal(view({ system: system(4) }, false), null);
   assert.equal(view({ system: system(2, '') }), null); // an error the display has no instructions for
@@ -38,6 +42,23 @@ test('the thermal trip: the display’s words and the temperature, nothing to ac
       unread: false,
     },
   );
+});
+
+test('a fault is shown whatever the system state: during an update or an autotune too', () => {
+  // The display shows an update or an autotune before an error, so `state` and `message` are about that. The
+  // fault's own title and detail are sent all the while.
+  for (const state of ['updating', 'autotuning']) {
+    const v = view({
+      system: system(UNCOMMANDED_HEAT, 'Do this.', 'Heater is not obeying', state),
+      uncommandedHeat: parseUncommandedHeat({ ack: 0, w: 0 }),
+    });
+    assert.equal(v.title, 'Heater is not obeying');
+    assert.equal(v.detail, 'Do this.');
+    assert.equal(v.acknowledgeable, true);
+  }
+  const trip = view({ system: system(4, 'Unplug.', 'Boiler over temperature', 'updating') });
+  assert.equal(trip.title, 'Boiler over temperature');
+  assert.equal(trip.acknowledgeable, false);
 });
 
 test('the display’s own alarm while the boiler is not at rest: acknowledgeable, but not now', () => {

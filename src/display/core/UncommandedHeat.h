@@ -266,8 +266,8 @@ inline const char *reason(Ack ack) {
 }
 
 // The alarm: latched by a finding, kept until the owner acknowledges it with the boiler at rest, or with a boiler the
-// display cannot read at all. Nothing else clears it: not a restart (the caller stores it), not time, not cooling. Fed by the comms task, asked by the tasks that
-// draw the screen, build the status frame and handle requests.
+// display cannot read at all. Nothing else clears it: not a restart (the caller stores it), not time, not cooling.
+// Fed by the comms task, asked by the tasks that draw the screen, build the status frame and handle requests.
 class Monitor {
   public:
     // One sensor report, in the order they arrive. True when this report raised the alarm.
