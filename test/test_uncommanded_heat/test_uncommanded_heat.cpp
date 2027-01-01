@@ -807,16 +807,17 @@ void test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledge
     TEST_ASSERT_FALSE(monitor.status(5000).canAcknowledge); // no report yet
     TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(5000)));
     // A cold boiler at rest: 45 s of history, 3 s of "now", then two minutes.
-    uint32_t canFromMs = 0;
+    uint32_t canFromMs = 0, lastMs = 0;
     for (const Report &r : boiler(5000, 300, [](float) { return 22.0f; }, off)) {
         TEST_ASSERT_FALSE(monitor.add(r)); // restored, not raised again
         if (monitor.status(r.ms).canAcknowledge && canFromMs == 0)
             canFromMs = r.ms;
+        lastMs = r.ms;
     }
     const float after = static_cast<float>(canFromMs - 5000) / 1000.0f;
     TEST_ASSERT_TRUE(after >= 165.0f && after <= 172.0f);
-    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(canFromMs)));
-    monitor.restore(false, canFromMs);
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(lastMs))); // checked
+    monitor.restore(false, lastMs);
     TEST_ASSERT_FALSE(monitor.latched());
 }
 
@@ -842,8 +843,40 @@ void test_an_alarm_with_no_link_can_be_acknowledged_after_two_minutes() {
     TEST_ASSERT_TRUE(status.canAcknowledge);
     TEST_ASSERT_TRUE(status.unread); // and the display says it could not check
     TEST_ASSERT_EQUAL(0, status.waitSeconds);
-    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(7000 + 120000)));
+    // Cleared, and told apart from an acknowledgement with the boiler at rest: nothing was checked.
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::ClearedUnchecked), static_cast<int>(monitor.acknowledge(7000 + 120000)));
     TEST_ASSERT_FALSE(monitor.latched());
+}
+
+void test_an_unchecked_acknowledgement_stays_on_record_until_the_alarm_is_raised_again() {
+    using uncommanded_heat::Alarm;
+    Monitor monitor;
+    monitor.restore(true, 1000000);
+    TEST_ASSERT_EQUAL(1, static_cast<int>(monitor.alarm())); // the flight record's `alarm` column: up
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::ClearedUnchecked), static_cast<int>(monitor.acknowledge(1000000 + 120000)));
+    TEST_ASSERT_EQUAL(2, static_cast<int>(monitor.alarm()));
+    TEST_ASSERT_FALSE(monitor.latched()); // heat is commanded again when asked
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotLatched), static_cast<int>(monitor.acknowledge(1000000 + 121000)));
+    // Readings return and the boiler is rising with nothing commanded: found as ever, and the record shows 2, then 1.
+    uint32_t firstMs = 0;
+    const std::vector<Report> rising = boiler(1000000 + 125000, 60, ramp(60, 0, 1.2f), off);
+    for (const Report &r : rising) {
+        const bool raised = monitor.add(r);
+        if (raised && firstMs == 0)
+            firstMs = r.ms;
+        TEST_ASSERT_EQUAL(firstMs == 0 ? 2 : 1, static_cast<int>(monitor.alarm()));
+    }
+    TEST_ASSERT_TRUE(firstMs != 0);
+    TEST_ASSERT_EQUAL(static_cast<int>(Alarm::Up), static_cast<int>(monitor.alarm()));
+}
+
+void test_a_checked_acknowledgement_leaves_nothing_on_record() {
+    Monitor monitor;
+    const std::vector<Report> reports = episode(1000000, 60, 420);
+    TEST_ASSERT_EQUAL(1, feed(monitor, reports));
+    TEST_ASSERT_EQUAL(1, static_cast<int>(monitor.alarm()));
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(reports.back().ms)));
+    TEST_ASSERT_EQUAL(0, static_cast<int>(monitor.alarm()));
 }
 
 void test_an_alarm_beside_a_controller_without_diagnostics_can_be_acknowledged_after_two_minutes() {
@@ -959,6 +992,9 @@ void test_the_event_at_one_sample_a_second_can_be_acknowledged_two_minutes_after
 
 void test_the_reasons_an_acknowledgement_is_refused() {
     TEST_ASSERT_NULL(uncommanded_heat::reason(Ack::Cleared));
+    TEST_ASSERT_NULL(uncommanded_heat::reason(Ack::ClearedUnchecked));
+    TEST_ASSERT_TRUE(uncommanded_heat::cleared(Ack::Cleared) && uncommanded_heat::cleared(Ack::ClearedUnchecked));
+    TEST_ASSERT_FALSE(uncommanded_heat::cleared(Ack::NotAtRest) || uncommanded_heat::cleared(Ack::NotLatched));
     TEST_ASSERT_EQUAL_STRING("notAtRest", uncommanded_heat::reason(Ack::NotAtRest));
     TEST_ASSERT_EQUAL_STRING("notLatched", uncommanded_heat::reason(Ack::NotLatched));
 }
@@ -1148,6 +1184,8 @@ int main(int, char **) {
     RUN_TEST(test_raising_the_alarm_starts_the_two_minutes_again);
     RUN_TEST(test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged);
     RUN_TEST(test_an_alarm_with_no_link_can_be_acknowledged_after_two_minutes);
+    RUN_TEST(test_an_unchecked_acknowledgement_stays_on_record_until_the_alarm_is_raised_again);
+    RUN_TEST(test_a_checked_acknowledgement_leaves_nothing_on_record);
     RUN_TEST(test_an_alarm_beside_a_controller_without_diagnostics_can_be_acknowledged_after_two_minutes);
     RUN_TEST(test_an_alarm_with_the_sensor_in_its_error_state_can_be_acknowledged_after_two_minutes);
     RUN_TEST(test_one_reading_ends_the_blind_acknowledgement);

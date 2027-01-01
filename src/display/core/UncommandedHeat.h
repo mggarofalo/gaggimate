@@ -260,15 +260,19 @@ struct Status {
 
 // What an acknowledgement did.
 enum class Ack : uint8_t {
-    Cleared,
+    Cleared,          // with the boiler shown at rest
+    ClearedUnchecked, // with no reading of the boiler to check
     NotLatched,
     NotAtRest, // refused: the boiler is not shown to have stopped heating
 };
+
+inline bool cleared(Ack ack) { return ack == Ack::Cleared || ack == Ack::ClearedUnchecked; }
 
 // The alarm's state, and as a number the flight record's `alarm` column.
 enum class Alarm : uint8_t {
     None = 0,
     Up = 1,
+    ClearedUnchecked = 2, // acknowledged with no reading of the boiler: kept until it is raised again or a restart
 };
 
 // Why an acknowledgement was refused, for the web UI; null when it was not.
@@ -339,10 +343,12 @@ class Monitor {
         std::lock_guard<std::mutex> lock(mutex);
         if (!latched())
             return Ack::NotLatched;
-        if (!statusLocked(nowMs).canAcknowledge)
+        const Status s = statusLocked(nowMs);
+        if (!s.canAcknowledge)
             return Ack::NotAtRest;
-        alarm_ = Alarm::None;
-        return Ack::Cleared;
+        // What was not checked stays on record: whoever reads a flight record from after it should know.
+        alarm_ = s.unread ? Alarm::ClearedUnchecked : Alarm::None;
+        return s.unread ? Ack::ClearedUnchecked : Ack::Cleared;
     }
 
   private:

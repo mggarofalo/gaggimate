@@ -234,6 +234,12 @@ def restart(device, status, shots):
     check(status.state.get("uh") == {"ack": 1, "w": 0, "u": 1}, "the alarm can be acknowledged, marked as not checked",
           status.state.get("uh"))
     shot(device, shots, "1b-alarm-unread")
+    device.console("tap " + ACKNOWLEDGE)
+    status.read(0.8)
+    check(alarm_up(status.state), "one tap only arms the button")
+    shot(device, shots, "1c-alarm-unread-confirm")  # the panel still says that the boiler cannot be checked
+    device.console("wait 5000")  # the armed button goes back by itself
+    status.read(0.5)
     device.console("controller diagnostics on")
     took = status.until(lambda state: state.get("uh") == {"ack": 0, "w": 0, "u": 0}, 5)
     check(took is not None, "the first reading ends it: the boiler is checked again", status.state.get("uh"))

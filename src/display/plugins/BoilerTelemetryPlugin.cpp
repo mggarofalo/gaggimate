@@ -55,7 +55,7 @@ void BoilerTelemetryPlugin::setup(Controller *_controller, PluginManager *plugin
             JsonDocument response;
             response["tp"] = "res:boiler-fault:ack";
             response["rid"] = request["rid"];
-            response["success"] = result == uncommanded_heat::Ack::Cleared;
+            response["success"] = uncommanded_heat::cleared(result);
             if (const char *reason = uncommanded_heat::reason(result))
                 response["reason"] = reason;
             ws->sendJson(clientId, response);

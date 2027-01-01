@@ -497,6 +497,10 @@ void test_line_carries_the_switches_the_pump_the_valve_command_and_the_alarm() {
     char line[MAX_LINE];
     formatLine(r, line, sizeof(line));
     TEST_ASSERT_EQUAL_STRING("500,0,80.0,0.0,0.00,0.0,,,,,,,43,1,0,1,1\n", line);
+    // Acknowledged with no reading of the boiler to check: said in every line from then on.
+    r.alarm = 2;
+    formatLine(r, line, sizeof(line));
+    TEST_ASSERT_EQUAL_STRING("500,0,80.0,0.0,0.00,0.0,,,,,,,43,1,0,1,2\n", line);
 }
 
 void test_a_power_is_kept_as_a_whole_percent() {
