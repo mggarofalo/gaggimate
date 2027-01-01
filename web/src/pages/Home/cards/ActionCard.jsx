@@ -3,7 +3,8 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useLingui } from '@lingui/react/macro';
 import { getPrimaryIcon, getPrimaryLabel } from '../utils.js';
 import { WarningIcon } from '../../../components/WarningIcon.jsx';
-import { activeWarnings, WARNING_LEVEL } from '../../../utils/warnings.js';
+import { activeWarnings } from '../../../utils/warnings.js';
+import { warningToneClass } from '../../../utils/warningTone.js';
 import { useEffect, useState } from 'preact/hooks';
 import TargetToggle from '../TargetToggle.jsx';
 import Adjuster from '../Adjuster.jsx';
@@ -86,7 +87,7 @@ export function ActionCard({
               key={w.key}
               icon={w.icon}
               title={w.label}
-              className={`text-xl ${w.level === WARNING_LEVEL.ERROR ? 'text-error' : 'text-warning'}`}
+              className={`text-xl ${warningToneClass(w)}`}
             />
           ))}
         </div>
