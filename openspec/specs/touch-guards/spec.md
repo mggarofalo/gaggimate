@@ -7,7 +7,7 @@ Defines which touches on the display count as taps and when the controls that he
 ## Requirements
 
 ### Requirement: A press that travelled is not a tap
-A press during which the finger was at any moment more than 14 px from where it landed on the glass SHALL end without a click on any widget, whatever it crossed on the way. A press that stayed within 14 px SHALL click as before. The limit is `TRAVEL_LIMIT_PX` in `src/display/core/TouchGuard.h`.
+A press during which the finger was at any moment more than 14 px from where it landed on the glass SHALL end without a click on any widget, whatever it crossed on the way, and SHALL NOT toggle a switch it slid along. A press that stayed within 14 px SHALL click as before. The limit is `TRAVEL_LIMIT_PX` in `src/display/core/TouchGuard.h`.
 
 #### Scenario: A short drag on start
 - **WHEN** the owner presses the start control on the water page, slides 30 px and lifts
@@ -28,6 +28,10 @@ A press during which the finger was at any moment more than 14 px from where it 
 #### Scenario: A drag that ends on a control
 - **WHEN** the owner presses the brew page 70 px to the side of its start control, slides onto the control and lifts there
 - **THEN** no shot starts
+
+#### Scenario: A slide along a switch
+- **WHEN** the owner presses the pairing panel's "Require pairing" switch, slides 40 px along it and lifts
+- **THEN** the switch keeps its state, and a tap on it still changes it
 
 ### Requirement: Commanding controls wait for the screen to settle
 For 0.7 s after a screen appears, and after the brew page's warning confirmation appears, a tap SHALL be ignored by the controls that heat, pump, sleep or wake: wake on the standby screen, start and the hold on start, the water and steam toggle, the grind toggle, every standby control, and "start anyway" on the confirmation. Other controls, and swipes, SHALL NOT be held back. The time is `SETTLE_MS` in `src/display/core/TouchGuard.h`.
