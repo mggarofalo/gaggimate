@@ -7,7 +7,6 @@
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/core/ModeMenu.h>
 #include <display/plugins/SmartDosePlugin.h>
-#include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/TouchFlush.h>
 #include <display/ui/default/TouchGuards.h>
 
@@ -390,8 +389,6 @@ void action_on_screen_swipe(lv_event_t *e) {
         } else if (lv_indev_get_gesture_dir(lv_indev_get_act()) == LV_DIR_LEFT && isProfileScreen()) {
             lv_indev_wait_release(lv_indev_get_act());
             action_on_next_profile(e);
-        } else {
-            modeSwipe(e, lv_indev_get_gesture_dir(lv_indev_get_act()));
         }
     }
 }
