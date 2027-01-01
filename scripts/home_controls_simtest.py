@@ -138,6 +138,7 @@ def main():
               "in the same place as on brew")
         check((state["dots"], state["lit"]) == (3, 2), "the right-hand dot is lit", json.dumps(state))
         shot("steam")
+        device.console("wait 800")
         tap(device, state, "standby")
         device.console("wait 1000")
         now = modes(device)
@@ -152,6 +153,7 @@ def main():
         check((state["dots"], state["lit"], state["dim"]) == (3, 0, False), "the left-hand dot is lit",
               json.dumps(state))
         shot("water")
+        device.console("wait 800")  # a start control ignores taps for 0.7 s after its page appears
         device.console("tap " + START)
         device.console("wait 600")
         state = home(device)

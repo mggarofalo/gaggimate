@@ -5,7 +5,7 @@ Starts the simulator with a fresh data folder and its console (sim/README.md), d
 real screens and reads the mode and the screen back (`modes`). Checks the pages in both directions and that a swipe stops at each end with a grinder
 configured, that no swipe reaches Grind once "Alt Relay / SSR2 Function" is None, that a swipe from the grind screen
 then leads to brew, that a drag starting on the start button changes mode without starting anything, that a swipe
-on standby only wakes the display as any touch does, that one does nothing on the menu, while water runs, over the brew page's
+on standby does nothing (it is not a tap), that one does nothing on the menu, while water runs, over the brew page's
 warning confirmation and during a shot, and that swipe up still opens the menu.
 
     pio run -e display-sim
@@ -84,11 +84,13 @@ def main():
         section("Standby")
         state = modes(device)
         check(state["screen"] == STANDBY and state["mode"] == MODE_STANDBY, "starts in standby", json.dumps(state))
-        device.console("swipe " + LEFT)
+        state = swipe(device, LEFT)
+        check(state["screen"] == STANDBY and state["mode"] == MODE_STANDBY,
+              "a swipe left is not a tap and leaves standby alone", json.dumps(state))
+        device.console("tap " + WAKE)
         device.console("wait 1500")
         state = modes(device)
-        check(state["screen"] == BREW and state["mode"] == MODE_BREW,
-              "a swipe left wakes it into brew as any touch does, and no further", json.dumps(state))
+        check(state["screen"] == BREW and state["mode"] == MODE_BREW, "a tap wakes it into brew", json.dumps(state))
 
         section("Grinder configured (the default): grind, water, brew, steam")
         check(state["offered"] == [MODE_GRIND, MODE_WATER, MODE_BREW, MODE_STEAM], "the menu offers all four",
@@ -139,6 +141,7 @@ def main():
         device.console("tap " + WAKE)
         device.console("wait 1500")
         walk(device, RIGHT, [WATER], "swipe right")
+        device.console("wait 800")  # a start control ignores taps for 0.7 s after its page appears
         device.console("tap " + START)
         device.console("wait 500")
         state = modes(device)
@@ -153,6 +156,7 @@ def main():
         check(not state["active"] and state["screen"] == WATER, "a tap stops it", json.dumps(state))
         walk(device, LEFT, [BREW], "swipe left again")
         # The machine has been in steam mode, so the start asks first ("Close the steam valve", spec steam-valve-reminder).
+        device.console("wait 800")
         device.console("tap " + START)
         device.console("wait 1000")
         state = modes(device)
@@ -162,7 +166,7 @@ def main():
             state = swipe(device, stroke)
             check(state["screen"] == BREW and state["mode"] == MODE_BREW,
                   f"a swipe {name} leaves the confirmation alone", json.dumps(state))
-        device.console("tap " + START_ANYWAY)
+        device.console("tap " + START_ANYWAY)  # more than 0.7 s after the confirmation appeared
         device.console("wait 2000")
         state = modes(device)
         check(state["active"] and state["screen"] == STATUS, "a shot runs on the status screen", json.dumps(state))
