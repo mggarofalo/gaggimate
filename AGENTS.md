@@ -27,7 +27,7 @@ The commands CI runs are in FORK.md under "CI". Run them before opening a pull r
 Two boards:
 
 - **Display** (`src/display/`, ESP32-S3): touch screen, Wi-Fi, web UI and API, profiles, settings. Decides what the machine should do. Updates from this fork's releases through the normal update flow; easy to recover over USB.
-- **Controller** (`src/controller/`, inside the machine, on mains): heater, pump, valves, sensors. Decides how. A bad controller image means opening the machine, and neither board has rollback.
+- **Controller** (`src/controller/`, inside the machine, on mains): heater, pump, valves, sensors. Decides how. A controller image that cannot be replaced over the air means opening the machine. Both boards revert a new image that does not come up properly (spec `image-rollback`), but that catches an image that fails to start or to reach the other board, not one that runs and misbehaves.
 
 They talk over Bluetooth or UART (`lib/NanoPbComm/`). **If `PROTOCOL_VERSION` in `lib/NanoPbComm/src/Protocol.h` changes, both boards must be flashed together.** Don't bump it without saying so in the proposal.
 
