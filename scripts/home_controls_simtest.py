@@ -3,8 +3,8 @@
 
 Starts the simulator with a fresh data folder and its console (sim/README.md), reads what the controls show (`home`)
 and taps them where that says they are. Checks the stack and the dots on each page, that the brew page's two
-generated icons stay hidden and dead, that profile, adjust and standby do what the icons they replace do, that
-nothing shows in the adjust view, that only standby is live while water runs and that it stops the water, and the
+generated icons stay hidden, that profile, adjust and standby do what the icons they replace do, that
+nothing shows in the adjust view, that a tap on flush and a hold on start open the flush caution and pump nothing, that only standby is live while water runs and that it stops the water, and the
 dots with a grinder configured.
 
     pio run -e display-sim
@@ -31,7 +31,7 @@ STANDBY, BREW, MENU, STEAM, WATER, PROFILE = 1, 2, 4, 5, 6, 9  # SCREEN_ID_* in 
 MODE_STANDBY, MODE_BREW, MODE_STEAM, MODE_WATER = 0, 1, 2, 3  # src/display/core/constants.h
 LEFT, RIGHT, UP = "340 200 140 200", "140 200 340 200", "240 340 240 140"  # clear of the side buttons
 WAKE, START, ADJUST_DONE, MENU_BREW = "240 390", "240 372", "240 370", "240 110"
-OLD_ICONS = ("80 243", "400 243")  # where upstream draws the profile-list and adjust icons; adjust's is now a button
+CAUTION_BACK, CAUTION_FLUSH = "165 370", "270 370"  # on the flush caution (FlushPrompt.cpp)
 BUTTONS = ("profile", "adjust", "standby", "flush")
 
 
@@ -96,8 +96,12 @@ def main():
         section("Brew page")
         state = home(device)
         stack = state
-        check(shown(state) == ["profile", "adjust", "standby"] and live(state) == shown(state),
-              "profile, adjust and standby are shown and live; flush is not built", json.dumps(state))
+        check(shown(state) == ["profile", "adjust", "standby", "flush"] and live(state) == shown(state),
+              "profile, adjust, standby and flush are shown and live", json.dumps(state))
+        check(state["flush"]["x"] < 140 and state["flush"]["y"] == state["adjust"]["y"],
+              "flush is on the left, level with adjust", json.dumps(state))
+        check(state["flush"]["amber"] and not state["standby"]["amber"],
+              "flush is amber: a flush is recommended after waking", json.dumps(state))
         check(state["profile"]["y"] < state["adjust"]["y"] < state["standby"]["y"] and state["standby"]["x"] > 340,
               "they read from the top, on the right", json.dumps(state))
         check((state["dots"], state["lit"], state["dim"]) == (3, 1, False), "three dots, the middle one lit",
@@ -106,9 +110,6 @@ def main():
         shot("brew")
         device.console("wait 6000")  # more than two idle redraws
         check(home(device)["iconsHidden"], "and stay hidden over later redraws")
-        device.console("tap " + OLD_ICONS[0])
-        device.console("wait 600")
-        check(modes(device)["screen"] == BREW, "a tap where the profile-list icon was does nothing")
 
         section("Profile and adjust")
         tap(device, state, "profile")
@@ -126,8 +127,42 @@ def main():
         device.console("tap " + ADJUST_DONE)
         device.console("wait 600")
         state = home(device)
-        check(shown(state) == ["profile", "adjust", "standby"], "its check mark brings the page and the controls back",
-              json.dumps(state))
+        check(shown(state) == ["profile", "adjust", "standby", "flush"],
+              "its check mark brings the page and the controls back", json.dumps(state))
+
+        section("Flush asks first (openspec/specs/flush-from-confirm)")
+        device.console("wait 800")
+        tap(device, state, "flush")
+        ui, now = device.ui(), modes(device)
+        check(ui["flushPrompt"] == 1 and not now["active"], "a tap on flush opens the caution and pumps nothing",
+              f"{ui} {now}")
+        state = home(device)
+        check(not state["built"] and not shown(state), "no side button and no dot over the caution", json.dumps(state))
+        shot("flush-caution")
+        device.console("swipe " + LEFT)
+        ui, now = device.ui(), modes(device)
+        check(ui["flushPrompt"] == 1 and now["screen"] == BREW and now["mode"] == MODE_BREW,
+              "a swipe left leaves the caution alone", f"{ui} {now}")
+        device.console("tap " + CAUTION_BACK)
+        device.console("wait 800")
+        check(device.ui()["flushPrompt"] == 0 and home(device)["built"], "back closes it and the controls return")
+        device.console("hold " + START + " 700")
+        ui, now = device.ui(), modes(device)
+        check(ui["flushPrompt"] == 1 and not now["active"] and now["screen"] == BREW,
+              "a hold on start opens the caution and pumps nothing", f"{ui} {now}")
+        device.console("wait 800")  # the caution's Flush takes no press in its first 700 ms
+        device.console("tap " + CAUTION_FLUSH)
+        device.console("wait 1000")
+        now = modes(device)
+        check(now["active"], "its Flush pumps", json.dumps(now))
+        for _ in range(40):
+            if modes(device)["screen"] == BREW and not modes(device)["active"]:
+                break
+            device.console("wait 500")
+        state = home(device)
+        check(modes(device)["screen"] == BREW and "flush" in shown(state) and not state["flush"]["amber"],
+              "after the flush the button is there and no longer amber", json.dumps(state))
+        shot("brew-after-flush")
 
         section("Steam page")
         device.console("swipe " + LEFT)
