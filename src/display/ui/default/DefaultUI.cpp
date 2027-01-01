@@ -16,6 +16,8 @@
 #include <display/main.h>
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
+#include <display/ui/default/FlushPrompt.h>
+#include <display/ui/default/eez/actions.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
@@ -887,6 +889,8 @@ void DefaultUI::updateWarnings() {
     const String labels = wm.getLabels();
     if (stringChanged(warnings.labels(), labels.c_str()))
         warnings.labels(labels.c_str());
+    // The same test that puts "Flush recommended" in the overlay's list offers the flush there, while the overlay is up.
+    flush_prompt::update(brewConfirmVisible && (wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)), action_on_flush);
 }
 
 static void populateProfileInfo(ProfileInfoValue &info, const Profile &profile, bool isCurrent, bool hasImage, bool imageLoaded) {
