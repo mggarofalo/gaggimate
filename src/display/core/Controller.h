@@ -8,6 +8,7 @@
 #include <WiFi.h>
 #include <atomic>
 #include <display/core/AutotuneStart.h>
+#include <display/core/BoilerFault.h>
 #include <display/core/ButtonHandler.h>
 #include <display/core/ProfileManager.h>
 #include <display/core/RefillTime.h>
@@ -112,6 +113,7 @@ class Controller {
     int getError() const { return error; }
     // Fork: what the controller's Error frame does. Runs on the comms dispatch task.
     void onControllerError(int error);
+    boiler_fault::Fault getBoilerFault() const; // fork: the boiler fault the display shows, with its words
     SystemState getSystemState() const;
     String getSystemStateMessage() const;
     // Drop the paired controller and pair with the next one found; safe from any task.

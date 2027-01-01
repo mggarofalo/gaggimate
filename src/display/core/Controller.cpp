@@ -818,8 +818,10 @@ String Controller::getSystemStateMessage() const {
     case SYSTEM_PROTOCOL_MISMATCH:
         return systemInfo.protocolVersion > gm_proto::PROTOCOL_VERSION ? "Version mismatch, update display"
                                                                        : "Version mismatch, update controller";
-    case SYSTEM_ERROR:
-        return error == ERROR_CODE_RUNAWAY ? "Temperature error, restart..." : "Unknown error";
+    case SYSTEM_ERROR: {
+        const boiler_fault::Fault fault = getBoilerFault(); // fork: the words are in BoilerFault.h
+        return fault.present ? fault.text.title : "Unknown error";
+    }
     case SYSTEM_WAITING_CONTROLLER:
         return "Waiting for controller...";
     case SYSTEM_STARTING:
@@ -828,6 +830,8 @@ String Controller::getSystemStateMessage() const {
         return "";
     }
 }
+
+boiler_fault::Fault Controller::getBoilerFault() const { return boiler_fault::describe(error == ERROR_CODE_RUNAWAY); }
 
 bool Controller::isVolumetricAvailable() const {
 #ifdef NIGHTLY_BUILD
