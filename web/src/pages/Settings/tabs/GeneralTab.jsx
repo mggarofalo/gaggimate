@@ -288,7 +288,8 @@ export function GeneralTab({
                   onChange={onChange('statusDisplayMode')}
                 >
                   <option value={0}>{t`Progress Bar`}</option>
-                  <option value={1}>{t`Shot Chart`}</option>
+                  <option value={1}>{t`Shot Dial`}</option>
+                  <option value={2}>{t`Shot Glance`}</option>
                 </select>
               </SettingsFormField>
             )}

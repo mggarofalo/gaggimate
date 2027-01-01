@@ -4872,10 +4872,6 @@ msgstr "Zona para importar extracciones y perfiles"
 msgid "Shot Card Metrics"
 msgstr "Métricas de la tarjeta de extracción"
 
-#: src/pages/Settings/tabs/GeneralTab.jsx
-msgid "Shot Chart"
-msgstr "Gráfica de la extracción"
-
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
 msgid "Shot Charts"
@@ -4889,6 +4885,10 @@ msgstr "Controles de extracción"
 msgid "Shot data is invalid or incomplete"
 msgstr "Los datos de la extracción no son válidos o están incompletos"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Dial"
+msgstr "Dial de la extracción"
+
 #: src/components/PumpFlowCalibration/api.js
 msgid "Shot file remained empty after {seconds}s"
 msgstr "El archivo de la extracción seguía vacío tras {seconds}s"
@@ -4901,6 +4901,10 @@ msgstr "Extracción finalizada"
 #: src/components/PumpFlowCalibration/usePumpFlowCalibration.js
 msgid "Shot finished. Waiting for it to be saved to history..."
 msgstr "Extracción finalizada. Esperando a que se guarde en el historial..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Glance"
+msgstr "Vista rápida de la extracción"
 
 #: src/components/Navigation.jsx
 #: src/pages/ShotHistory/index.jsx

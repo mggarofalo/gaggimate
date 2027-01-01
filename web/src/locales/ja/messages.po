@@ -4872,10 +4872,6 @@ msgstr "ショットとプロファイルのインポート用ドロップゾー
 msgid "Shot Card Metrics"
 msgstr "ショットカードのメトリクス"
 
-#: src/pages/Settings/tabs/GeneralTab.jsx
-msgid "Shot Chart"
-msgstr "ショットチャート"
-
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
 msgid "Shot Charts"
@@ -4889,6 +4885,10 @@ msgstr "ショット操作"
 msgid "Shot data is invalid or incomplete"
 msgstr "ショットデータが無効または不完全です"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Dial"
+msgstr "ショットダイヤル"
+
 #: src/components/PumpFlowCalibration/api.js
 msgid "Shot file remained empty after {seconds}s"
 msgstr "{seconds}s 経過してもショットファイルが空のままです"
@@ -4901,6 +4901,10 @@ msgstr "ショット終了"
 #: src/components/PumpFlowCalibration/usePumpFlowCalibration.js
 msgid "Shot finished. Waiting for it to be saved to history..."
 msgstr "ショットが終了しました。履歴への保存を待っています..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Glance"
+msgstr "ショット簡易表示"
 
 #: src/components/Navigation.jsx
 #: src/pages/ShotHistory/index.jsx
