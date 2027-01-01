@@ -24,6 +24,9 @@ class Process {
     virtual int getType() = 0;
 
     virtual void updateVolume(double volume) = 0;
+
+    // Fork: a boiler refill (RefillProcess). The firmware has no RTTI to ask with.
+    virtual bool isRefill() { return false; }
 };
 
 enum class ProcessTarget { VOLUMETRIC, TIME };
