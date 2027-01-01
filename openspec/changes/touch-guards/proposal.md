@@ -29,8 +29,7 @@ Upstream candidate: the travel limit, possibly. Not sent from here.
 - `touch-guards`: which touches count as taps, and when the commanding controls take them.
 
 ### Modified Capabilities
-
-None.
+- `mode-swipe`: a swipe on the standby screen no longer wakes the display, because it is no longer a tap.
 
 ## Impact
 
