@@ -236,11 +236,13 @@ void run(const std::string &line) {
     } else if (command == "wifi" && first == "clients" && !second.empty()) {
         WiFi.simApClients = atoi(second.c_str());
         reply("ok");
-    } else if (command == "hold" && !third.empty()) {
+    } else if (command == "hold" && !second.empty()) {
+        std::string duration;
+        words >> duration;
         tapX = atoi(first.c_str());
         tapY = atoi(second.c_str());
         pushMouse(SDL_MOUSEBUTTONDOWN, tapX, tapY);
-        releaseAt = millis() + strtoul(third.c_str(), nullptr, 10);
+        releaseAt = millis() + strtoul(duration.c_str(), nullptr, 10);
         busyUntil = releaseAt + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "home") {
