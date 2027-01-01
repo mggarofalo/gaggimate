@@ -4872,10 +4872,6 @@ msgstr "萃取和曲线导入拖放区"
 msgid "Shot Card Metrics"
 msgstr "萃取卡片指标"
 
-#: src/pages/Settings/tabs/GeneralTab.jsx
-msgid "Shot Chart"
-msgstr "萃取图表"
-
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
 msgid "Shot Charts"
@@ -4889,6 +4885,10 @@ msgstr "萃取控制"
 msgid "Shot data is invalid or incomplete"
 msgstr "萃取数据无效或不完整"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Dial"
+msgstr "萃取表盘"
+
 #: src/components/PumpFlowCalibration/api.js
 msgid "Shot file remained empty after {seconds}s"
 msgstr "萃取文件在 {seconds}s 后仍为空"
@@ -4901,6 +4901,10 @@ msgstr "萃取完成"
 #: src/components/PumpFlowCalibration/usePumpFlowCalibration.js
 msgid "Shot finished. Waiting for it to be saved to history..."
 msgstr "萃取完成。正在等待保存到历史记录..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Glance"
+msgstr "萃取概览"
 
 #: src/components/Navigation.jsx
 #: src/pages/ShotHistory/index.jsx

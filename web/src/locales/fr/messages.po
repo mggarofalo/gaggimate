@@ -4872,10 +4872,6 @@ msgstr "Zone de dépôt pour l'import de shots et de profils"
 msgid "Shot Card Metrics"
 msgstr "Métriques des cartes de shot"
 
-#: src/pages/Settings/tabs/GeneralTab.jsx
-msgid "Shot Chart"
-msgstr "Graphique du shot"
-
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
 msgid "Shot Charts"
@@ -4889,6 +4885,10 @@ msgstr "Commandes du shot"
 msgid "Shot data is invalid or incomplete"
 msgstr "Les données du shot sont invalides ou incomplètes"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Dial"
+msgstr "Cadran du shot"
+
 #: src/components/PumpFlowCalibration/api.js
 msgid "Shot file remained empty after {seconds}s"
 msgstr "Le fichier de shot est resté vide après {seconds} s"
@@ -4901,6 +4901,10 @@ msgstr "Shot terminé"
 #: src/components/PumpFlowCalibration/usePumpFlowCalibration.js
 msgid "Shot finished. Waiting for it to be saved to history..."
 msgstr "Shot terminé. En attente de son enregistrement dans l'historique..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Glance"
+msgstr "Aperçu du shot"
 
 #: src/components/Navigation.jsx
 #: src/pages/ShotHistory/index.jsx

@@ -4872,10 +4872,6 @@ msgstr "Shot and profile import dropzone"
 msgid "Shot Card Metrics"
 msgstr "Shot Card Metrics"
 
-#: src/pages/Settings/tabs/GeneralTab.jsx
-msgid "Shot Chart"
-msgstr "Shot Chart"
-
 #: src/pages/Statistics/components/StatisticsShotCompareSection.jsx
 #: src/pages/Statistics/components/statisticsView/StatisticsDetailSection.jsx
 msgid "Shot Charts"
@@ -4889,6 +4885,10 @@ msgstr "Shot Controls"
 msgid "Shot data is invalid or incomplete"
 msgstr "Shot data is invalid or incomplete"
 
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Dial"
+msgstr "Shot Dial"
+
 #: src/components/PumpFlowCalibration/api.js
 msgid "Shot file remained empty after {seconds}s"
 msgstr "Shot file remained empty after {seconds}s"
@@ -4901,6 +4901,10 @@ msgstr "Shot finished"
 #: src/components/PumpFlowCalibration/usePumpFlowCalibration.js
 msgid "Shot finished. Waiting for it to be saved to history..."
 msgstr "Shot finished. Waiting for it to be saved to history..."
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Shot Glance"
+msgstr "Shot Glance"
 
 #: src/components/Navigation.jsx
 #: src/pages/ShotHistory/index.jsx
