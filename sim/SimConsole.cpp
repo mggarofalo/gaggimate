@@ -65,7 +65,7 @@ std::string modesState() {
            ",\"active\":" + (controller.isActive() ? "true" : "false") + ",\"offered\":[" + offered + "]}";
 }
 
-// The side buttons and page dots (openspec/specs/home-controls): which are shown, live and amber, and where to tap.
+// The side buttons and page icons (openspec/specs/home-controls): which are shown, live and amber, and where to tap.
 std::string homeState() {
     const home_controls::Snapshot shot = home_controls::snapshot();
     static const char *const NAMES[] = {"profile", "adjust", "standby", "flush"};
@@ -76,8 +76,16 @@ std::string homeState() {
         out += std::string(",\"") + NAMES[i] + "\":{\"shown\":" + flag(shot.shown[i]) + ",\"live\":" + flag(shot.live[i]) +
                ",\"amber\":" + flag(shot.amber[i]) + ",\"x\":" + std::to_string(at.x) + ",\"y\":" + std::to_string(at.y) + "}";
     }
-    out += ",\"dots\":" + std::to_string(shot.dots.count) + ",\"lit\":" + std::to_string(shot.dots.lit) +
-           ",\"dim\":" + flag(shot.dots.dim) + ",\"iconsHidden\":" + flag(shot.generatedIconsHidden) + "}";
+    std::string pages, places;
+    for (int i = 0; i < shot.pageIcons.pages.count; i++) {
+        const home_controls::Point at = home_controls::pageIconCentre(i, shot.pageIcons.pages.count);
+        pages += (i ? "," : "") + std::to_string(shot.pageIcons.pages.mode[i]);
+        places += std::string(i ? "," : "") + "[" + std::to_string(at.x) + "," + std::to_string(at.y) + "]";
+    }
+    out += ",\"pageIcons\":[" + pages + "],\"pageIconAt\":[" + places + "],\"shownPage\":" +
+           std::to_string(shot.pageIcons.shown) +
+           ",\"dim\":" + flag(shot.pageIcons.dim) + ",\"pageIconsClear\":" + flag(shot.pageIconsClear) +
+           ",\"iconsHidden\":" + flag(shot.generatedIconsHidden) + "}";
     return out;
 }
 
