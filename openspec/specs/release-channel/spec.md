@@ -57,29 +57,41 @@ The release-notes panel in the web UI SHALL read releases and commits from the r
 - **WHEN** the web UI is built from a `platformio.ini` without `GM_RELEASE_REPO`
 - **THEN** the release notes are read from `jniebuhr/gaggimate`, as before
 
-### Requirement: The controller is offered only a newer upstream version
-The display SHALL treat a release as a controller update only when the release's `major.minor.patch` is greater than the controller's, ignoring any suffix after `-` on either version. The answer SHALL be the same for the reported status (`controllerUpdateAvailable`) and for the decision to flash the controller during an update. The rule is in `lib/OTA/src/ControllerUpdatePolicy.h`.
+### Requirement: The controller is offered fork releases once it runs a fork build
+When the controller's version has a suffix that starts with `fork`, the display SHALL treat a release as a controller update when the full version comparison ranks it above the controller's version, as for the display. For any other controller it SHALL compare `major.minor.patch` only, ignoring suffixes. The reported status and the decision to flash SHALL agree. A release stays offered after an update to it was rolled back. The rule is in `lib/OTA/src/ControllerUpdatePolicy.h`.
 
-#### Scenario: Fork release of the controller's upstream version
-- **WHEN** the controller runs `1.10.0` and `1.10.0-fork4` is the latest release
+#### Scenario: Fork controller, later fork release
+- **WHEN** the controller runs `1.10.0-fork6` and `1.10.0-fork7` is the latest release
+- **THEN** a controller update is reported, and an update of both boards flashes the controller
+
+#### Scenario: Fork controller on the latest release
+- **WHEN** the controller runs `1.10.0-fork7` and `1.10.0-fork7` is the latest release
 - **THEN** no controller update is reported
 
-#### Scenario: Display update does not flash the controller
-- **WHEN** the controller runs `1.10.0`, `1.10.0-fork4` is the latest release, and an update of both boards is started
-- **THEN** the display is updated and the controller is not flashed
+#### Scenario: Fork controller built past its tag
+- **WHEN** the controller runs `1.10.0-fork6-3-gabc1234`
+- **THEN** `1.10.0-fork6` is not a controller update and `1.10.0-fork7` is
 
-#### Scenario: Newer upstream version
-- **WHEN** the controller runs `1.10.0` and `1.10.1-fork1` is the latest release
+#### Scenario: Two-digit fork number
+- **WHEN** the controller runs `1.10.0-fork9` and `1.10.0-fork10` is the latest release
 - **THEN** a controller update is reported
 
-#### Scenario: Same version
-- **WHEN** the controller runs `1.10.0` and `1.10.0` is the latest release
+#### Scenario: Stock controller, fork release of its version
+- **WHEN** the controller runs `1.10.0` and `1.10.0-fork7` is the latest release
+- **THEN** no controller update is reported, and an update of both boards does not flash the controller
+
+#### Scenario: Untagged upstream build
+- **WHEN** the controller runs `1.10.0-23-g37ae7f67` and `1.10.0-fork7` is the latest release
 - **THEN** no controller update is reported
 
-#### Scenario: Controller on a fork build
-- **WHEN** the controller runs `1.10.0-fork1` and `1.10.0-fork2` is the latest release
-- **THEN** no controller update is reported
+#### Scenario: Newer upstream version
+- **WHEN** the controller runs `1.10.0` or `1.10.0-fork6` and `1.10.1-fork1` is the latest release
+- **THEN** a controller update is reported
 
 #### Scenario: Controller version not known yet
-- **WHEN** the controller has not reported a version and `1.10.0-fork4` is the latest release
+- **WHEN** the controller has not reported a version and `1.10.0-fork7` is the latest release
 - **THEN** a controller update is reported until the controller reports its version, as before
+
+#### Scenario: After a rollback
+- **WHEN** the controller runs `1.10.0-fork6` again after an update to `1.10.0-fork7` was rolled back
+- **THEN** `1.10.0-fork7` is still reported as a controller update
