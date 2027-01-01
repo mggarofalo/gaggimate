@@ -1,6 +1,7 @@
 #ifndef WARNING_MANAGER_H
 #define WARNING_MANAGER_H
 
+#include "WarningPolicy.h"
 #include <Arduino.h>
 
 class Controller;
@@ -29,6 +30,11 @@ class WarningManager {
 
     bool isActive(WarningType type) const { return active[type]; }
     int getLevel(WarningType type) const { return level[type]; }
+    // Fork: how it is drawn and whether a brew asks first, by the one rule (WarningPolicy.h). isWarn and isError are
+    // its warn and error tones.
+    warning_policy::Treatment treatment(WarningType type) const;
+    bool isShown(WarningType type) const { return treatment(type).shown(); }
+    bool asksBeforeBrew() const;
     bool isWarn(WarningType type) const;
     bool isError(WarningType type) const;
     bool hasWarning() const;

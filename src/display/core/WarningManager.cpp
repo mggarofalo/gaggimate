@@ -8,7 +8,12 @@ namespace {
 struct WarningInfo {
     const char *key;
     const char *label;
+    warning_policy::Kind kind = warning_policy::Kind::Condition; // fork
 };
+// Fork: the rule's levels are the stored ones.
+static_assert(WARNING_LEVEL_IGNORE == warning_policy::LEVEL_OFF && WARNING_LEVEL_WARN == warning_policy::LEVEL_SHOWN &&
+                  WARNING_LEVEL_ERROR == warning_policy::LEVEL_ASKS,
+              "WarningPolicy.h's levels are not Settings.h's WarningLevel");
 // Order must match WarningType; keys are shared with the web UI.
 const WarningInfo WARNING_INFO[WARNING_TYPE_COUNT] = {
     {"water", "Water tank low"},           {"flush", "Flush recommended"},
@@ -89,9 +94,20 @@ void WarningManager::evaluate() {
     level[WARNING_STEAM_VALVE] = settings.getWarnSteamValve();
 }
 
-bool WarningManager::isWarn(WarningType type) const { return active[type] && level[type] == WARNING_LEVEL_WARN; }
+warning_policy::Treatment WarningManager::treatment(WarningType type) const {
+    return warning_policy::treat(WARNING_INFO[type].kind, level[type], active[type]);
+}
 
-bool WarningManager::isError(WarningType type) const { return active[type] && level[type] == WARNING_LEVEL_ERROR; }
+bool WarningManager::asksBeforeBrew() const {
+    for (int i = 0; i < WARNING_TYPE_COUNT; i++)
+        if (treatment(static_cast<WarningType>(i)).asks)
+            return true;
+    return false;
+}
+
+bool WarningManager::isWarn(WarningType type) const { return treatment(type).tone == warning_policy::Tone::Warn; }
+
+bool WarningManager::isError(WarningType type) const { return treatment(type).tone == warning_policy::Tone::Error; }
 
 bool WarningManager::hasWarning() const {
     for (int i = 0; i < WARNING_TYPE_COUNT; i++)
@@ -112,7 +128,7 @@ String WarningManager::getLabels() const {
     String labels;
     for (int i = 0; i < WARNING_TYPE_COUNT; i++) {
         const auto type = static_cast<WarningType>(i);
-        if (!isWarn(type) && !isError(type))
+        if (!isShown(type))
             continue;
         if (labels.length() > 0)
             labels += "\n";

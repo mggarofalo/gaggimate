@@ -419,7 +419,7 @@ void DefaultUI::loop() {
             const WarningManager &wm = controller->getWarnings();
             home_controls::update({shownModePage(), brewScreenState == BrewScreenState::Settings,
                                    brewConfirmVisible || flushPromptVisible,
-                                   controller->isActive(), wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)},
+                                   controller->isActive(), wm.isShown(WARNING_FLUSH)},
                                   offeredModes());
         }
 
@@ -918,7 +918,7 @@ void DefaultUI::updateWarnings() {
     if (stringChanged(warnings.labels(), labels.c_str()))
         warnings.labels(labels.c_str());
     // The same test that puts "Flush recommended" in the overlay's list offers the flush there, while the overlay is up.
-    flush_prompt::update(brewConfirmVisible && (wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)), startTouchFlush);
+    flush_prompt::update(brewConfirmVisible && wm.isShown(WARNING_FLUSH), startTouchFlush);
     flush_prompt::updateStandalone(
         flushPromptVisible,
         [](lv_event_t *event) {
