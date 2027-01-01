@@ -12,6 +12,7 @@
 #include <display/main.h>
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/ui/default/DefaultUI.h>
+#include <display/ui/default/RadialShotView.h>
 #include <lvgl.h>
 #include <poll.h>
 #include <sstream>
@@ -30,6 +31,12 @@ unsigned long busyUntil = 0; // commands wait while a tap or a `wait` is in prog
 unsigned long releaseAt = 0; // when to lift the simulated finger; 0 when it is up
 int tapX = 0;
 int tapY = 0;
+// A swipe in progress: the finger moves from (tapX, tapY) to (swipeToX, swipeToY) in SWIPE_STEPS moves.
+constexpr int SWIPE_STEPS = 10;
+constexpr unsigned long SWIPE_STEP_MS = 20;
+int swipeFromX = 0, swipeFromY = 0, swipeToX = 0, swipeToY = 0;
+int swipeStep = 0; // the next move; 0 when no swipe is in progress
+unsigned long swipeNextAt = 0;
 
 void reply(const std::string &text) {
     printf("sim> %s\n", text.c_str());
@@ -80,6 +87,48 @@ std::string uiState() {
            ",\"flushPrompt\":" + (controller.getUI()->isFlushPromptVisible() ? "1" : "0") + "}";
 }
 
+// The shot view (openspec/specs/shot-view/spec.md): whether it is on the display, which view, what it hid, its shot and
+// the words and numbers it shows.
+std::string shotViewState() {
+    const radial_shot_view::State state = radial_shot_view::state();
+    JsonDocument doc;
+    doc["built"] = state.built;
+    doc["shown"] = state.shown;
+    doc["glance"] = state.glance;
+    doc["dialsHidden"] = state.dialsHidden;
+    doc["contentsHidden"] = state.contentsHidden;
+    doc["running"] = state.running;
+    doc["checkShown"] = state.checkShown;
+    doc["cup"] = state.cup;
+    doc["fillRow"] = state.fillRow;
+    doc["samples"] = state.samples;
+    doc["elapsedMs"] = state.elapsedMs;
+    doc["spanMs"] = state.spanMs;
+    doc["top"] = state.top;
+    doc["controlX"] = state.controlX;
+    doc["controlY"] = state.controlY;
+    const radial_shot::Readout &text = state.text;
+    doc["note"] = text.note;
+    doc["noteTone"] = static_cast<int>(text.noteTone);
+    doc["hero"] = text.hero;
+    doc["heroUnit"] = text.heroUnit;
+    doc["sub"] = text.sub;
+    JsonArray columns = doc["columns"].to<JsonArray>();
+    for (int i = 0; i < text.columns; i++) {
+        JsonArray column = columns.add<JsonArray>();
+        column.add(text.column[i].value);
+        column.add(text.column[i].caption);
+    }
+    doc["temperature"] = text.temperature;
+    doc["temperatureUnit"] = text.temperatureUnit;
+    doc["temperatureTone"] = static_cast<int>(text.temperatureTone);
+    doc["scaleTop"] = text.scaleTop;
+    doc["scaleSaid"] = text.scaleSaid;
+    String out;
+    serializeJson(doc, out);
+    return out.c_str();
+}
+
 void run(const std::string &line) {
     std::istringstream words(line);
     std::string command, first, second;
@@ -90,6 +139,24 @@ void run(const std::string &line) {
         pushMouse(SDL_MOUSEBUTTONDOWN, tapX, tapY);
         releaseAt = millis() + TAP_HOLD_MS;
         busyUntil = releaseAt + TAP_SETTLE_MS;
+        reply("ok");
+    } else if (command == "swipe" && !second.empty()) {
+        std::string third, fourth;
+        words >> third >> fourth;
+        tapX = swipeFromX = atoi(first.c_str());
+        tapY = swipeFromY = atoi(second.c_str());
+        swipeToX = fourth.empty() ? swipeFromX : atoi(third.c_str());
+        swipeToY = fourth.empty() ? swipeFromY : atoi(fourth.c_str());
+        pushMouse(SDL_MOUSEBUTTONDOWN, tapX, tapY);
+        swipeStep = 1;
+        swipeNextAt = millis() + 2 * SWIPE_STEP_MS; // LVGL reads the press before the finger moves
+        busyUntil = swipeNextAt + SWIPE_STEPS * SWIPE_STEP_MS + TAP_HOLD_MS + TAP_SETTLE_MS;
+        reply("ok");
+    } else if (command == "scale" && !first.empty()) {
+        // The simulated Bluetooth scale (keys 0 and 3 to 6 in the window): `off`, or the grams on it.
+        g_simScaleTarget = first == "off" ? -1.0f : strtof(first.c_str(), nullptr);
+        if (first == "off")
+            g_simScaleOffset = 0.0f;
         reply("ok");
     } else if (command == "wait") {
         busyUntil = millis() + strtoul(first.c_str(), nullptr, 10);
@@ -107,6 +174,8 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "ui") {
         reply(uiState());
+    } else if (command == "shotview") {
+        reply(shotViewState());
     } else if (command == "pairing" && first == "state") {
         reply(pairingState());
     } else if (command == "pairing" && first == "open") {
@@ -131,9 +200,8 @@ void run(const std::string &line) {
         controller.getClientController()->simulateError(atoi(second.c_str()));
         reply("ok");
     } else if (command == "wifi" && first == "state") {
-        reply("{\"mode\":" + std::to_string(static_cast<int>(WiFi.getMode())) +
-              ",\"connected\":" + (WiFi.status() == WL_CONNECTED ? "true" : "false") +
-              ",\"begins\":" + std::to_string(WiFi.simBegins) + "}");
+        reply("{\"mode\":" + std::to_string(static_cast<int>(WiFi.getMode())) + ",\"connected\":" +
+              (WiFi.status() == WL_CONNECTED ? "true" : "false") + ",\"begins\":" + std::to_string(WiFi.simBegins) + "}");
     } else if (command == "wifi" && first == "misses" && !second.empty()) {
         WiFi.simMisses = atoi(second.c_str());
         reply("ok");
@@ -173,10 +241,22 @@ void readInput() {
 void simConsoleEnable() { enabled = true; }
 
 void simConsolePoll() {
-    if (!enabled && commands.empty() && releaseAt == 0)
+    if (!enabled && commands.empty() && releaseAt == 0 && swipeStep == 0)
         return;
     readInput();
     const unsigned long now = millis();
+    if (swipeStep != 0 && now >= swipeNextAt) {
+        SDL_Event event{};
+        event.type = SDL_MOUSEMOTION;
+        event.motion.x = tapX = swipeFromX + (swipeToX - swipeFromX) * swipeStep / SWIPE_STEPS;
+        event.motion.y = tapY = swipeFromY + (swipeToY - swipeFromY) * swipeStep / SWIPE_STEPS;
+        SDL_PushEvent(&event);
+        swipeNextAt = now + SWIPE_STEP_MS;
+        if (swipeStep++ == SWIPE_STEPS) {
+            swipeStep = 0;
+            releaseAt = now + TAP_HOLD_MS;
+        }
+    }
     if (releaseAt != 0 && now >= releaseAt) {
         pushMouse(SDL_MOUSEBUTTONUP, tapX, tapY);
         releaseAt = 0;

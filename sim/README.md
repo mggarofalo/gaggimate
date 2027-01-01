@@ -56,6 +56,11 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
 
 - **SD card**: start with `GAGGIMATE_SIM_SD=1` to mount a simulated card backed by `sim_data/sdcard`
   (profile images, history on SD). Without it the sim behaves like a panel without a card.
+- **Replay**: start with `GAGGIMATE_SIM_REPLAY=FILE` to play a recorded shot through the mock controller. The file has
+  a line per sample, `ms,temperature,pressure,flow` and optionally `,weight`; other lines are skipped. While the brew
+  valve is open the boiler temperature, the pressure and the pump flow come from it, by the time since the valve
+  opened. With weights the simulated scale is on from the start and shows them, on past the end of the shot to the
+  recording's last line. The profile is still the simulator's: give it the phases the recording was made with.
 - **Bluetooth scale**: keys `3` (empty scale), `4` (empty dosing cup, 62.4 g), `5` / `6` (cup with 18.0 g / 20.5 g),
   `t` (tare) and `0` (scale off) drive a simulated scale, so weight-based features and Smart Dose can be tried.
 - **AP mode**: `--ap` clears the Wi-Fi credentials, so the display falls back to
@@ -68,6 +73,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | Command | Does |
   |---|---|
   | `tap X Y` | taps the screen at X, Y (0 to 479) |
+  | `swipe X1 Y1 X2 Y2` | drags a finger from X1, Y1 to X2, Y2 in a fifth of a second |
   | `wait MS` | holds the next command back |
   | `shot PATH` | writes a BMP of the current frame |
   | `screen info` / `screen standby` | shows that screen |
@@ -77,6 +83,8 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `pairing open` / `pairing cancel` | what "Pair" and "Cancel" on the panel do |
   | `pairing revoke N` | revokes the client in slot N |
   | `pairing require on` / `off` | the "Require pairing" switch |
+  | `scale GRAMS` / `scale off` | puts that weight on the simulated Bluetooth scale, connecting it, or switches it off (keys `3` to `6` and `0` in the window) |
+  | `shotview` | prints the shot view's state as JSON: whether it is shown and which view, what it hid, its shot, its words and numbers, and where its stop control is |
   | `controller diagnostics on` / `off` | the mock controller's sensor reports carry boiler diagnostics, as the fork's controller firmware sends them, or none, as stock |
   | `controller error N` | the mock controller reports error N; 4 is the thermal error, which also marks the diagnostics as tripped |
   | `controller trip` | the mock controller trips without reporting an error, as when its Error frame is lost: only the diagnostics (if on) show it |

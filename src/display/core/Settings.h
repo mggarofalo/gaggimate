@@ -25,7 +25,9 @@ constexpr char PREFERENCES_KEY[] = "controller";
 
 // Per-warning severity: hidden, shown as a warning, or shown as an error that needs confirmation before brewing.
 enum WarningLevel { WARNING_LEVEL_IGNORE = 0, WARNING_LEVEL_WARN = 1, WARNING_LEVEL_ERROR = 2 };
-enum StatusDisplayMode { STATUS_DISPLAY_PROGRESS = 0, STATUS_DISPLAY_CHART = 1 };
+// fork: CHART opens a shot on the shot view's dial and GLANCE on its glance view (RadialShotView.h); where that view
+// cannot show, both are upstream's chart.
+enum StatusDisplayMode { STATUS_DISPLAY_PROGRESS = 0, STATUS_DISPLAY_CHART = 1, STATUS_DISPLAY_GLANCE = 2 };
 
 struct AutoWakeupSchedule {
     String time;    // HH:MM format
