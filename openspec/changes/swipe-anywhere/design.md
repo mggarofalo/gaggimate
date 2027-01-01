@@ -1,6 +1,6 @@
 ## Context
 
-Two independent design opinions and a synthesis were taken for this change (kept with the worker's evidence: `design-brief.md`, `opinion-a.md`, `opinion-b.md`, `design-synthesis.md`). They agreed on the source of samples, the scope and the two fixes; where they differed the synthesis decided and this document says which way.
+Two independent design opinions and a synthesis were taken for this change (kept with the worker's evidence: `design-brief.md`, `opinion-a.md`, `opinion-b.md`, `design-synthesis.md`). They agreed on the source of samples, the scope and the two fixes; where they differed the synthesis decided and this document says which way. All three took from the brief that a press on bare screen is handed to the first control it crosses; the simulator then showed that no press on these screens lands on bare screen (every one lands on a press-locked container), so the "fix" for travel measured from the crossing point has no case today. The design stands without it: the driver's samples are still the only place that says when the finger landed and lifted.
 
 `TouchGuards.cpp` today sets the touch driver's `feedback_cb`, which LVGL calls with the code of every event it sends while it processes the touch screen. It lands its `Press` on PRESSED, moves it on PRESSING, and on RELEASED after travel calls `lv_indev_reset`, which makes LVGL skip the click.
 
@@ -19,7 +19,7 @@ Two independent design opinions and a synthesis were taken for this change (kept
 1. While the press is a drag, it calls `lv_indev_reset_long_press` on every read, so LVGL's long-press time never passes. LVGL's gesture and scroll code read none of the three fields that sets.
 2. On a verdict of left or right it asks `modeSwipe(step)` unless LVGL scrolls something or has already sent its own gesture up or down for this press (then the menu is opening). On a mode page it then calls `lv_indev_wait_release`, whether the page changed or not: LVGL sends nothing more to the control under the finger and PRESS_LOST at lift.
 3. Up, down and diagonal are logged and left to LVGL.
-4. At lift after travel it calls `lv_indev_wait_release`, so LVGL sends PRESS_LOST where it would have sent RELEASED and the click. This replaces the reset at RELEASED, and the `feedback_cb` hook goes: one hook, and a scrolled object keeps its throw. Taps never reached the old reset, so "tapping feels fine" does not depend on it.
+4. At lift after travel it calls `lv_indev_wait_release`, so LVGL sends PRESS_LOST where it would have sent RELEASED and the click. This replaces the reset at RELEASED, and the `feedback_cb` hook goes: one hook, and a scrolled object keeps its throw. Taps never reached the old reset, so "tapping feels fine" does not depend on it. The outcome for a drag is the same on every screen the fork has: no click.
 
 **`modeSwipe` is called from the wrapper directly.** The mode actions ignore their event argument, set the mode at once and leave the screen change to the UI loop, in the task that runs LVGL, as the gesture handler did. `lv_async_call` would add an allocation that can fail; a made-up LVGL gesture event would mean writing LVGL's private `gesture_dir`.
 
@@ -29,7 +29,7 @@ Two independent design opinions and a synthesis were taken for this change (kept
 
 **Refusals are one pure rule.** `mode_menu::swipeOutcome` answers what a swipe does and why not (not a mode page, something runs, a question is up, no page further, moved to which mode), so every refusal can be named in the log and tested on the host. `modeSwipe(step)` applies it and returns it.
 
-**Log lines** are `ESP_LOGI`, tag `Swipe`, one per press that travelled beyond a tap: at the verdict for a swipe, at lift for the rest. What to look for on the panel is in FORK.md.
+**Log lines** are `ESP_LOGI`, tag `Swipe`, one per press that travelled beyond a tap: at the verdict for a swipe, at lift for the rest, each with the displacement, the duration, the number of samples and the longest gap between two. What to look for on the panel is in FORK.md.
 
 ## Upstream files edited
 
@@ -39,6 +39,7 @@ Two independent design opinions and a synthesis were taken for this change (kept
 
 Nothing here can be tried on the panel. What differs there is only the stream of samples, which can only change what a drag is taken for:
 
+- **A read that comes late** (the UI task redraws the whole screen every 2.5 s when idle) hides the start of a drag: the press then lands, as far as anything can tell, where the finger is at the next read. A quick swipe in that window can be read as short, or as a tap where it ends. Each line gives the longest gap between samples; gaps much over 30 ms on the panel mean the read rate is the thing to fix, not the rule.
 - **Contact lost mid-swipe** splits one drag into two short ones: two "short" lines within a tenth of a second.
 - **A brisk flick seen in one or two samples**: "short" with a sample count of 1 or 2. The read period (30 ms) is then the lever, not the rule.
 - **A thumb's arc steeper than 2:1**: "diagonal" lines with dx between one and two times dy.
