@@ -26,7 +26,13 @@ bool watchedConfirm = false;
 // process the sample, so what is decided here holds for this sample.
 void onRead(lv_indev_drv_t *driver, lv_indev_data_t *data) {
     driverRead(driver, data);
-    const touch_guard::Press::Step step = press.feed(data->point.x, data->point.y, data->state == LV_INDEV_STATE_PRESSED);
+    const bool pressed = data->state == LV_INDEV_STATE_PRESSED;
+    const touch_guard::Press::Step step =
+        press.feed(data->point.x, data->point.y, pressed, lv_tick_get(), touch->driver->long_press_time);
+    // A drag is not a hold: while it lasts, LVGL's long-press time never passes. LVGL's gesture and scrolling read
+    // none of what this sets.
+    if (pressed && press.kind() == touch_guard::Press::Kind::Drag)
+        lv_indev_reset_long_press(touch);
     // A press that travelled is not a tap. Waiting for release at the lift makes LVGL send the widget PRESS_LOST where
     // it would have sent RELEASED and the click.
     if (step.lifted && !press.isTap())
