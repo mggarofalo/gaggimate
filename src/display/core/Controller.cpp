@@ -1298,7 +1298,7 @@ void Controller::activate(bool ignoreWarnings) {
         return;
     }
     // An error-level warning turns the start into a confirmation request; the UIs answer with activate(true).
-    if (mode == MODE_BREW && !ignoreWarnings && warnings.hasError()) {
+    if (mode == MODE_BREW && !ignoreWarnings && warnings.asksBeforeBrew()) {
         pluginManager->trigger("controller:brew:confirm");
         return;
     }

@@ -36,7 +36,7 @@ static AsyncWebSocketSharedBuffer toWsBuffer(JsonDocument &doc) {
 static void addWarnings(JsonArray warn, const WarningManager &wm, bool onlyShown) {
     for (int i = 0; i < WARNING_TYPE_COUNT; i++) {
         const auto type = static_cast<WarningType>(i);
-        if (onlyShown && !wm.isWarn(type) && !wm.isError(type))
+        if (onlyShown && !wm.isShown(type))
             continue;
         JsonObject w = warn.add<JsonObject>();
         w["k"] = WarningManager::key(type);
