@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install PlatformIO Core
-        run: pip install --upgrade platformio
+        run: pip install -r scripts/repro/requirements.txt # fork: exact versions, see FORK.md
       - name: OTA download unit tests and chaos load test
         env:
           OTA_LOAD_ITERATIONS: 60

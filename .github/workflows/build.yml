@@ -9,7 +9,8 @@ jobs:
     uses: ./.github/workflows/ota-testbench.yml
   build:
     needs: ota-testbench
-    runs-on: ubuntu-latest
+    # Fork: a named image, not ubuntu-latest: gzip and zip from the runner write bytes that end up in the release.
+    runs-on: ubuntu-26.04
     # Holds RELEASE_SIGNING_KEY. The environment only admits master and v* tags, so no other branch or
     # pull request can get at the key that devices trust.
     environment: release-signing
@@ -28,12 +29,12 @@ jobs:
           key: ${{ runner.os }}-pio
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.11.18'
       - name: Install PlatformIO Core
-        run: pip install --upgrade platformio
+        run: pip install -r scripts/repro/requirements.txt # fork: exact versions, see FORK.md
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 22.24.0
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
       - name: Add version
