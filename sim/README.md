@@ -80,7 +80,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `screen info` / `screen standby` | shows that screen |
   | `flush ask` | what a flush button on the brew screen will do: opens the flush caution (`DefaultUI::askFlush`) |
   | `standby request` | what the power button does: standby through the boiler refill (`Controller::requestStandby`) |
-  | `ui` | prints the current screen, the number of tap handlers on the info screen's QR code, whether a panel is open on LVGL's top layer, whether the flush caution is open (`flushPrompt`), the mode, whether a boiler refill runs (`refill`) and whether standby waits for it (`standbyFollows`), whether a grind runs (`grind`) and how often the display asked the hardware scale to tare (`scaleTares`; a grind start asks once) |
+  | `ui` | prints the current screen, the number of tap handlers on the info screen's QR code, whether a panel is open on LVGL's top layer, whether the flush caution is open (`flushPrompt`), the mode, whether a boiler refill runs (`refill`) and whether standby waits for it (`standbyFollows`), whether the screen shows the refill notice (`refillNotice`), whether a grind runs (`grind`) and how often the display asked the hardware scale to tare (`scaleTares`; a grind start asks once) |
   | `pairing state` | prints the pairing panel's state as JSON, including the code of an open pairing window |
   | `pairing open` / `pairing cancel` | what "Pair" and "Cancel" on the panel do |
   | `pairing revoke N` | revokes the client in slot N |

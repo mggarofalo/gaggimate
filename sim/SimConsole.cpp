@@ -11,6 +11,7 @@
 #include <display/core/Controller.h>
 #include <display/main.h>
 #include <display/plugins/ClientAuthPlugin.h>
+#include <display/ui/default/RefillNotice.h>
 #include <display/ui/default/DefaultUI.h>
 #include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/HomeControls.h>
@@ -116,6 +117,7 @@ std::string uiState() {
            ",\"mode\":" + std::to_string(controller.getMode()) +
            ",\"refill\":" + (controller.isRefilling() ? "1" : "0") +
            ",\"standbyFollows\":" + (controller.isStandbyAfterRefill() ? "1" : "0") +
+           ",\"refillNotice\":" + (refill_notice::isShown(lv_scr_act()) ? "1" : "0") +
            ",\"grind\":" + (controller.isGrindActive() ? "1" : "0") +
            ",\"scaleTares\":" + std::to_string(controller.getClientController()->hardwareScaleTares) + "}";
 }
