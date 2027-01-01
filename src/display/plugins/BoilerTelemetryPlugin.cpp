@@ -41,7 +41,7 @@ void BoilerTelemetryPlugin::setup(Controller *_controller, PluginManager *plugin
         }
         onReport(present, diagnostics);
     });
-    pluginManager->on("controller:error", [this](Event const &) { onError(); });
+    pluginManager->on("controller:error", [this](Event const &) { startRecord(controller->getError()); });
     pluginManager->on("webui:ws:register", [this](Event const &event) {
         auto *ws = event.getPointer<WebSocketHandler>("ws");
         if (ws == nullptr || statusRegistered)
@@ -92,19 +92,20 @@ void BoilerTelemetryPlugin::onReport(bool present, const boiler_report::Diagnost
         controller->onControllerError(ERROR_CODE_RUNAWAY);
 }
 
-void BoilerTelemetryPlugin::onError() {
-    if (!flight_recorder::startsRecord(controller->getError()))
+// `error` was raised: if it is one that starts a record, keep what led to it.
+void BoilerTelemetryPlugin::startRecord(int error) {
+    if (!flight_recorder::startsRecord(error))
         return;
-    switch (recorder.trip(millis())) {
+    switch (recorder.trip(millis(), error)) {
     case flight_recorder::Trip::AlreadyRecording:
         return;
     case flight_recorder::Trip::NoHistory:
-        ESP_LOGW(LOG_TAG, "Thermal error with no report from before the trip: no flight record");
+        ESP_LOGW(LOG_TAG, "Error %d with no report from before it: no flight record", error);
         return;
     case flight_recorder::Trip::Started:
         break;
     }
-    ESP_LOGW(LOG_TAG, "Thermal error: writing a flight record");
+    ESP_LOGW(LOG_TAG, "Error %d: writing a flight record", error);
 #ifndef GAGGIMATE_SIM
     if (task != nullptr)
         xTaskNotifyGive(task); // write now, not at the writer's next period
