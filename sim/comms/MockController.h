@@ -21,6 +21,9 @@ class MockController {
     void setPump(const PumpCommand &c);
     void setRelay(const RelayCommand &c);
     void tareScale() { weight = 0.0f; }
+    // Fork: the heater is powered whatever the boiler command says, as when the steam switch feeds it around the relay.
+    void setRogueHeat(bool on) { rogueHeat = on; }
+    static constexpr float MAX_HEATING_RATE = 1.2f; // fork: °C a second, the machine's own at full power
 
     SensorFn onSensor;
     VolumetricFn onVolumetric;
@@ -35,6 +38,7 @@ class MockController {
     float ambient = 21.0f;
     float temperature = 21.0f;
     float targetTemp = 0.0f; // boiler setpoint (0 = off)
+    bool rogueHeat = false;
 
     PumpControlMode pumpMode = PumpControlMode::Power;
     float pumpPower = 0.0f;      // 0..100

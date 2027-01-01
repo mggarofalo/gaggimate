@@ -89,6 +89,8 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `shotview` | prints the shot view's state as JSON: whether it is shown and which view, what it hid, its shot, its words and numbers, and where its stop control is |
   | `controller diagnostics on` / `off` | the mock controller's sensor reports carry boiler diagnostics, as the fork's controller firmware sends them, or none, as stock |
   | `controller error N` | the mock controller reports error N; 4 is the thermal error, which also marks the diagnostics as tripped |
+  | `controller heat on` / `off` | the mock boiler heats by 1 °C a second whatever the display commands, as with the steam switch wired around the relay; its reports still say the heater is off |
+  | `controller brew-switch on` / `off`, `controller steam-switch on` / `off` | the controller reports that input of its board pressed or released, as keys `1` and `2` do |
   | `controller trip` | the mock controller trips without reporting an error, as when its Error frame is lost: only the diagnostics (if on) show it |
   | `modes` | prints the mode, the screen, whether a process is active, and the modes the menu and a left or right swipe offer, as JSON |
   | `home` | prints the side buttons and page dots on the mode pages as JSON: which are shown, live and amber, where each button is, and whether the brew page's two generated icons are hidden |

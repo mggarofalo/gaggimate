@@ -232,6 +232,13 @@ void run(const std::string &line) {
     } else if (command == "controller" && first == "diagnostics" && (second == "on" || second == "off")) {
         controller.getClientController()->simulateDiagnostics(second == "on");
         reply("ok");
+    } else if (command == "controller" && first == "heat" && (second == "on" || second == "off")) {
+        controller.getClientController()->simulateRogueHeat(second == "on");
+        reply("ok");
+    } else if (command == "controller" && (first == "brew-switch" || first == "steam-switch") &&
+               (second == "on" || second == "off")) {
+        controller.getClientController()->simulateButton(first == "brew-switch" ? 0 : 1, second == "on");
+        reply("ok");
     } else if (command == "controller" && first == "trip") {
         controller.getClientController()->simulateSilentTrip();
         reply("ok");
