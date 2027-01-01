@@ -51,6 +51,7 @@ constexpr size_t REST_LAG = 1;                // at rest is judged at LAGS[REST_
 constexpr float REST_RISE = 1.0f;             // °C: at most this much rise is "at rest"
 constexpr uint32_t REST_S = 120;              // at rest for this long before the alarm can be acknowledged
 constexpr uint32_t MAX_REPORT_AGE_MS = 3000;  // without a report for this long nothing is known about now
+constexpr uint32_t STORE_RETRY_MS = 5000;     // a write to storage that failed is tried again after this
 
 // A report's boiler temperature, when it has one that can be trusted: the controller's own latest sample. The
 // published temperature is filtered, which turns a step of the sensor into a ramp. Fault value 2 is the sensor in its
@@ -289,6 +290,28 @@ class Monitor {
     Detector detector;
     std::atomic<bool> latched_{false};
     uint32_t restSeconds = 0; // whole seconds in a row at rest, up to REST_S
+};
+
+// What storage holds of the alarm, and when to write it. The alarm is raised and acknowledged on other tasks; the
+// task that owns storage asks due() on each pass and reports what its write did.
+class StoredAlarm {
+  public:
+    // What storage held when the display started.
+    void restore(bool latched) { stored = latched; }
+
+    // Whether to write `latched` now: storage holds something else, and a write that failed has had its wait.
+    bool due(bool latched, uint32_t nowMs) const { return latched != stored && static_cast<int32_t>(nowMs - notBeforeMs) >= 0; }
+
+    void wrote(bool latched, bool succeeded, uint32_t nowMs) {
+        if (succeeded)
+            stored = latched;
+        else
+            notBeforeMs = nowMs + STORE_RETRY_MS;
+    }
+
+  private:
+    bool stored = false;
+    uint32_t notBeforeMs = 0; // no write before this
 };
 
 } // namespace uncommanded_heat
