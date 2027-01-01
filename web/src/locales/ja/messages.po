@@ -177,6 +177,10 @@ msgid "A given alpha behaves faster in time at 80 SPS because it is applied more
 msgstr "同じ alpha 値でも 80 SPS ではより頻繁に適用されるため、時間的には速く反応します。2 つの alpha 値は、使用するサンプルレートに合わせてそれぞれ調整してください。サンプルレートを変更すると、妥当な初期値として両方の値が 10 SPS では 0.80、80 SPS では 0.40 にリセットされます。"
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "A reminder is something to check before a brew that the machine cannot sense. It is shown on the display, never as a warning or an error. \"Ask first\" also asks for confirmation before a brew starts."
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Access Point Password"
 msgstr "アクセスポイントのパスワード"
 
@@ -383,6 +387,11 @@ msgstr "適用してコントローラーを待機中…"
 #: src/pages/ShotAnalyzer/components/library/LibraryPanel.jsx
 msgid "Are you sure you want to delete \"{itemName}\"?"
 msgstr "「{itemName}」を削除してもよろしいですか？"
+
+#: src/utils/warnings.js
+msgctxt "reminder level"
+msgid "Ask first"
+msgstr ""
 
 #: src/pages/Settings/tabs/MachineTab.jsx
 msgid "At how many bars should the pump assist stop. This makes it so the pump will only run when steam is flowing."
@@ -610,6 +619,10 @@ msgstr "豆"
 msgid "Before flushing, make sure the drip tray is in place and no portafilter is locked in."
 msgstr ""
 
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Before you brew"
+msgstr ""
+
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotDetailsCard.jsx
 #: src/pages/ShotHistory/ShotNotesCard.jsx
 msgid "Bitter"
@@ -832,6 +845,10 @@ msgstr "チャート優先"
 #: src/pages/SetupWizard/index.jsx
 msgid "Check the connection to your machine and try again."
 msgstr "マシンとの接続を確認して、もう一度お試しください。"
+
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Check these first:"
+msgstr ""
 
 #: src/app/ConnectionGate.jsx
 msgid "Choose another machine"
@@ -3350,6 +3367,11 @@ msgctxt "pump mode"
 msgid "Off"
 msgstr "オフ"
 
+#: src/utils/warnings.js
+msgctxt "reminder level"
+msgid "Off"
+msgstr ""
+
 #: src/pages/Home/cards/MachineLevelsCard.jsx
 #: src/utils/metricDefinitions.js
 msgid "OK"
@@ -4258,6 +4280,14 @@ msgstr "更新されたプロファイルを再読み込み"
 msgid "Remember credentials"
 msgstr "認証情報を保存"
 
+#: src/app/notifications.js
+msgid "Reminder"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reminders"
+msgstr ""
+
 #: src/app/MachineSetup.jsx
 #: src/pages/ProfileEdit/ProfileImageUpload.jsx
 msgid "Remove"
@@ -4977,6 +5007,11 @@ msgstr "ショット: {shotCount}"
 msgid "Show"
 msgstr "表示"
 
+#: src/utils/warnings.js
+msgctxt "reminder level"
+msgid "Show"
+msgstr ""
+
 #: src/pages/Statistics/components/StatisticsMultiSelectDropdown.jsx
 msgid "Show all {labelLower}"
 msgstr "すべての{labelLower}を表示"
@@ -5199,6 +5234,10 @@ msgstr "それでも開始"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Start Autotune"
 msgstr "オートチューンを開始"
+
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Start brew"
+msgstr ""
 
 #: src/pages/Home/BrewConfirmModal.jsx
 msgid "Start brew anyway?"

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  confirmGroups,
   WARNING_KIND,
   WARNING_LEVEL,
   WARNING_TONE,
@@ -64,4 +65,26 @@ test('each tone has its colour, and a reminder the text colour', () => {
   assert.equal(warningToneClass({ level: ERROR }), 'text-error');
   assert.equal(warningToneClass({ kind: REMINDER, level: ERROR }), 'text-base-content');
   assert.equal(warningToneClass({ kind: REMINDER, level: WARN }), 'text-base-content');
+});
+
+// The confirm message lists what is shown, with no `active`.
+const valve = { key: 'steamValve', kind: REMINDER, level: ERROR };
+const battery = { key: 'scaleBattery', level: ERROR };
+const temperature = { key: 'temperature', level: WARN };
+
+test('the confirm dialog lists reminders apart from warnings', () => {
+  const groups = confirmGroups([temperature, valve, battery]);
+  assert.deepEqual(groups.reminders, [valve]);
+  assert.deepEqual(groups.conditions, [temperature, battery]);
+});
+
+test('a reminder that asks is not an error in the dialog', () => {
+  assert.equal(confirmGroups([valve]).hasError, false);
+  assert.equal(confirmGroups([valve, temperature]).hasError, false);
+});
+
+test('an error-level warning is, with or without a reminder beside it', () => {
+  assert.equal(confirmGroups([battery]).hasError, true);
+  assert.equal(confirmGroups([valve, battery]).hasError, true);
+  assert.deepEqual(confirmGroups([battery]).reminders, []);
 });

@@ -1,6 +1,7 @@
 import { effect } from '@preact/signals';
 import { t } from '@lingui/core/macro';
 import { WARNING_LEVEL, warningByKey } from '../utils/warnings.js';
+import { WARNING_TONE, warningTone } from '../utils/warningTone.js';
 import { appSettings } from './appSettings.js';
 import { acquireConnection } from './machineConnections.js';
 import { activeMachine, machines } from './machines.js';
@@ -75,9 +76,13 @@ export class MachineMonitor {
     }
     for (const key of current.warnings) {
       if (previous.warnings.has(key)) continue;
-      const label = warningByKey(key)?.label ?? key;
-      const isError = current.warningLevels[key] >= WARNING_LEVEL.ERROR;
-      this.emit(isError ? 'errors' : 'warnings', isError ? t`Error` : t`Warning`, label);
+      const warning = warningByKey(key);
+      const label = warning?.label ?? key;
+      // Fork: a reminder is announced as one, whatever its level (openspec/specs/steam-valve-reminder).
+      const tone = warningTone({ kind: warning?.kind, level: current.warningLevels[key] });
+      const isError = tone === WARNING_TONE.ERROR;
+      const title = tone === WARNING_TONE.REMINDER ? t`Reminder` : isError ? t`Error` : t`Warning`;
+      this.emit(isError ? 'errors' : 'warnings', title, label);
     }
   }
 

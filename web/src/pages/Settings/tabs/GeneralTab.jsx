@@ -11,7 +11,8 @@ import Section from '../../../components/Card.jsx';
 import { LanguageSelect } from '../../../components/LanguageSelect.jsx';
 import { machine } from '../../../services/ApiService.js';
 import { WarningIcon } from '../../../components/WarningIcon.jsx';
-import { WARNING_LEVELS, WARNINGS } from '../../../utils/warnings.js';
+import { REMINDER_LEVELS, WARNING_LEVELS, WARNINGS } from '../../../utils/warnings.js';
+import { WARNING_KIND } from '../../../utils/warningTone.js';
 import {
   InputGroupField,
   SettingsFormField,
@@ -22,6 +23,10 @@ const pressureAvailable = computed(() => machine.value.capabilities.pressure);
 const headless = computed(() => !!machine.value.capabilities.headless);
 
 const FLUSH_DURATION_STEPS = [0, 5, 10, 15, 20];
+
+// Fork: a reminder is not a warning (openspec/specs/steam-valve-reminder); it has its own words for the levels.
+const CONDITIONS = WARNINGS.filter(w => w.kind !== WARNING_KIND.REMINDER);
+const REMINDERS = WARNINGS.filter(w => w.kind === WARNING_KIND.REMINDER);
 
 function WarningLevelSelect({ id, label, icon, value, onChange, levels }) {
   const { t } = useLingui();
@@ -489,7 +494,7 @@ export function GeneralTab({
           </Trans>
         </p>
         <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
-          {WARNINGS.map(w => (
+          {CONDITIONS.map(w => (
             <WarningLevelSelect
               key={w.key}
               id={w.settingKey}
@@ -498,6 +503,29 @@ export function GeneralTab({
               value={formData[w.settingKey]}
               onChange={onChange(w.settingKey)}
               levels={WARNING_LEVELS}
+            />
+          ))}
+        </div>
+        <h3 className='mt-6 mb-2 font-medium'>
+          <Trans>Reminders</Trans>
+        </h3>
+        <p className='text-base-content/70 mb-4 text-sm'>
+          <Trans>
+            A reminder is something to check before a brew that the machine cannot sense. It is
+            shown on the display, never as a warning or an error. "Ask first" also asks for
+            confirmation before a brew starts.
+          </Trans>
+        </p>
+        <div className='grid grid-cols-1 gap-4 md:grid-cols-2'>
+          {REMINDERS.map(w => (
+            <WarningLevelSelect
+              key={w.key}
+              id={w.settingKey}
+              label={w.label}
+              icon={w.icon}
+              value={formData[w.settingKey]}
+              onChange={onChange(w.settingKey)}
+              levels={REMINDER_LEVELS}
             />
           ))}
         </div>

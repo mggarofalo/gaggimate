@@ -185,6 +185,10 @@ msgid "A given alpha behaves faster in time at 80 SPS because it is applied more
 msgstr "Um mesmo alfa age mais rápido no tempo a 80 SPS porque é aplicado com mais frequência. Ajuste os dois valores de alfa de forma independente para a taxa de amostragem instalada. Alterar a taxa de amostragem redefine os dois valores para 0,80 a 10 SPS ou 0,40 a 80 SPS, como pontos de partida razoáveis."
 
 #: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "A reminder is something to check before a brew that the machine cannot sense. It is shown on the display, never as a warning or an error. \"Ask first\" also asks for confirmation before a brew starts."
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
 msgid "Access Point Password"
 msgstr "Senha do ponto de acesso"
 
@@ -391,6 +395,11 @@ msgstr "Aplicando e aguardando o controlador…"
 #: src/pages/ShotAnalyzer/components/library/LibraryPanel.jsx
 msgid "Are you sure you want to delete \"{itemName}\"?"
 msgstr "Tem certeza de que deseja excluir \"{itemName}\"?"
+
+#: src/utils/warnings.js
+msgctxt "reminder level"
+msgid "Ask first"
+msgstr ""
 
 #: src/pages/Settings/tabs/MachineTab.jsx
 msgid "At how many bars should the pump assist stop. This makes it so the pump will only run when steam is flowing."
@@ -618,6 +627,10 @@ msgstr "Grãos"
 msgid "Before flushing, make sure the drip tray is in place and no portafilter is locked in."
 msgstr ""
 
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Before you brew"
+msgstr ""
+
 #: src/pages/ShotAnalyzer/components/shotDetails/ShotDetailsCard.jsx
 #: src/pages/ShotHistory/ShotNotesCard.jsx
 msgid "Bitter"
@@ -840,6 +853,10 @@ msgstr "Gráfico primeiro"
 #: src/pages/SetupWizard/index.jsx
 msgid "Check the connection to your machine and try again."
 msgstr "Verifique a conexão com a máquina e tente novamente."
+
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Check these first:"
+msgstr ""
 
 #: src/app/ConnectionGate.jsx
 msgid "Choose another machine"
@@ -3358,6 +3375,11 @@ msgctxt "pump mode"
 msgid "Off"
 msgstr "Desligada"
 
+#: src/utils/warnings.js
+msgctxt "reminder level"
+msgid "Off"
+msgstr ""
+
 #: src/pages/Home/cards/MachineLevelsCard.jsx
 #: src/utils/metricDefinitions.js
 msgid "OK"
@@ -4266,6 +4288,14 @@ msgstr "Recarregar perfil atualizado"
 msgid "Remember credentials"
 msgstr "Lembrar credenciais"
 
+#: src/app/notifications.js
+msgid "Reminder"
+msgstr ""
+
+#: src/pages/Settings/tabs/GeneralTab.jsx
+msgid "Reminders"
+msgstr ""
+
 #: src/app/MachineSetup.jsx
 #: src/pages/ProfileEdit/ProfileImageUpload.jsx
 msgid "Remove"
@@ -4985,6 +5015,11 @@ msgstr "Extrações: {shotCount}"
 msgid "Show"
 msgstr "Mostrar"
 
+#: src/utils/warnings.js
+msgctxt "reminder level"
+msgid "Show"
+msgstr ""
+
 #: src/pages/Statistics/components/StatisticsMultiSelectDropdown.jsx
 msgid "Show all {labelLower}"
 msgstr "Mostrar tudo: {labelLower}"
@@ -5207,6 +5242,10 @@ msgstr "Iniciar mesmo assim"
 #: src/pages/Settings/tabs/CalibrationTab.jsx
 msgid "Start Autotune"
 msgstr "Iniciar autoajuste"
+
+#: src/pages/Home/BrewConfirmModal.jsx
+msgid "Start brew"
+msgstr ""
 
 #: src/pages/Home/BrewConfirmModal.jsx
 msgid "Start brew anyway?"

@@ -38,5 +38,16 @@ const TONE_CLASS = {
   [WARNING_TONE.ERROR]: 'text-error',
 };
 
+// What the confirm dialog before a brew shows for the warnings the firmware listed: reminders
+// apart from conditions, and whether any of them is an error, which the dialog's title and
+// button then say.
+export function confirmGroups(warnings) {
+  return {
+    reminders: warnings.filter(w => w.kind === WARNING_KIND.REMINDER),
+    conditions: warnings.filter(w => w.kind !== WARNING_KIND.REMINDER),
+    hasError: warnings.some(w => warningTone(w) === WARNING_TONE.ERROR),
+  };
+}
+
 // The text colour class its icon is drawn in.
 export const warningToneClass = warning => TONE_CLASS[warningTone(warning)];

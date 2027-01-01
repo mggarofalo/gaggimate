@@ -8,7 +8,7 @@ import broom from '../assets/warnings/broom.svg?raw';
 import steamValve from '../assets/warnings/steam-valve.svg?raw';
 import { msg } from '@lingui/core/macro';
 import { withTranslatedLabel } from './translatedLabel.js';
-import { WARNING_LEVEL } from './warningTone.js';
+import { WARNING_KIND, WARNING_LEVEL } from './warningTone.js';
 
 export { WARNING_LEVEL };
 
@@ -33,6 +33,26 @@ export const WARNING_LEVELS = translated([
   },
 ]);
 
+// The same three stored levels, as they read for a reminder (WARNING_KIND in warningTone.js): it is
+// never a warning or an error, so no level is amber or red, and the top level asks before a brew.
+export const REMINDER_LEVELS = translated([
+  {
+    value: WARNING_LEVEL.IGNORE,
+    labelMsg: msg({ message: 'Off', context: 'reminder level' }),
+    activeClass: 'btn-primary',
+  },
+  {
+    value: WARNING_LEVEL.WARN,
+    labelMsg: msg({ message: 'Show', context: 'reminder level' }),
+    activeClass: 'btn-primary',
+  },
+  {
+    value: WARNING_LEVEL.ERROR,
+    labelMsg: msg({ message: 'Ask first', context: 'reminder level' }),
+    activeClass: 'btn-primary',
+  },
+]);
+
 // Keys match WarningManager on the firmware; icons are the same SVGs the display uses.
 export const WARNINGS = translated([
   { key: 'water', labelMsg: msg`Water tank low`, settingKey: 'warnWaterLevel', icon: tintSlash },
@@ -53,6 +73,7 @@ export const WARNINGS = translated([
     labelMsg: msg`Close the steam valve`,
     settingKey: 'warnSteamValve',
     icon: steamValve,
+    kind: WARNING_KIND.REMINDER,
   },
   {
     key: 'flush',
