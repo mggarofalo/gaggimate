@@ -34,7 +34,8 @@ check, section = sim.check, sim.section
 OFFSET = 8
 STORED_STEAM_TARGET = 155
 STEAM_CAP = 145
-COLUMNS = "t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak"
+COLUMNS = ("t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak,"
+           "pump_power,valve_cmd,brew_sw,steam_sw,alarm")
 ROUTE = "/api/flight-records"
 
 
@@ -145,17 +146,17 @@ def a_record_after_a_thermal_error(device):
     text = body.decode()
     lines = text.splitlines()
     check(status == 200, "the record can be fetched", status)
-    check(lines[:1] == ["# gaggimate flight record v1"], "it starts with the format line", lines[:1])
+    check(lines[:1] == ["# gaggimate flight record v2"], "it starts with the format line", lines[:1])
     check(len(lines) > 1 and f"id=1 error=4 trip_ms=" in lines[1] and f"offset={OFFSET} " in lines[1],
           "the header names the record, the error and the offset", lines[1:2])
     check(COLUMNS in lines, "the column names are there")
     first = rows_of(text)
     check(len(first) > 20, "the reports from before the trip are in it", len(first))
-    check(all(len(row) == 12 for row in first), "every row has twelve columns")
+    check(all(len(row) == 17 for row in first), "every row has seventeen columns")
     times = [int(row[0]) for row in first]
     check(times == sorted(times), "rows are oldest first")
     check(any(row[6] == "" for row in first) and any(row[6] != "" for row in first),
-          "rows from before and after diagnostics were switched on differ in the last six columns")
+          "rows from before and after diagnostics were switched on differ in the six diagnostics columns")
     check(any(row[1] == "2" and row[3] == f"{STEAM_CAP}.0" and row[7] == f"{STEAM_CAP + OFFSET}.0" for row in first),
           "the steam rows show the displayed target and the raw setpoint")
 
@@ -187,7 +188,7 @@ def pairing(device):
     status, body = client.request("GET", ROUTE)
     check(status == 200 and body.decode().startswith("1,"), "a paired client lists the records", (status, body[:40]))
     status, body = client.request("GET", ROUTE, "?id=1")
-    check(status == 200 and body.decode().startswith("# gaggimate flight record v1"), "and fetches one",
+    check(status == 200 and body.decode().startswith("# gaggimate flight record v2"), "and fetches one",
           (status, body[:40]))
     status, ws = device.websocket("/ws")
     check(status == 401, "the socket that carries bd is refused without a token too", status)
