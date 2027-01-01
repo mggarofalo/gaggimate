@@ -18,6 +18,7 @@ struct View {
     bool acknowledgeable = false; // the fault is one the owner acknowledges here (the display's own finding)
     bool canAcknowledge = false;  // and it can be acknowledged now
     uint32_t waitSeconds = 0;     // how long until it can be, once the boiler is at rest; 0 before that
+    bool unread = false;          // it can be, but only because the display has no reading of the boiler to check
 };
 
 // Shows, updates or removes the panel. `acknowledge` is called when the owner has tapped the button and confirmed.

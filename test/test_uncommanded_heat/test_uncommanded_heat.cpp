@@ -575,7 +575,7 @@ void test_reports_that_stop_end_the_chance_to_acknowledge() {
 static float acknowledgeableAfter(float seconds, const std::function<float(float)> &raw, const std::function<bool(float)> &silent,
                                   float watchFrom = 0.0f, const std::function<uint8_t(float)> &faults = nullptr) {
     Monitor monitor;
-    monitor.restore(true);
+    monitor.restore(true, 1000000);
     for (const Report &r : boiler(1000000, seconds, raw, off)) {
         const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
         if (silent(t))
@@ -649,7 +649,7 @@ void test_a_silence_longer_than_the_history_starts_the_two_minutes_again() {
 
 void test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged() {
     Monitor monitor;
-    monitor.restore(true); // as stored before the restart
+    monitor.restore(true, 0); // as stored before the restart
     TEST_ASSERT_TRUE(monitor.latched());
     TEST_ASSERT_FALSE(monitor.status(5000).canAcknowledge); // no report yet
     TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(5000)));
@@ -663,8 +663,119 @@ void test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledge
     const float after = static_cast<float>(canFromMs - 5000) / 1000.0f;
     TEST_ASSERT_TRUE(after >= 165.0f && after <= 172.0f);
     TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(canFromMs)));
-    monitor.restore(false);
+    monitor.restore(false, canFromMs);
     TEST_ASSERT_FALSE(monitor.latched());
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// An alarm the display cannot check
+
+// A report from a controller that sends no diagnostics.
+static Report plain(uint32_t ms, float temperature) {
+    Report r;
+    r.ms = ms;
+    r.temperature = temperature;
+    return r;
+}
+
+void test_an_alarm_with_no_link_can_be_acknowledged_after_two_minutes() {
+    Monitor monitor;
+    monitor.restore(true, 7000); // the display started 7 s ago with the alarm stored; the controller never connects
+    Status status = monitor.status(7000 + 119999);
+    TEST_ASSERT_FALSE(status.canAcknowledge);
+    TEST_ASSERT_FALSE(status.unread);
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(7000 + 119999)));
+    status = monitor.status(7000 + 120000);
+    TEST_ASSERT_TRUE(status.canAcknowledge);
+    TEST_ASSERT_TRUE(status.unread); // and the display says it could not check
+    TEST_ASSERT_EQUAL(0, status.waitSeconds);
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::Cleared), static_cast<int>(monitor.acknowledge(7000 + 120000)));
+    TEST_ASSERT_FALSE(monitor.latched());
+}
+
+void test_an_alarm_beside_a_controller_without_diagnostics_can_be_acknowledged_after_two_minutes() {
+    // Stock firmware, or an older build of the fork's: reports arrive, none says anything the rule can use. The
+    // display could not have raised the alarm beside it, and could never clear a restored one.
+    Monitor monitor;
+    monitor.restore(true, 1000000);
+    uint32_t canFromMs = 0;
+    for (uint32_t ms = 1000000; ms < 1000000 + 300000; ms += 250) {
+        TEST_ASSERT_FALSE(monitor.add(plain(ms, 90.0f)));
+        const Status status = monitor.status(ms);
+        TEST_ASSERT_EQUAL(status.canAcknowledge, status.unread);
+        if (status.canAcknowledge && canFromMs == 0)
+            canFromMs = ms;
+    }
+    TEST_ASSERT_EQUAL_UINT32(1000000 + 120000, canFromMs);
+}
+
+void test_an_alarm_with_the_sensor_in_its_error_state_can_be_acknowledged_after_two_minutes() {
+    Monitor monitor;
+    const std::vector<Report> reports = episode(1000000, 60, 200);
+    TEST_ASSERT_EQUAL(1, feed(monitor, reports)); // raised, and still hot
+    const uint32_t last = reports.back().ms;
+    TEST_ASSERT_FALSE(monitor.status(last).canAcknowledge);
+    // The thermocouple fails: fault value 2 from here on.
+    uint32_t canFromMs = 0;
+    for (uint32_t ms = last + 250; ms < last + 200000; ms += 250) {
+        monitor.add(report(ms, 0.0f, 0.0f, 2));
+        if (monitor.status(ms).canAcknowledge && canFromMs == 0)
+            canFromMs = ms;
+    }
+    TEST_ASSERT_EQUAL_UINT32(last + 120000, canFromMs); // two minutes after the last reading
+    TEST_ASSERT_TRUE(monitor.status(canFromMs).unread);
+}
+
+void test_one_reading_ends_the_blind_acknowledgement() {
+    // Blind for 200 s, then a fork controller's reports: a boiler that is rising. The first reading ends it, before
+    // the rule can judge anything: a display that reads the boiler does not say it cannot.
+    Monitor monitor;
+    monitor.restore(true, 1000000);
+    TEST_ASSERT_TRUE(monitor.status(1000000 + 200000).unread);
+    for (const Report &r : boiler(1000000 + 200000, 120, [](float t) { return 60.0f + t; }, off)) {
+        monitor.add(r);
+        const Status status = monitor.status(r.ms);
+        TEST_ASSERT_FALSE(status.unread);
+        TEST_ASSERT_FALSE(status.canAcknowledge);
+    }
+    TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(1200000 + 119750)));
+}
+
+void test_readings_that_return_after_a_long_silence_are_not_blindness() {
+    // 95 s of silence, then readings: for 48 s the rule has no verdict yet. That is not a boiler that cannot be read.
+    Monitor monitor;
+    monitor.restore(true, 1000000);
+    for (const Report &r : boiler(1000000, 400, cold, off)) {
+        const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
+        if (t >= 150.0f && t < 245.0f)
+            continue;
+        monitor.add(r);
+        TEST_ASSERT_FALSE(monitor.status(r.ms).unread);
+    }
+}
+
+void test_a_short_silence_is_not_blindness() {
+    Monitor monitor;
+    const std::vector<Report> reports = episode(1000000, 60, 170); // raised, and still rising at the end
+    TEST_ASSERT_EQUAL(1, feed(monitor, reports));
+    const uint32_t last = reports.back().ms;
+    for (uint32_t after : {4000u, 10000u, 60000u, 119000u}) {
+        TEST_ASSERT_FALSE(monitor.status(last + after).canAcknowledge);
+        TEST_ASSERT_EQUAL(static_cast<int>(Ack::NotAtRest), static_cast<int>(monitor.acknowledge(last + after)));
+    }
+    TEST_ASSERT_TRUE(monitor.latched());
+}
+
+void test_blindness_is_counted_across_the_wrap_and_for_any_length_of_time() {
+    Monitor monitor;
+    const uint32_t restoredAt = std::numeric_limits<uint32_t>::max() - 59999; // a minute before the wrap
+    monitor.restore(true, restoredAt);
+    TEST_ASSERT_FALSE(monitor.status(restoredAt + 119999).canAcknowledge); // a minute after it
+    TEST_ASSERT_TRUE(monitor.status(restoredAt + 120000).unread);
+    // 30 days on: still. A signed difference would say the restore is in the future.
+    TEST_ASSERT_TRUE(monitor.status(restoredAt + 30u * 24u * 3600u * 1000u).unread);
+    // A clock read just before the restore took the lock is not 49.7 days of blindness.
+    TEST_ASSERT_FALSE(monitor.status(restoredAt - 200).canAcknowledge);
 }
 
 void test_record_10_can_never_be_acknowledged_while_it_lasts() {
@@ -875,6 +986,13 @@ int main(int, char **) {
     RUN_TEST(test_a_boiler_that_rose_during_a_gap_starts_the_two_minutes_again);
     RUN_TEST(test_a_silence_longer_than_the_history_starts_the_two_minutes_again);
     RUN_TEST(test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged);
+    RUN_TEST(test_an_alarm_with_no_link_can_be_acknowledged_after_two_minutes);
+    RUN_TEST(test_an_alarm_beside_a_controller_without_diagnostics_can_be_acknowledged_after_two_minutes);
+    RUN_TEST(test_an_alarm_with_the_sensor_in_its_error_state_can_be_acknowledged_after_two_minutes);
+    RUN_TEST(test_one_reading_ends_the_blind_acknowledgement);
+    RUN_TEST(test_readings_that_return_after_a_long_silence_are_not_blindness);
+    RUN_TEST(test_a_short_silence_is_not_blindness);
+    RUN_TEST(test_blindness_is_counted_across_the_wrap_and_for_any_length_of_time);
     RUN_TEST(test_record_10_can_never_be_acknowledged_while_it_lasts);
     RUN_TEST(test_the_event_at_one_sample_a_second_can_be_acknowledged_two_minutes_after_the_switch_went_off);
     RUN_TEST(test_the_reasons_an_acknowledgement_is_refused);

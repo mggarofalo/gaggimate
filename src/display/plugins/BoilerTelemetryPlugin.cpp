@@ -147,13 +147,14 @@ void BoilerTelemetryPlugin::addStatus(JsonDocument &status) {
     addSwitch(io, "bs", controller->getSwitchInput(0));
     addSwitch(io, "ss", controller->getSwitchInput(1));
     io["v"] = controller->isBrewValveCommandedOpen() ? 1 : 0;
-    // The display's own alarm, while it is up: whether it can be acknowledged, and in how many seconds once the
-    // boiler is at rest. Its words are the system state's message and detail.
+    // The display's own alarm, while it is up: whether it can be acknowledged, in how many seconds once the boiler
+    // is at rest, and whether that is only because the display has no reading to check.
     const uncommanded_heat::Status alarm = controller->getUncommandedHeat().status(millis());
     if (alarm.latched) {
         JsonObject uh = status["uh"].to<JsonObject>();
         uh["ack"] = alarm.canAcknowledge ? 1 : 0;
         uh["w"] = alarm.waitSeconds;
+        uh["u"] = alarm.unread ? 1 : 0;
     }
     boiler_report::Diagnostics d;
     if (!latest.get(millis(), &d))
