@@ -437,6 +437,10 @@ msgstr "自动整定失败"
 msgid "Autotune in Progress"
 msgstr "自动整定进行中"
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "Autotune not started"
+msgstr "自动整定未开始"
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Available"
 msgstr "可用"
@@ -5720,16 +5724,20 @@ msgid "The boiler is already hot, so the heater works."
 msgstr "锅炉已经是热的，说明加热器工作正常。"
 
 #: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and heating, so an autotune cannot start. Switch the machine to standby and wait until this message changes."
+msgstr "锅炉温度为 {temperature}°C，正在加热，因此无法开始自动整定。请将机器切换到待机，并等待此消息变化。"
+
+#: src/components/AutotuneStartNotice.jsx
 msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
 msgstr "锅炉温度为 {temperature}°C，且未在加热。可以开始自动整定。"
 
 #: src/components/AutotuneStartNotice.jsx
-msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
-msgstr "锅炉温度为 {temperature}°C，仍在加热。请将机器切换到待机，等待温度停止上升后再开始自动整定。"
-
-#: src/components/AutotuneStartNotice.jsx
 msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
 msgstr "锅炉温度为 {temperature}°C。请等待温度低于 {limit}°C 后再开始自动整定。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is heating."
+msgstr "锅炉正在加热。"
 
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
@@ -5782,6 +5790,10 @@ msgstr "加热器将以全功率运行最多 10 秒。锅炉温度上升几度�
 #: src/app/appSettings.js
 msgid "The machine has been in steam mode for 5 minutes."
 msgstr "咖啡机已处于蒸汽模式 5 分钟。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The machine is busy or not ready."
+msgstr "机器正忙或尚未就绪。"
 
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "The machine is busy, try again in a moment."

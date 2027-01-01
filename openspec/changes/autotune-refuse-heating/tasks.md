@@ -12,7 +12,7 @@
 ## 3. The web UI
 
 - [ ] 3.1 `ApiService` keeps `ats` as `status.autotuneStart` (in place of `bd`); `autotuneStartCheck` uses it and loses its trend code; `web/test/autotune-start.test.js` follows
-- [ ] 3.2 `AutotuneStartNotice` says "heating"; `CalibrationTab` starts with `apiService.request` and shows why a start was refused; the messages are translated in all eight catalogues
+- [ ] 3.2 `AutotuneStartNotice` says "heating"; `CalibrationTab` listens for `res:autotune-start` and the notice shows why a start was refused; the messages are translated in all eight catalogues
 
 ## 4. Checks and bookkeeping
 

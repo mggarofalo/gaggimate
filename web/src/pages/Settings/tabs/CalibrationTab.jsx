@@ -16,6 +16,7 @@ export function CalibrationTab({ formData, setField }) {
   const [autotuneActive, setAutotuneActive] = useState(false);
   const [autotuneResult, setAutotuneResult] = useState(null);
   const [autotuneFailed, setAutotuneFailed] = useState(false);
+  const [autotuneRefused, setAutotuneRefused] = useState(null); // fork: why the display did not start the test
   const [autotuneTime, setAutotuneTime] = useState(120);
   const [autotuneSamples, setAutotuneSamples] = useState(6);
   const [autotuneWattage, setAutotuneWattage] = useState(1360);
@@ -29,6 +30,7 @@ export function CalibrationTab({ formData, setField }) {
     });
     setAutotuneFailed(false);
     setAutotuneResult(null);
+    setAutotuneRefused(null);
     setAutotuneActive(true);
   }, [autotuneTime, autotuneSamples, autotuneWattage, apiService]);
 
@@ -43,9 +45,16 @@ export function CalibrationTab({ formData, setField }) {
       setAutotuneResult(null);
       setAutotuneFailed(true);
     });
+    // Fork: the display answers every start. A refusal ends the spinner and says why; no answer changes nothing.
+    const answerListener = apiService.on('res:autotune-start', msg => {
+      if (msg.success !== false) return;
+      setAutotuneActive(false);
+      setAutotuneRefused(msg.reason || 'busy');
+    });
     return () => {
       apiService.off('evt:autotune-result', resultListener);
       apiService.off('evt:autotune-failed', failedListener);
+      apiService.off('res:autotune-start', answerListener);
     };
   }, [apiService]);
 
@@ -132,7 +141,7 @@ export function CalibrationTab({ formData, setField }) {
 
         {!autotuneActive && !autotuneResult && !autotuneFailed && (
           <div className='space-y-4'>
-            <AutotuneStartNotice />
+            <AutotuneStartNotice refused={autotuneRefused} />
 
             <div className='grid grid-cols-1 gap-4 sm:grid-cols-3'>
               <SettingsFormField

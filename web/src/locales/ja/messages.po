@@ -437,6 +437,10 @@ msgstr "オートチューン失敗"
 msgid "Autotune in Progress"
 msgstr "オートチューン実行中"
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "Autotune not started"
+msgstr "オートチューンは開始されませんでした"
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Available"
 msgstr "利用可能"
@@ -5720,16 +5724,20 @@ msgid "The boiler is already hot, so the heater works."
 msgstr "ボイラーがすでに熱いため、ヒーターは動作しています。"
 
 #: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and heating, so an autotune cannot start. Switch the machine to standby and wait until this message changes."
+msgstr "ボイラーは {temperature}°C で加熱中のため、オートチューンを開始できません。マシンをスタンバイに切り替え、このメッセージが変わるまでお待ちください。"
+
+#: src/components/AutotuneStartNotice.jsx
 msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
 msgstr "ボイラーは {temperature}°C で、加熱中ではありません。オートチューンを開始できます。"
 
 #: src/components/AutotuneStartNotice.jsx
-msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
-msgstr "ボイラーは {temperature}°C で、まだ加熱中です。マシンをスタンバイに切り替え、温度の上昇が止まるまで待ってからオートチューンを開始してください。"
-
-#: src/components/AutotuneStartNotice.jsx
 msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
 msgstr "ボイラーは {temperature}°C です。{limit}°C 未満になるまで待ってからオートチューンを開始してください。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is heating."
+msgstr "ボイラーが加熱中です。"
 
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
@@ -5782,6 +5790,10 @@ msgstr "ヒーターを最大出力で最長 10 秒間動作させます。ボ�
 #: src/app/appSettings.js
 msgid "The machine has been in steam mode for 5 minutes."
 msgstr "マシンが 5 分間スチームモードのままです。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The machine is busy or not ready."
+msgstr "マシンが使用中か、準備ができていません。"
 
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "The machine is busy, try again in a moment."

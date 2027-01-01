@@ -437,6 +437,10 @@ msgstr "Échec de l'autotune"
 msgid "Autotune in Progress"
 msgstr "Autotune en cours"
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "Autotune not started"
+msgstr "Autotune non lancé"
+
 #: src/pages/SetupWizard/MachineStep.jsx
 msgid "Available"
 msgstr "Disponible"
@@ -5720,16 +5724,20 @@ msgid "The boiler is already hot, so the heater works."
 msgstr "La chaudière est déjà chaude, la résistance fonctionne donc."
 
 #: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and heating, so an autotune cannot start. Switch the machine to standby and wait until this message changes."
+msgstr "La chaudière est à {temperature} °C et chauffe : l'autotune ne peut donc pas démarrer. Mettez la machine en veille et attendez que ce message change."
+
+#: src/components/AutotuneStartNotice.jsx
 msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
 msgstr "La chaudière est à {temperature} °C et ne chauffe pas. L'autotune peut être lancé."
 
 #: src/components/AutotuneStartNotice.jsx
-msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
-msgstr "La chaudière est à {temperature} °C et chauffe encore. Mettez la machine en veille et attendez que la température cesse de monter avant de lancer l'autotune."
-
-#: src/components/AutotuneStartNotice.jsx
 msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
 msgstr "La chaudière est à {temperature} °C. Attendez qu'elle soit en dessous de {limit} °C avant de lancer l'autotune."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is heating."
+msgstr "La chaudière chauffe."
 
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
@@ -5782,6 +5790,10 @@ msgstr "La résistance chauffe à pleine puissance pendant 10 secondes au maximu
 #: src/app/appSettings.js
 msgid "The machine has been in steam mode for 5 minutes."
 msgstr "La machine est en mode vapeur depuis 5 minutes."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The machine is busy or not ready."
+msgstr "La machine est occupée ou n'est pas prête."
 
 #: src/pages/SetupWizard/WifiStep.jsx
 msgid "The machine is busy, try again in a moment."
