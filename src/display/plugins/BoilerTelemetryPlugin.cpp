@@ -16,6 +16,7 @@ static constexpr uint32_t WRITER_STACK = 8192;
 static constexpr time_t CLOCK_IS_SET = 1700000000; // any time before late 2023 means the clock was never set
 
 static_assert(flight_recorder::THERMAL_ERROR == ERROR_CODE_RUNAWAY, "the recorder triggers on the thermal error");
+static_assert(flight_recorder::UNCOMMANDED_HEAT == uncommanded_heat::ERROR_CODE, "and on the display's own finding");
 
 static String recordPath(uint32_t id) { return String(RECORD_DIR) + "/" + flight_recorder::fileName(id).c_str(); }
 
@@ -48,6 +49,17 @@ void BoilerTelemetryPlugin::setup(Controller *_controller, PluginManager *plugin
             return;
         statusRegistered = true;
         ws->registerStatusProvider([this](JsonDocument &status) { addStatus(status); });
+        // The web UI's way to acknowledge the uncommanded-heat alarm: the only way on a display without a screen.
+        ws->registerRequestHandler("req:boiler-fault:ack", [this, ws](uint32_t clientId, JsonDocument &request) {
+            const uncommanded_heat::Ack result = controller->acknowledgeUncommandedHeat();
+            JsonDocument response;
+            response["tp"] = "res:boiler-fault:ack";
+            response["rid"] = request["rid"];
+            response["success"] = result == uncommanded_heat::Ack::Cleared;
+            if (const char *reason = uncommanded_heat::reason(result))
+                response["reason"] = reason;
+            ws->sendJson(clientId, response);
+        });
     });
     pluginManager->on("webui:server:register", [this](Event const &event) {
         auto *server = event.getPointer<AsyncWebServer>("server");
@@ -81,18 +93,32 @@ void BoilerTelemetryPlugin::onReport(bool present, const boiler_report::Diagnost
     report.target = controller->getTargetTemp();
     report.pressure = controller->getCurrentPressure();
     report.heaterPower = controller->getCurrentHeaterPower();
+    report.pumpPower = boiler_report::wholePercent(controller->getCurrentPumpPower());
+    report.brewSwitch = controller->getSwitchInput(0);
+    report.steamSwitch = controller->getSwitchInput(1);
+    report.valveOpen = controller->isBrewValveCommandedOpen();
     report.hasDiagnostics = present;
     report.diagnostics = diagnostics;
+    // The display's own finding is made from these reports: the one that raises the alarm already shows it.
+    const bool raised = controller->getUncommandedHeat().add(report);
+    report.uncommandedHeat = controller->getUncommandedHeat().latched();
     latest.set(present, diagnostics, report.ms);
     recorder.add(report);
     controller->getAutotuneStart().add(report);
     // The controller says it has tripped. Its Error frame is sent once, with retries, and can be lost; the reports keep
     // coming. The handler ignores an error the display already holds, and this is the task the Error frame arrives on.
+    if (present && diagnostics.tripReason != 0)
+        controller->setTripReason(diagnostics.tripReason);
     if (present && boiler_report::showsTrip(diagnostics))
         controller->onControllerError(ERROR_CODE_RUNAWAY);
+    if (raised) {
+        startRecord(uncommanded_heat::ERROR_CODE); // first: raising it tells the plugins of an error, this one included
+        controller->onUncommandedHeat();
+    }
 }
 
-// `error` was raised: if it is one that starts a record, keep what led to it.
+// `error` was raised, by the controller or by the display itself: if it is one that starts a record, keep what led
+// to it.
 void BoilerTelemetryPlugin::startRecord(int error) {
     if (!flight_recorder::startsRecord(error))
         return;
@@ -115,6 +141,20 @@ void BoilerTelemetryPlugin::startRecord(int error) {
 void BoilerTelemetryPlugin::addStatus(JsonDocument &status) {
     // What the display makes of the boiler before a PID autotune; the web UI shows it and the display refuses on it.
     status["ats"] = autotune_start::name(controller->getAutotuneStart().verdict(millis()));
+    // The inputs and the valve as the display holds them. A switch is null until the controller has reported it: it
+    // reports a switch when it changes, so the display does not know one that has not moved since the link came up.
+    JsonObject io = status["io"].to<JsonObject>();
+    addSwitch(io, "bs", controller->getSwitchInput(0));
+    addSwitch(io, "ss", controller->getSwitchInput(1));
+    io["v"] = controller->isBrewValveCommandedOpen() ? 1 : 0;
+    // The display's own alarm, while it is up: whether it can be acknowledged, and in how many seconds once the
+    // boiler is at rest. Its words are the system state's message and detail.
+    const uncommanded_heat::Status alarm = controller->getUncommandedHeat().status(millis());
+    if (alarm.latched) {
+        JsonObject uh = status["uh"].to<JsonObject>();
+        uh["ack"] = alarm.canAcknowledge ? 1 : 0;
+        uh["w"] = alarm.waitSeconds;
+    }
     boiler_report::Diagnostics d;
     if (!latest.get(millis(), &d))
         return;
@@ -125,6 +165,13 @@ void BoilerTelemetryPlugin::addStatus(JsonDocument &status) {
     bd["f"] = d.faults;
     bd["tr"] = d.tripReason;
     bd["pk"] = round_to(d.peakSinceTrip, 2);
+}
+
+void BoilerTelemetryPlugin::addSwitch(JsonObject &io, const char *key, boiler_report::SwitchInput input) {
+    if (input == boiler_report::SwitchInput::Unknown)
+        io[key] = nullptr;
+    else
+        io[key] = input == boiler_report::SwitchInput::On ? 1 : 0;
 }
 
 void BoilerTelemetryPlugin::handleRecords(AsyncWebServerRequest *request) {

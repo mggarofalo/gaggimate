@@ -17,11 +17,13 @@
 // flight-recorder):
 //  - publishes the controller's diagnostics on the web socket, as `bd` in the fast status frame;
 //  - keeps the recent reports in memory and, on a thermal error, writes them to the internal filesystem and appends
-//    what follows; serves the records at GET /api/flight-records.
+//    what follows; serves the records at GET /api/flight-records;
 //  - takes a report whose diagnostics show a trip as the controller's thermal error, in case its Error frame was lost.
-// The rules are in display/core/BoilerReport.h and FlightRecorder.h. This class ties them to the controller link, a
-// writer task, LittleFS and the web server. Nothing here waits on the filesystem except the writer task and the two
-// HTTP handlers.
+//  - feeds each report to the display's check for a boiler that heats with the heater commanded off, and starts a
+//    record when that raises its alarm.
+// The rules are in display/core/BoilerReport.h, FlightRecorder.h and UncommandedHeat.h. This class ties them to the
+// controller link, a writer task, LittleFS and the web server. Nothing here waits on the filesystem except the writer
+// task and the two HTTP handlers.
 class BoilerTelemetryPlugin : public Plugin, private flight_recorder::Sink {
   public:
     void setup(Controller *controller, PluginManager *pluginManager) override;
@@ -31,6 +33,7 @@ class BoilerTelemetryPlugin : public Plugin, private flight_recorder::Sink {
     // Comms task.
     void onReport(bool present, const boiler_report::Diagnostics &diagnostics);
     void startRecord(int error);
+    static void addSwitch(JsonObject &io, const char *key, boiler_report::SwitchInput input);
 
     // Loop task.
     void addStatus(JsonDocument &status);

@@ -14,6 +14,8 @@
 #include <display/core/RefillTime.h>
 #include <display/core/StandbyAfterRefill.h>
 #include <display/core/SteamValveReminder.h>
+#include <display/core/UncommandedHeat.h>
+#include <display/core/UncommandedHeatStore.h>
 #include <display/core/WarningManager.h>
 #include <display/core/WifiRejoin.h>
 #include <display/core/process/Process.h>
@@ -109,13 +111,24 @@ class Controller {
     DefaultUI *getUI() const { return ui; }
     bool areGaugeSetpointsInside() const { return gaugeSetpointsInside; }
 #endif
-    bool isErrorState() const { return error > 0; }
-    int getError() const { return error; }
+    // Fork: also while the display's own uncommanded-heat alarm is up.
+    bool isErrorState() const { return error > 0 || uncommandedHeat.latched(); }
+    int getError() const { return error; } // the controller's
     // Fork: what the controller's Error frame does. Runs on the comms dispatch task.
     void onControllerError(int error);
-    boiler_fault::Fault getBoilerFault() const; // fork: the boiler fault the display shows, with its words
+    // Fork: the boiler heating with the heater commanded off (UncommandedHeat.h). The alarm stops every process, puts
+    // the machine in standby and keeps the display from commanding heat until it is acknowledged.
+    uncommanded_heat::Monitor &getUncommandedHeat() { return uncommandedHeat; }
+    void onUncommandedHeat(); // the alarm was raised; runs on the comms dispatch task
+    uncommanded_heat::Ack acknowledgeUncommandedHeat();
+    // Fork: the reason the controller's diagnostics give for its trip, for the words shown with error 4.
+    void setTripReason(uint8_t reason) { tripReason = reason; }
+    boiler_fault::Fault getBoilerFault() const;
+    // The code shown with the system state: the display's own while its alarm is up, else the controller's.
+    int getSystemErrorCode() const { return uncommandedHeat.latched() ? uncommanded_heat::ERROR_CODE : error; }
     SystemState getSystemState() const;
     String getSystemStateMessage() const;
+    String getSystemStateDetail() const; // fork: what to do about it; empty when there is nothing to say
     // Drop the paired controller and pair with the next one found; safe from any task.
     void forgetController() { forgetControllerRequested = true; }
 
@@ -206,6 +219,12 @@ class Controller {
     bool hasSteamLevelReading() const { return steamLevelKnown.load(); }
     bool isSteamBoilerLow() const { return steamBoilerLow; }
     bool isSteamSwitchOn() const { return steamSwitchOn; }
+    // Fork: the controller's brew (0) and steam (1) switch inputs as last reported, whatever the buttons are set to do,
+    // and the brew valve as the display last commanded it. Safe from any task.
+    boiler_report::SwitchInput getSwitchInput(uint8_t index) const {
+        return index < SWITCH_INPUTS ? switchInputs[index].load() : boiler_report::SwitchInput::Unknown;
+    }
+    bool isBrewValveCommandedOpen() const { return brewValveCommandedOpen; }
     bool isFlushPending() const { return flushPending; }
     bool isSteamValveReminderPending() const { return steamValveReminder.isPending(); }
     WarningManager &getWarnings() { return warnings; }
@@ -339,6 +358,12 @@ class Controller {
     bool isApConnection = false;
     wifi_rejoin::Rejoin wifiRejoin; // fork: armed when the boot window is missed with credentials stored
     autotune_start::Tracker autotuneStart; // fork: whether the boiler is heating, which refuses an autotune start
+    uncommanded_heat::Monitor uncommandedHeat; // fork: the boiler heating with the heater commanded off
+    UncommandedHeatStore uncommandedHeatStore; // fork: the alarm across a restart; used by the loop task only
+    bool uncommandedHeatStored = false;        // what storage holds
+    unsigned long uncommandedHeatSaveAt = 0;   // no write before this
+    void storeUncommandedHeat();
+    std::atomic<uint8_t> tripReason{0};        // fork
     // WiFi up/down is signalled (flag only) from the Arduino WiFi event task and
     // acted on in loop(): doing server/socket/mDNS start-stop in that small-stack
     // callback corrupted the heap under load. See setupWifi() + loop().
@@ -361,6 +386,9 @@ class Controller {
     bool steamHeaterActive = false;
     bool steamReady = false;
     bool steamSwitchOn = false;
+    static constexpr uint8_t SWITCH_INPUTS = 2;
+    std::atomic<boiler_report::SwitchInput> switchInputs[SWITCH_INPUTS] = {}; // fork: unknown until the first change
+    std::atomic<bool> brewValveCommandedOpen{false};                          // fork
     bool flushPending = false; // no flush since entering brew mode, waking up, or the last shot
     SteamValveReminder steamValveReminder;
     standby_after_refill::Latch standbyAfterRefill;

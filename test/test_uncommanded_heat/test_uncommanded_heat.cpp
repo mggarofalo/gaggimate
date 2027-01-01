@@ -1,5 +1,5 @@
-// Unit tests: whether the boiler is heating although the heater is commanded off, and the alarm that latches on it
-// (openspec/specs/uncommanded-heat).
+// Unit tests: whether the boiler is heating although the heater is commanded off, the alarm that latches on it, and
+// the words the display shows for a boiler fault (openspec/specs/uncommanded-heat).
 // Host-side, no ESP32/Arduino runtime — pio test -e native -f test_uncommanded_heat.
 //
 // The detector is replayed against the machine's own telemetry (data/README.md) and against synthetic boilers for
@@ -13,6 +13,7 @@
 #include <limits>
 #include <string>
 
+#include "display/core/BoilerFault.h"
 #include "display/core/UncommandedHeat.h"
 #include "replay.h"
 
@@ -549,6 +550,67 @@ void test_the_reasons_an_acknowledgement_is_refused() {
     TEST_ASSERT_EQUAL_STRING("notLatched", uncommanded_heat::reason(Ack::NotLatched));
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The words
+
+static bool contains(const char *text, const char *part) { return std::strstr(text, part) != nullptr; }
+
+void test_the_alarm_says_what_happened_and_what_to_do() {
+    const boiler_fault::Fault fault = boiler_fault::describe(false, 0, true);
+    TEST_ASSERT_TRUE(fault.present);
+    TEST_ASSERT_TRUE(fault.acknowledgeable);
+    TEST_ASSERT_EQUAL_STRING("Heater is not obeying", fault.text.title);
+    TEST_ASSERT_TRUE(contains(fault.text.detail, "commanded off"));
+    TEST_ASSERT_TRUE(contains(fault.text.detail, "steam switch off"));
+    TEST_ASSERT_TRUE(contains(fault.text.detail, "Unplug"));
+    TEST_ASSERT_TRUE(contains(fault.text.detail, "Do not restart"));
+}
+
+void test_the_alarm_is_shown_before_the_controllers_trip() {
+    // Both at once is what 2027-01-01 was: the specific finding, and the one the owner has to acknowledge, wins.
+    const boiler_fault::Fault fault = boiler_fault::describe(true, 1, true);
+    TEST_ASSERT_TRUE(fault.acknowledgeable);
+    TEST_ASSERT_EQUAL_STRING("Heater is not obeying", fault.text.title);
+}
+
+void test_an_over_temperature_trip_does_not_tell_the_owner_to_restart() {
+    for (const uint8_t reason : {uint8_t{0}, uint8_t{1}}) { // 0: a controller that gives no reason
+        const boiler_fault::Fault fault = boiler_fault::describe(true, reason, false);
+        TEST_ASSERT_TRUE(fault.present);
+        TEST_ASSERT_FALSE(fault.acknowledgeable);
+        TEST_ASSERT_EQUAL_STRING("Boiler over temperature", fault.text.title);
+        TEST_ASSERT_TRUE(contains(fault.text.detail, "steam switch off"));
+        TEST_ASSERT_TRUE(contains(fault.text.detail, "Unplug"));
+        TEST_ASSERT_TRUE(contains(fault.text.detail, "Do not restart"));
+    }
+}
+
+void test_a_sensor_fault_and_an_autotune_stop_have_their_own_words() {
+    TEST_ASSERT_EQUAL_STRING("Temperature sensor error", boiler_fault::describe(true, 2, false).text.title);
+    TEST_ASSERT_EQUAL_STRING("Autotune stopped: boiler too hot", boiler_fault::describe(true, 3, false).text.title);
+    // Neither is a heater that will not go off, so neither sends the owner to the switch.
+    TEST_ASSERT_FALSE(contains(boiler_fault::describe(true, 2, false).text.detail, "steam switch"));
+}
+
+void test_no_fault_no_words() {
+    const boiler_fault::Fault fault = boiler_fault::describe(false, 0, false);
+    TEST_ASSERT_FALSE(fault.present);
+    TEST_ASSERT_EQUAL_STRING("", fault.text.title);
+    TEST_ASSERT_EQUAL_STRING("", fault.text.detail);
+    // A trip reason left over with no error held is no fault.
+    TEST_ASSERT_FALSE(boiler_fault::describe(false, 1, false).present);
+}
+
+void test_the_words_fit_the_round_screen() {
+    // The panel wraps the detail at about 40 characters a line and has room for seven lines.
+    const boiler_fault::Fault faults[] = {boiler_fault::describe(false, 0, true), boiler_fault::describe(true, 1, false),
+                                          boiler_fault::describe(true, 2, false), boiler_fault::describe(true, 3, false)};
+    for (const boiler_fault::Fault &fault : faults) {
+        TEST_ASSERT_TRUE(std::strlen(fault.text.title) <= 34);
+        TEST_ASSERT_TRUE(std::strlen(fault.text.detail) <= 260);
+    }
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_record_10_is_found_a_few_seconds_after_the_trip_and_not_before);
@@ -592,5 +654,11 @@ int main(int, char **) {
     RUN_TEST(test_record_10_can_never_be_acknowledged_while_it_lasts);
     RUN_TEST(test_the_event_at_one_sample_a_second_can_be_acknowledged_two_minutes_after_the_switch_went_off);
     RUN_TEST(test_the_reasons_an_acknowledgement_is_refused);
+    RUN_TEST(test_the_alarm_says_what_happened_and_what_to_do);
+    RUN_TEST(test_the_alarm_is_shown_before_the_controllers_trip);
+    RUN_TEST(test_an_over_temperature_trip_does_not_tell_the_owner_to_restart);
+    RUN_TEST(test_a_sensor_fault_and_an_autotune_stop_have_their_own_words);
+    RUN_TEST(test_no_fault_no_words);
+    RUN_TEST(test_the_words_fit_the_round_screen);
     return UNITY_END();
 }
