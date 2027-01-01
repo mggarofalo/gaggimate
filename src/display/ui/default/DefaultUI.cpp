@@ -412,7 +412,8 @@ void DefaultUI::loop() {
         effect_mgr.evaluate_all();
         { // fork: the side buttons and page dots on the mode pages
             const WarningManager &wm = controller->getWarnings();
-            home_controls::update({shownModePage(), brewScreenState == BrewScreenState::Settings, brewConfirmVisible,
+            home_controls::update({shownModePage(), brewScreenState == BrewScreenState::Settings,
+                                   brewConfirmVisible || flushPromptVisible,
                                    controller->isActive(), wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)},
                                   offeredModes());
         }

@@ -72,7 +72,7 @@ void startTouchFlush(lv_event_t *e) {
 void action_on_flush(lv_event_t *e) {
     if (!touch_guards::settled())
         return;
-    startTouchFlush(e);
+    controller.getUI()->askFlush(); // fork: the hold on start asks first (spec flush-from-confirm)
 };
 
 void action_on_volumetric_hold(lv_event_t *e) {

@@ -67,6 +67,15 @@ void test_standby_keeps_clear_of_the_start_control() {
 
 void test_a_button_is_drawn_inside_its_touch_area() { TEST_ASSERT_TRUE(BUTTON_RADIUS <= TARGET_RADIUS); }
 
+// The caption sits under its button, clear of the ticks and of the start control's row.
+void test_the_flush_caption_is_under_its_button() {
+    const Point caption = captionCentre(Control::Flush);
+    TEST_ASSERT_EQUAL_INT(centre(Control::Flush).x, caption.x);
+    TEST_ASSERT_TRUE(caption.y > centre(Control::Flush).y + BUTTON_RADIUS);
+    TEST_ASSERT_TRUE(distance(caption, Point{CENTRE, CENTRE}) + 20 <= TICKS_INNER);
+    TEST_ASSERT_TRUE(caption.y + 10 < START_Y - 40);
+}
+
 // --- Which is live when ---
 
 void test_standby_is_on_every_mode_page() {
@@ -185,6 +194,7 @@ int main(int, char **) {
     RUN_TEST(test_no_two_touch_areas_overlap);
     RUN_TEST(test_standby_keeps_clear_of_the_start_control);
     RUN_TEST(test_a_button_is_drawn_inside_its_touch_area);
+    RUN_TEST(test_the_flush_caption_is_under_its_button);
     RUN_TEST(test_standby_is_on_every_mode_page);
     RUN_TEST(test_profile_adjust_and_flush_are_on_the_brew_page_only);
     RUN_TEST(test_nothing_shows_off_the_mode_pages);

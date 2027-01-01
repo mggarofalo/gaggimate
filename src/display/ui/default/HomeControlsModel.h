@@ -19,6 +19,7 @@ constexpr int TARGET_RADIUS = 32;  // as touched
 constexpr int DOTS_Y = 127;        // page dots, under the title
 constexpr int DOT_PITCH = 16;      // between dot centres
 constexpr int DOT_RADIUS = 3;      // 4 when lit
+constexpr int CAPTION_GAP = 14;     // from a button's lower edge to the middle of its caption
 constexpr int START_X = 240;       // the generated start control, which the stack must keep clear of
 constexpr int START_Y = 372;
 
@@ -45,11 +46,14 @@ constexpr Point centre(Control control) {
     }
 }
 
+// The middle of the caption under a button (Flush has one: its glyph is also the warning's).
+constexpr Point captionCentre(Control control) { return {centre(control).x, centre(control).y + BUTTON_RADIUS + CAPTION_GAP}; }
+
 // What the display shows, as far as the controls care.
 struct State {
     int page;              // MODE_* of the mode page on the display, MODE_STANDBY for any other screen
     bool adjusting;        // the brew page shows its adjust view
-    bool confirming;       // the brew page asks for confirmation of a warning
+    bool confirming;       // the brew page asks for confirmation of a warning, or shows the flush caution
     bool active;           // a process runs
     bool flushRecommended; // "Flush recommended" is among the warnings
 };
