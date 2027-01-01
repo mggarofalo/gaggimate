@@ -47,7 +47,7 @@ The display SHALL store the alarm in non-volatile storage, in a namespace of its
 - **THEN** it is tried again 3 s after the wrap
 
 ### Requirement: An acknowledgement needs the boiler at rest for two minutes
-An acknowledgement SHALL be refused unless the display has judged the boiler at rest in 120 seconds with none between them in which it judged otherwise, and a sensor report arrived in the last 3 s. The boiler is at rest in a second when the rule has its samples and now is at most 1.0 °C above the highest sample from 45 s back to 90 s. A second without those samples is not judged: it does not count, and it does not start the count again.
+An acknowledgement SHALL be refused unless the display has judged the boiler at rest in 120 seconds with none between them in which it judged otherwise, and a sensor report arrived in the last 3 s. The boiler is at rest in a second when the rule has its samples and now is at most 1.0 °C above the highest sample from 45 s back to 90 s. A second without those samples is not judged: it neither counts nor starts the count again. A silence that empties the history does.
 
 #### Scenario: Boiler still heating
 - **WHEN** the alarm is up and the boiler is rising
@@ -84,6 +84,10 @@ An acknowledgement SHALL be refused unless the display has judged the boiler at 
 #### Scenario: The boiler rose during a gap
 - **WHEN** the boiler has been at rest for 100 s, no report arrives for 10 s, and the boiler is 5 °C hotter when they return
 - **THEN** the count starts again from 0
+
+#### Scenario: A silence longer than the history
+- **WHEN** the boiler has been at rest for 100 s and no report arrives for 95 s
+- **THEN** the count starts again from 0 when reports return
 
 ### Requirement: The touch screen shows a boiler fault on a panel
 The touch screen SHALL show a boiler fault (the alarm, or the controller's thermal error) on a panel that covers the screen, with the message, the detail and the boiler temperature. For the alarm it has the button that acknowledges it and, while the alarm cannot be acknowledged, the line "Checking that the boiler has stopped heating", with the seconds left once the boiler is at rest. While the panel shows, the screen is not dimmed.

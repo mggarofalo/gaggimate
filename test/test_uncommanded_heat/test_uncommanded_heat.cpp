@@ -490,31 +490,81 @@ void test_reports_that_stop_end_the_chance_to_acknowledge() {
     TEST_ASSERT_TRUE(monitor.status(last - 200).canAcknowledge);
 }
 
-void test_a_gap_in_the_reports_starts_the_two_minutes_again() {
+// A restored alarm beside a boiler at `raw(t)`, reports four times a second except where `silent(t)`. Returns the
+// seconds after the first report at which the alarm could first be acknowledged from `watchFrom` on, or -1.
+static float acknowledgeableAfter(float seconds, const std::function<float(float)> &raw, const std::function<bool(float)> &silent,
+                                  float watchFrom = 0.0f, const std::function<uint8_t(float)> &faults = nullptr) {
     Monitor monitor;
-    std::vector<Report> reports;
-    for (const Report &r : episode(1000000, 60, 560)) {
+    monitor.restore(true);
+    for (const Report &r : boiler(1000000, seconds, raw, off)) {
         const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
-        if (t < 400 || t >= 402) // at rest since about 225 s, so acknowledgeable from about 345 s
-            reports.push_back(r);
+        if (silent(t))
+            continue;
+        Report sent = r;
+        if (faults)
+            sent.diagnostics.faults = faults(t);
+        monitor.add(sent);
+        if (t >= watchFrom && monitor.status(sent.ms).canAcknowledge)
+            return t;
     }
-    bool before = false, after = true;
-    uint32_t againMs = 0;
-    for (const Report &r : reports) {
-        monitor.add(r);
-        const float t = static_cast<float>(r.ms - 1000000) / 1000.0f;
-        const bool can = monitor.status(r.ms).canAcknowledge;
-        if (t > 399 && t < 400)
-            before = can;
-        if (t > 403 && t < 404)
-            after = can;
-        if (t > 404 && can && againMs == 0)
-            againMs = r.ms;
+    return -1.0f;
+}
+
+static float cold(float) { return 22.0f; }
+static bool never(float) { return false; }
+
+void test_a_gap_in_the_reports_pauses_the_two_minutes() {
+    // Steady reports: 45 s of history, 3 s of "now", then the two minutes.
+    const float steady = acknowledgeableAfter(600, cold, never);
+    TEST_ASSERT_TRUE(steady >= 165.0f && steady <= 172.0f);
+    // 1.25 s without a report once the count is full: acknowledgeable with the first report after it, not 122 s later.
+    const float afterGap = acknowledgeableAfter(600, cold, [](float t) { return t >= 300.0f && t < 301.25f; }, 300.0f);
+    TEST_ASSERT_TRUE(afterGap >= 301.25f && afterGap < 301.75f);
+    // The same gap half-way through the count costs the seconds the rule lacked its samples, no more.
+    const float gapInCount = acknowledgeableAfter(600, cold, [](float t) { return t >= 100.0f && t < 101.25f; });
+    TEST_ASSERT_TRUE(gapInCount >= steady && gapInCount <= steady + 6.0f);
+}
+
+void test_a_second_of_failed_reads_pauses_the_two_minutes() {
+    const float steady = acknowledgeableAfter(600, cold, never);
+    // Fault value 2 for one second: reports arrive, none has a sample.
+    const float after = acknowledgeableAfter(600, cold, never, 0.0f, [](float t) -> uint8_t { return t >= 110.0f && t < 111.0f ? 2 : 0; });
+    TEST_ASSERT_TRUE(after >= steady && after <= steady + 6.0f);
+}
+
+void test_a_link_that_stalls_regularly_does_not_keep_the_alarm_up_for_ever() {
+    // The count used to start again at every stall, so one every 110 s or less meant never.
+    for (int every : {30, 60, 100, 110}) {
+        const float after = acknowledgeableAfter(900, cold, [=](float t) { return std::fmod(t, static_cast<float>(every)) < 1.5f; });
+        TEST_ASSERT_TRUE(after > 0.0f && after <= 200.0f);
     }
-    TEST_ASSERT_TRUE(before);
-    TEST_ASSERT_FALSE(after);
-    TEST_ASSERT_TRUE(againMs != 0);
-    TEST_ASSERT_TRUE(secondsAfter(againMs, 1000000, 402) >= 120.0f);
+}
+
+void test_half_the_reports_lost_still_lets_the_alarm_be_acknowledged() {
+    // Every second report gone, and a whole second gone in every seven.
+    const float after = acknowledgeableAfter(900, cold, [](float t) {
+        return static_cast<int>(t * 4.0f) % 2 == 1 || static_cast<int>(t) % 7 == 3;
+    });
+    TEST_ASSERT_TRUE(after > 0.0f && after <= 400.0f);
+}
+
+void test_a_boiler_that_rose_during_a_gap_starts_the_two_minutes_again() {
+    // At rest and counted for about 100 s, then 10 s of silence in which the boiler gained 5 °C.
+    const auto raw = [](float t) { return t < 160.0f ? 22.0f : 27.0f; };
+    const auto silent = [](float t) { return t >= 150.0f && t < 160.0f; };
+    const float after = acknowledgeableAfter(600, raw, silent);
+    // Not at the 170 s a boiler at rest gets: the rise is seen when the reports return, and two minutes follow the
+    // 45 s it takes the new level to become the old one.
+    TEST_ASSERT_TRUE(after >= 160.0f + 45.0f + 120.0f && after <= 160.0f + 45.0f + 120.0f + 8.0f);
+}
+
+void test_a_silence_longer_than_the_history_starts_the_two_minutes_again() {
+    // Counted for about 100 s, then 95 s of silence in which the boiler gained 30 °C and stopped. Nothing of the rise
+    // is left in the history when the reports return, so the count does not go on from 100.
+    const auto raw = [](float t) { return t < 245.0f ? 22.0f : 52.0f; };
+    const auto silent = [](float t) { return t >= 150.0f && t < 245.0f; };
+    const float after = acknowledgeableAfter(600, raw, silent);
+    TEST_ASSERT_TRUE(after >= 245.0f + 45.0f + 120.0f && after <= 245.0f + 45.0f + 120.0f + 8.0f);
 }
 
 void test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged() {
@@ -732,7 +782,12 @@ int main(int, char **) {
     RUN_TEST(test_the_alarm_can_be_acknowledged_after_two_minutes_at_rest);
     RUN_TEST(test_an_acknowledged_alarm_is_raised_again_when_the_heater_disobeys_again);
     RUN_TEST(test_reports_that_stop_end_the_chance_to_acknowledge);
-    RUN_TEST(test_a_gap_in_the_reports_starts_the_two_minutes_again);
+    RUN_TEST(test_a_gap_in_the_reports_pauses_the_two_minutes);
+    RUN_TEST(test_a_second_of_failed_reads_pauses_the_two_minutes);
+    RUN_TEST(test_a_link_that_stalls_regularly_does_not_keep_the_alarm_up_for_ever);
+    RUN_TEST(test_half_the_reports_lost_still_lets_the_alarm_be_acknowledged);
+    RUN_TEST(test_a_boiler_that_rose_during_a_gap_starts_the_two_minutes_again);
+    RUN_TEST(test_a_silence_longer_than_the_history_starts_the_two_minutes_again);
     RUN_TEST(test_an_alarm_restored_at_start_needs_readings_before_it_can_be_acknowledged);
     RUN_TEST(test_record_10_can_never_be_acknowledged_while_it_lasts);
     RUN_TEST(test_the_event_at_one_sample_a_second_can_be_acknowledged_two_minutes_after_the_switch_went_off);
