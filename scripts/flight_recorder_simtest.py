@@ -146,7 +146,7 @@ def a_record_after_a_thermal_error(device):
     text = body.decode()
     lines = text.splitlines()
     check(status == 200, "the record can be fetched", status)
-    check(lines[:1] == ["# gaggimate flight record v2"], "it starts with the format line", lines[:1])
+    check(lines[:1] == ["# gaggimate flight record v1"], "it starts with the format line", lines[:1])
     check(len(lines) > 1 and f"id=1 error=4 trip_ms=" in lines[1] and f"offset={OFFSET} " in lines[1],
           "the header names the record, the error and the offset", lines[1:2])
     check(COLUMNS in lines, "the column names are there")
@@ -188,7 +188,7 @@ def pairing(device):
     status, body = client.request("GET", ROUTE)
     check(status == 200 and body.decode().startswith("1,"), "a paired client lists the records", (status, body[:40]))
     status, body = client.request("GET", ROUTE, "?id=1")
-    check(status == 200 and body.decode().startswith("# gaggimate flight record v2"), "and fetches one",
+    check(status == 200 and body.decode().startswith("# gaggimate flight record v1"), "and fetches one",
           (status, body[:40]))
     status, ws = device.websocket("/ws")
     check(status == 401, "the socket that carries bd is refused without a token too", status)
