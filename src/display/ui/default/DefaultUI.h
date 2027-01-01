@@ -74,6 +74,15 @@ class DefaultUI {
     }
     bool isBrewConfirmVisible() const { return brewConfirmVisible; }
 
+    // The flush caution on its own (openspec/specs/flush-from-confirm/spec.md): back or "Flush", no start. Opens only
+    // on the brew screen with nothing running and no confirm step up. For a flush button and the hold on start.
+    void askFlush();
+    void closeFlushPrompt() {
+        flushPromptVisible = false;
+        rerender = true;
+    }
+    bool isFlushPromptVisible() const { return flushPromptVisible; }
+
     void markDirty() { rerender = true; }
     void markProfileDirty() { profileDirty = true; }
     void markProfileClean() { profileDirty = false; }
@@ -230,6 +239,7 @@ class DefaultUI {
     BrewProcessValue brewProcess;
     WarningsValue warnings;
     bool brewConfirmVisible = false;
+    bool flushPromptVisible = false;
     Value currentWeight = FloatValue(0.0);
     Value steamReady = BooleanValue(false);
     Value grindWeightTarget = FloatValue(18.0);
