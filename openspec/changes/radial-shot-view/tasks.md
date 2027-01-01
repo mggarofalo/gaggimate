@@ -1,20 +1,23 @@
+The first build of this change (a stopwatch dial) is in the branch's history. These tasks are the rework to the design the owner chose.
+
 ## 1. Refactor (behaviour unchanged)
 
-- [x] 1.1 None needed: the hook is one new call in `DefaultUI::loop()`, and the flag, the action and the images it uses already exist
+- [ ] 1.1 `src/display/core/TemperatureMargin.h`: the margin `WarningManager::sampleTemperature` computes, by name; `WarningManager.cpp` uses it
 
 ## 2. The model
 
-- [x] 2.1 `src/display/ui/default/RadialShotModel.h`: the period rule, samples placed by elapsed time with gaps filled, the two radius scales, the plan with re-anchoring and clearing at the end, the rim track and pips, peak and average; `test/test_radial_shot/` covers each scenario of the time, rings, plan and rim requirements
-- [x] 2.2 The rasteriser in the same header: the fixed-point slot edges, the slot of a pixel, the colour of a pixel, painting a box, the bounding box of a slot range; tests for the sine table against `sin`, every dial pixel having exactly one slot, painting a sample's box being equal to a full repaint at every step of a scripted shot (60 s dial, rescale, 120 s dial, phase changes, finish), and the size of a sample's box
+- [ ] 2.1 `RadialShotTemperature.h`: the colour rule on whole degrees, the 1 s dwell, the wait after a change of target, the lowest and highest; tests for each scenario of the two temperature requirements
+- [ ] 2.2 `RadialShotModel.h`: samples by elapsed time with gaps filled, the ring's span with overrun and early exit, the value scale with its growth and wipe, the plan with later phases re-anchored, peak and average, weight with and without a scale and a target, the words, and the numbers as text; tests for each scenario of those requirements
+- [ ] 2.3 `RadialShotPaint.h`: the slot of a pixel on the open ring, a slot's description, the colour of a pixel from it, the centre's fill, the stop control and the dots, painting only what changed; tests that every pixel has one rule, for the bands, dashes, gaps and fill at known pixels, and that painting what changed equals a full repaint at every pass of scripted shots in both views
 
 ## 3. The view
 
-- [x] 3.1 `src/display/ui/default/RadialShotView.{h,cpp}`: the canvas and its one buffer, the numbers and the stop control, the three hidden flags from one boolean, the delete hook, the theme, the bench flag; `DefaultUI::loop()` calls it
-- [x] 3.2 `StackMonitorPlugin` reports `DefaultUI::loop`
-- [x] 3.3 Simulator: a `shotview` console command that prints the view's state; `scripts/shot_view_simtest.py` covers chart mode showing the view and hiding the containers, progress mode unchanged, the mode changing while the screen is open, the stop control, the finished state and its check, and error 4 during a shot replacing the view; screenshots at several moments of a shot
-- [x] 3.4 What an independent review of the branch found: the brew's state copied under the process lock and everything else done outside it, no log on the drawing paths outside a bench build, only the changed slots written and a quadrant's box at a time, planned pips kept apart from the pips of phases that began, label text in the view's own buffers, a brew seen late left to the generated screen, the peak and the average past 120 s; a native test or a simulator check for each
+- [ ] 3.1 `RadialShotDigits64.c` and `RadialShotDigits96.c` from LVGL's Montserrat Medium
+- [ ] 3.2 `RadialShotView.{h,cpp}`: the labels of both layouts, the weight fill, the temperature colour, the stop control and dots, the swipe, the view a brew opens on; `DefaultUI` and `Settings.h` as the design lists
+- [ ] 3.3 Web UI: the setting's three options and the eight catalogues
+- [ ] 3.4 Simulator: replay of a recorded shot through the mock controller, console commands for a swipe and the scale, the view's state; `scripts/shot_view_simtest.py` covers the setting's three values, the swipe (and one that starts on the stop control), a brew seen late, the hidden containers, the stop control and the check, a shot with a scale, the light theme and error 4
 
 ## 4. Checks and bookkeeping
 
-- [x] 4.1 FORK.md lists the new paths and edited files; the suite is named in `platformio.ini`; `sim/README.md` lists the command
-- [x] 4.2 The checks in FORK.md under "CI"; `openspec validate radial-shot-view --strict`
+- [ ] 4.1 FORK.md lists the new paths and the edited upstream files; `sim/README.md` lists the commands
+- [ ] 4.2 The checks in FORK.md under "CI"; `openspec validate radial-shot-view --strict`
