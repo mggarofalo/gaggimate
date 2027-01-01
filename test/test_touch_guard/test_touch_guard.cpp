@@ -183,6 +183,101 @@ void test_the_next_press_is_a_tap_again() {
     TEST_ASSERT_TRUE(press.kind() == Press::Kind::Tap);
 }
 
+// --- The drag's verdict ---
+
+using swipe::Verdict;
+
+// A drag left at 20 px a sample: pending until it is 60 px out, decided on that sample and on no other.
+void test_a_drag_is_judged_once_when_it_is_far_enough() {
+    Press press;
+    TEST_ASSERT_FALSE(press.feed(300, 200, true, 1000, HOLD_MS).decided);
+    TEST_ASSERT_FALSE(press.feed(280, 200, true, 1030, HOLD_MS).decided);
+    TEST_ASSERT_FALSE(press.feed(260, 201, true, 1060, HOLD_MS).decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+    TEST_ASSERT_TRUE(press.feed(240, 202, true, 1090, HOLD_MS).decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+    TEST_ASSERT_FALSE(press.feed(220, 202, true, 1120, HOLD_MS).decided);
+    TEST_ASSERT_FALSE(press.feed(220, 202, false, 1150, HOLD_MS).decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+}
+
+// Where the drag goes after its verdict does not change it: left, then far down, is still left.
+void test_the_first_verdict_stands() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 230, 200, 1030);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+    downAt(press, 230, 400, 1060);
+    downAt(press, 400, 400, 1090);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+}
+
+// However slowly, and with a rest on the way: 2 px a sample for 20 samples, a second's rest, then on.
+void test_speed_and_pauses_do_not_matter() {
+    Press press;
+    unsigned long now = 1000;
+    int x = 300;
+    downAt(press, x, 200, now);
+    for (int i = 0; i < 20; i++)
+        downAt(press, x -= 2, 200, now += 30);
+    TEST_ASSERT_TRUE(press.kind() == Press::Kind::Drag);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+    for (int i = 0; i < 33; i++)
+        downAt(press, x, 200, now += 30);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+    for (int i = 0; i < 10; i++)
+        downAt(press, x -= 2, 200, now += 30);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+}
+
+// Hold start until the flush caution opens, then slide away: that is not also a swipe.
+void test_a_hold_is_never_a_swipe() {
+    Press press;
+    downAt(press, 240, 372, 1000);
+    downAt(press, 240, 372, 1000 + HOLD_MS + 1);
+    Press::Step step = press.feed(100, 372, true, 1000 + HOLD_MS + 200, HOLD_MS);
+    TEST_ASSERT_FALSE(step.decided);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+}
+
+void test_a_drag_that_lifts_short_has_no_verdict() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 260, 200, 1030);
+    press.feed(260, 200, false, 1060, HOLD_MS);
+    TEST_ASSERT_TRUE(press.kind() == Press::Kind::Drag);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+}
+
+void test_the_next_press_has_no_verdict_yet() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 200, 200, 1030);
+    press.feed(200, 200, false, 1060, HOLD_MS);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Left);
+    downAt(press, 100, 100, 2000);
+    TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
+}
+
+// What the log line says of a press: from the landing point to the last point on the glass.
+void test_the_press_reports_what_its_samples_were() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 280, 203, 1030);
+    downAt(press, 230, 196, 1150); // a read that came late
+    downAt(press, 228, 196, 1180);
+    press.feed(0, 0, false, 1210, HOLD_MS);
+    TEST_ASSERT_EQUAL_INT(-72, press.dx());
+    TEST_ASSERT_EQUAL_INT(-4, press.dy());
+    TEST_ASSERT_EQUAL_UINT32(180, press.durationMs());
+    TEST_ASSERT_EQUAL_INT(4, press.samples());
+    TEST_ASSERT_EQUAL_UINT32(120, press.longestGapMs());
+    downAt(press, 10, 10, 5000); // the gap since the last press is not a gap in this one
+    TEST_ASSERT_EQUAL_INT(1, press.samples());
+    TEST_ASSERT_EQUAL_UINT32(0, press.longestGapMs());
+    TEST_ASSERT_EQUAL_UINT32(0, press.durationMs());
+}
+
 void test_a_screen_settles_after_the_settle_time() {
     TEST_ASSERT_FALSE(settled(1000, 1000));
     TEST_ASSERT_FALSE(settled(1000 + SETTLE_MS - 1, 1000));
@@ -215,6 +310,13 @@ int main(int, char **) {
     RUN_TEST(test_movement_seen_on_a_late_sample_is_a_drag);
     RUN_TEST(test_the_long_press_time_is_counted_across_the_clock_wrap);
     RUN_TEST(test_the_next_press_is_a_tap_again);
+    RUN_TEST(test_a_drag_is_judged_once_when_it_is_far_enough);
+    RUN_TEST(test_the_first_verdict_stands);
+    RUN_TEST(test_speed_and_pauses_do_not_matter);
+    RUN_TEST(test_a_hold_is_never_a_swipe);
+    RUN_TEST(test_a_drag_that_lifts_short_has_no_verdict);
+    RUN_TEST(test_the_next_press_has_no_verdict_yet);
+    RUN_TEST(test_the_press_reports_what_its_samples_were);
     RUN_TEST(test_a_screen_settles_after_the_settle_time);
     RUN_TEST(test_settling_across_the_millis_wrap);
     return UNITY_END();

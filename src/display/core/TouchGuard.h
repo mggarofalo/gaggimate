@@ -4,6 +4,8 @@
 // Which touches count as taps, and when the commanding controls take them (openspec/specs/touch-guards). No Arduino
 // or LVGL types, so `pio test -e native -f test_touch_guard` covers it. display/ui/default/TouchGuards.cpp applies it.
 
+#include "Swipe.h"
+
 namespace touch_guard {
 
 constexpr int TRAVEL_LIMIT_PX = 14;      // a finger that went further from where it landed did not tap
@@ -23,8 +25,9 @@ class Press {
 
     // What a sample was for the press.
     struct Step {
-        bool landed; // the finger came down on this sample
-        bool lifted; // it left the glass on this one; the press's last point is the sample before
+        bool landed;  // the finger came down on this sample
+        bool lifted;  // it left the glass on this one; the press's last point is the sample before
+        bool decided; // the drag got its verdict on this one
     };
 
     // One sample: the point, whether the finger is on the glass, and when (milliseconds, any clock that wraps as
@@ -34,7 +37,7 @@ class Press {
         if (!pressed) {
             const bool lifted = down;
             down = false;
-            return {false, lifted};
+            return {false, lifted, false};
         }
         const bool landed = !down;
         if (landed) {
@@ -44,10 +47,17 @@ class Press {
             landedAt = now;
             farthestSquared = 0;
             what = Kind::Tap;
+            swipeVerdict = swipe::Verdict::Pending;
+            sampleCount = 0;
+            longestGap = 0;
+        } else if (now - lastAt > longestGap) {
+            longestGap = now - lastAt;
         }
-        const long dx = x - landedX;
-        const long dy = y - landedY;
-        const long squared = dx * dx + dy * dy;
+        lastX = x;
+        lastY = y;
+        lastAt = now;
+        sampleCount++;
+        const long squared = static_cast<long>(dx()) * dx() + static_cast<long>(dy()) * dy();
         if (squared > farthestSquared)
             farthestSquared = squared;
         // Movement seen on a sample counts before the time at which it was seen.
@@ -55,11 +65,27 @@ class Press {
             what = Kind::Drag;
         else if (what == Kind::Tap && now - landedAt > holdMs)
             what = Kind::Hold;
-        return {landed, false};
+        // A drag is judged until it has a verdict, and then no more. A hold is never a swipe.
+        bool decided = false;
+        if (what == Kind::Drag && swipeVerdict == swipe::Verdict::Pending) {
+            swipeVerdict = swipe::judge(dx(), dy());
+            decided = swipeVerdict != swipe::Verdict::Pending;
+        }
+        return {landed, false, decided};
     }
 
     // Of the press that is down, or of the last one once it has lifted.
     Kind kind() const { return what; }
+
+    // What the drag is, once it is far enough to say; Pending until then, and for a tap or a hold always.
+    swipe::Verdict verdict() const { return swipeVerdict; }
+
+    // From where the finger landed to its last point on the glass, when that was, and what the samples were like.
+    int dx() const { return lastX - landedX; }
+    int dy() const { return lastY - landedY; }
+    unsigned long durationMs() const { return lastAt - landedAt; }
+    int samples() const { return sampleCount; }
+    unsigned long longestGapMs() const { return longestGap; } // between two samples of the press
 
     // Whether it never left the tap circle, so that lifting clicks. A hold that then slid away is neither a tap nor a
     // drag.
@@ -70,8 +96,14 @@ class Press {
     int landedX = 0;
     int landedY = 0;
     unsigned long landedAt = 0;
+    int lastX = 0;
+    int lastY = 0;
+    unsigned long lastAt = 0;
     long farthestSquared = 0;
     Kind what = Kind::Tap;
+    swipe::Verdict swipeVerdict = swipe::Verdict::Pending;
+    int sampleCount = 0;
+    unsigned long longestGap = 0;
 };
 
 // Whether what appeared at `shownAt` has been up long enough. Both are millis(); correct across its wrap.
