@@ -722,9 +722,10 @@ void DefaultUI::handleScreenChange() {
     if (lv_disp_get_default()->scr_to_load != nullptr)
         return;
     if (currentScreen != targetScreen) {
-        if (currentScreen == SCREEN_ID_BREW_SCREEN)
+        if (currentScreen == SCREEN_ID_BREW_SCREEN) {
             brewConfirmVisible = false; // leaving the brew screen dismisses the confirm overlay
             flushPromptVisible = false;
+        }
         if (targetScreen == SCREEN_ID_STANDBY_SCREEN) {
             standbyEnterTime = ::millis();
         } else if (currentScreen == SCREEN_ID_STANDBY_SCREEN) {
