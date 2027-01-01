@@ -18,9 +18,19 @@ void setUp() {}
 void tearDown() {}
 
 static void assertTreatment(Tone tone, bool asks, Treatment actual) {
-    TEST_ASSERT_TRUE(tone == actual.tone);
-    TEST_ASSERT_EQUAL(asks, actual.asks);
-    TEST_ASSERT_EQUAL(tone != Tone::Hidden, actual.shown());
+    TEST_ASSERT_TRUE(tone == warning_policy::tone(actual));
+    TEST_ASSERT_EQUAL(asks, warning_policy::asks(actual));
+    TEST_ASSERT_EQUAL(tone != Tone::Hidden, warning_policy::shown(actual));
+}
+
+// The five treatments there are, by name.
+void test_each_kind_and_level_has_its_treatment() {
+    TEST_ASSERT_TRUE(Treatment::Hidden == treat(Kind::Condition, LEVEL_OFF, true));
+    TEST_ASSERT_TRUE(Treatment::Warn == treat(Kind::Condition, LEVEL_SHOWN, true));
+    TEST_ASSERT_TRUE(Treatment::Error == treat(Kind::Condition, LEVEL_ASKS, true));
+    TEST_ASSERT_TRUE(Treatment::Hidden == treat(Kind::Reminder, LEVEL_OFF, true));
+    TEST_ASSERT_TRUE(Treatment::Reminder == treat(Kind::Reminder, LEVEL_SHOWN, true));
+    TEST_ASSERT_TRUE(Treatment::ReminderAsking == treat(Kind::Reminder, LEVEL_ASKS, true));
 }
 
 // Upstream's table, which every warning but the fork's reminder keeps: ignore, warn, error.
@@ -62,6 +72,7 @@ void test_the_levels_are_the_stored_numbers() {
 
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_each_kind_and_level_has_its_treatment);
     RUN_TEST(test_a_condition_is_treated_as_upstream_treats_a_warning);
     RUN_TEST(test_a_reminder_asks_without_being_an_error);
     RUN_TEST(test_what_is_not_active_is_hidden_and_asks_nothing);

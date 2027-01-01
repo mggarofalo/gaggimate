@@ -26,22 +26,36 @@ enum class Tone {
     Error,    // red
 };
 
-struct Treatment {
-    Tone tone;
-    bool asks; // a brew asks for confirmation first
-
-    constexpr bool shown() const { return tone != Tone::Hidden; }
+// The ways a warning is treated. There is no other: what is hidden asks nothing, and a condition asks exactly when it
+// is drawn as an error.
+enum class Treatment {
+    Hidden,
+    Reminder,       // shown in the text colour
+    ReminderAsking, // and a brew asks for confirmation first
+    Warn,           // shown amber
+    Error,          // shown red, and a brew asks for confirmation first
 };
+
+constexpr bool shown(Treatment treatment) { return treatment != Treatment::Hidden; }
+
+// Whether a brew asks for confirmation first.
+constexpr bool asks(Treatment treatment) { return treatment == Treatment::ReminderAsking || treatment == Treatment::Error; }
+
+constexpr Tone tone(Treatment treatment) {
+    return treatment == Treatment::Hidden  ? Tone::Hidden
+           : treatment == Treatment::Warn  ? Tone::Warn
+           : treatment == Treatment::Error ? Tone::Error
+                                           : Tone::Reminder;
+}
 
 // Upstream ties asking to the error tone; here only a condition is tied so. A level that is none of the three hides,
 // as upstream's tests for equality do.
 constexpr Treatment treat(Kind kind, int level, bool active) {
     if (!active || (level != LEVEL_SHOWN && level != LEVEL_ASKS))
-        return {Tone::Hidden, false};
-    const bool asks = level == LEVEL_ASKS;
+        return Treatment::Hidden;
     if (kind == Kind::Reminder)
-        return {Tone::Reminder, asks};
-    return {asks ? Tone::Error : Tone::Warn, asks};
+        return level == LEVEL_ASKS ? Treatment::ReminderAsking : Treatment::Reminder;
+    return level == LEVEL_ASKS ? Treatment::Error : Treatment::Warn;
 }
 
 } // namespace warning_policy

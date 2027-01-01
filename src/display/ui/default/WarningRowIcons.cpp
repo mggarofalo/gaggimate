@@ -60,15 +60,16 @@ void update(const WarningManager &warnings) {
             if (icon == nullptr)
                 build(lv_obj_get_parent(*row.first), EXTRAS[i], &icon);
             const warning_policy::Treatment treatment = warnings.treatment(EXTRAS[i].type);
+            const bool shown = warning_policy::shown(treatment);
             // Only on a change: setting a style or a flag redraws.
-            if (treatment.shown() == lv_obj_has_flag(icon, LV_OBJ_FLAG_HIDDEN)) {
-                if (treatment.shown())
+            if (shown == lv_obj_has_flag(icon, LV_OBJ_FLAG_HIDDEN)) {
+                if (shown)
                     lv_obj_clear_flag(icon, LV_OBJ_FLAG_HIDDEN);
                 else
                     lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
             }
-            const lv_color_t ink = colour(treatment.tone);
-            if (treatment.shown() && lv_obj_get_style_img_recolor(icon, LV_PART_MAIN).full != ink.full)
+            const lv_color_t ink = colour(warning_policy::tone(treatment));
+            if (shown && lv_obj_get_style_img_recolor(icon, LV_PART_MAIN).full != ink.full)
                 lv_obj_set_style_img_recolor(icon, ink, LV_PART_MAIN);
         }
     }

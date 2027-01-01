@@ -33,7 +33,7 @@ class WarningManager {
     // Fork: how it is drawn and whether a brew asks first, by the one rule (WarningPolicy.h). isWarn and isError are
     // its warn and error tones.
     warning_policy::Treatment treatment(WarningType type) const;
-    bool isShown(WarningType type) const { return treatment(type).shown(); }
+    bool isShown(WarningType type) const { return warning_policy::shown(treatment(type)); }
     bool asksBeforeBrew() const;
     bool isWarn(WarningType type) const;
     bool isError(WarningType type) const;
