@@ -12,7 +12,6 @@
 #include <display/main.h>
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/ui/default/DefaultUI.h>
-#include <display/ui/default/RadialShotView.h>
 #include <lvgl.h>
 #include <poll.h>
 #include <sstream>
@@ -81,17 +80,6 @@ std::string uiState() {
            ",\"flushPrompt\":" + (controller.getUI()->isFlushPromptVisible() ? "1" : "0") + "}";
 }
 
-// The radial shot view (openspec/specs/shot-view/spec.md): whether it is on the display, what it hid, and its shot.
-std::string shotViewState() {
-    const radial_shot_view::State state = radial_shot_view::state();
-    const auto flag = [](bool value) { return value ? "true" : "false"; };
-    return std::string("{\"built\":") + flag(state.built) + ",\"shown\":" + flag(state.shown) +
-           ",\"dialsHidden\":" + flag(state.dialsHidden) + ",\"contentsHidden\":" + flag(state.contentsHidden) +
-           ",\"running\":" + flag(state.running) + ",\"stopIsPause\":" + flag(state.stopIsPause) +
-           ",\"samples\":" + std::to_string(state.samples) + ",\"periodMs\":" + std::to_string(state.periodMs) +
-           ",\"controlX\":" + std::to_string(state.controlX) + ",\"controlY\":" + std::to_string(state.controlY) + "}";
-}
-
 void run(const std::string &line) {
     std::istringstream words(line);
     std::string command, first, second;
@@ -119,8 +107,6 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "ui") {
         reply(uiState());
-    } else if (command == "shotview") {
-        reply(shotViewState());
     } else if (command == "pairing" && first == "state") {
         reply(pairingState());
     } else if (command == "pairing" && first == "open") {
