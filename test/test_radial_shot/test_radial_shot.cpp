@@ -19,8 +19,8 @@ constexpr double PI = 3.14159265358979323846;
 const Palette COLOURS = {1, 2, 3, 4, 5, 6, 7, 8};
 constexpr uint16_t BACKGROUND = 1, TEXT = 2, MID = 3, FAINT = 4, PRESSURE = 5, PRESSURE_GHOST = 6, FLOW = 7, FLOW_GHOST = 8;
 
-std::vector<uint16_t> picture(SIZE * SIZE);
-std::vector<uint16_t> reference(SIZE * SIZE);
+std::vector<uint16_t> picture(SIZE *SIZE);
+std::vector<uint16_t> reference(SIZE *SIZE);
 
 void repaint(const Shot &shot, std::vector<uint16_t> &buffer) {
     fill(buffer.data(), COLOURS.background);
@@ -105,12 +105,12 @@ void test_every_pixel_has_the_slot_of_its_angle() {
 }
 
 void test_the_axes_are_slot_edges() {
-    TEST_ASSERT_EQUAL(0, slotOf(1, -201));     // just right of 12 o'clock
-    TEST_ASSERT_EQUAL(119, slotOf(201, -1));   // just above 3 o'clock
-    TEST_ASSERT_EQUAL(120, slotOf(201, 1));    // just below it
-    TEST_ASSERT_EQUAL(240, slotOf(-1, 201));   // just left of 6 o'clock
-    TEST_ASSERT_EQUAL(360, slotOf(-201, -1));  // just above 9 o'clock
-    TEST_ASSERT_EQUAL(479, slotOf(-1, -201));  // just left of 12 o'clock
+    TEST_ASSERT_EQUAL(0, slotOf(1, -201));    // just right of 12 o'clock
+    TEST_ASSERT_EQUAL(119, slotOf(201, -1));  // just above 3 o'clock
+    TEST_ASSERT_EQUAL(120, slotOf(201, 1));   // just below it
+    TEST_ASSERT_EQUAL(240, slotOf(-1, 201));  // just left of 6 o'clock
+    TEST_ASSERT_EQUAL(360, slotOf(-201, -1)); // just above 9 o'clock
+    TEST_ASSERT_EQUAL(479, slotOf(-1, -201)); // just left of 12 o'clock
 }
 
 // The box of a slot holds every dial pixel of that slot.
@@ -372,8 +372,8 @@ void test_the_plan_is_drawn_ahead_of_the_head() {
     TEST_ASSERT_EQUAL(BACKGROUND, at(picture, angleOf(shot, 32.25), 150)); // the plan ends at 32 s
     TEST_ASSERT_EQUAL(MID, at(picture, angleOf(shot, 31.5), 218));
     TEST_ASSERT_EQUAL(FAINT, at(picture, angleOf(shot, 32.25), 218));
-    TEST_ASSERT_EQUAL(TEXT, at(picture, 0.4, 229));  // the first phase began at 12 o'clock
-    TEST_ASSERT_EQUAL(MID, at(picture, 120.4, 229)); // the second is planned at 20 s
+    TEST_ASSERT_EQUAL(TEXT, at(picture, 0.4, 229));         // the first phase began at 12 o'clock
+    TEST_ASSERT_EQUAL(MID, at(picture, 120.4, 229));        // the second is planned at 20 s
     TEST_ASSERT_EQUAL(BACKGROUND, at(picture, 121.2, 229)); // a pip is one slot wide
 }
 
@@ -504,8 +504,8 @@ void test_thirty_seconds_is_six_o_clock_with_six_gaps() {
     repaint(shot, picture);
     TEST_ASSERT_EQUAL(TEXT, at(picture, 179.0, 218));
     TEST_ASSERT_EQUAL(MID, at(picture, 181.0, 218));
-    TEST_ASSERT_EQUAL(6, rimSlots(picture, BACKGROUND, 0, 240));   // 0, 5, 10, 15, 20 and 25 s
-    TEST_ASSERT_EQUAL(234, rimSlots(picture, TEXT, 0, 240));       // the rest of the first half is bright
+    TEST_ASSERT_EQUAL(6, rimSlots(picture, BACKGROUND, 0, 240));    // 0, 5, 10, 15, 20 and 25 s
+    TEST_ASSERT_EQUAL(234, rimSlots(picture, TEXT, 0, 240));        // the rest of the first half is bright
     TEST_ASSERT_EQUAL(12, rimSlots(picture, BACKGROUND, 0, SLOTS)); // twelve gaps around the 60 s dial
 }
 
@@ -558,7 +558,7 @@ void test_painting_what_changed_equals_painting_everything() {
         TEST_ASSERT_EQUAL_MEMORY(reference.data(), picture.data(), SIZE * SIZE * sizeof(uint16_t));
     };
     for (uint32_t now = 100; now <= 75000; now += (now % 7000 == 0 ? 700 : 100)) { // a 700 ms stall every 7 s
-        const size_t wanted = now < 6000 ? 0 : (now < 31000 ? 1 : 2); // the first phase ends early, the second late
+        const size_t wanted = now < 6000 ? 0 : (now < 31000 ? 1 : 2);              // the first phase ends early, the second late
         if (wanted != current) {
             current = wanted;
             apply(shot.phaseChanged(current, now));
@@ -604,6 +604,40 @@ void test_the_scripted_puck_follows_the_target() {
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.0f, puck.step(Controlled::Pressure, 9.0f, 0).pressure);
 }
 
+// --- The numbers ----------------------------------------------------------------------------------------------------
+
+void test_numbers_have_one_decimal_place() {
+    char text[8];
+    formatTenths(9.04f, text);
+    TEST_ASSERT_EQUAL_STRING("9.0", text);
+    formatTenths(9.05f, text);
+    TEST_ASSERT_EQUAL_STRING("9.1", text);
+    formatTenths(12.46f, text);
+    TEST_ASSERT_EQUAL_STRING("12.5", text);
+    formatTenths(0.0f, text);
+    TEST_ASSERT_EQUAL_STRING("0.0", text);
+    formatTenths(-0.3f, text);
+    TEST_ASSERT_EQUAL_STRING("0.0", text);
+    formatTenths(NAN, text);
+    TEST_ASSERT_EQUAL_STRING("0.0", text);
+    formatTenths(1234.5f, text);
+    TEST_ASSERT_EQUAL_STRING("99.9", text);
+}
+
+void test_the_timer_is_minutes_and_seconds() {
+    char text[8];
+    formatClock(0, text);
+    TEST_ASSERT_EQUAL_STRING("0:00", text);
+    formatClock(24900, text);
+    TEST_ASSERT_EQUAL_STRING("0:24", text);
+    formatClock(65000, text);
+    TEST_ASSERT_EQUAL_STRING("1:05", text);
+    formatClock(725000, text);
+    TEST_ASSERT_EQUAL_STRING("12:05", text);
+    formatClock(0xffffffff, text);
+    TEST_ASSERT_EQUAL_STRING("99:59", text);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
     RUN_TEST(test_the_edge_table_is_the_sine);
@@ -639,5 +673,7 @@ int main(int, char **) {
     RUN_TEST(test_painting_what_changed_equals_painting_everything);
     RUN_TEST(test_mixing_gives_the_dark_theme_s_dim_colours);
     RUN_TEST(test_the_scripted_puck_follows_the_target);
+    RUN_TEST(test_numbers_have_one_decimal_place);
+    RUN_TEST(test_the_timer_is_minutes_and_seconds);
     return UNITY_END();
 }

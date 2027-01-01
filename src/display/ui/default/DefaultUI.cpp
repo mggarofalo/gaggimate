@@ -19,6 +19,7 @@
 #include <display/ui/default/FlushPrompt.h>
 #include <display/ui/default/eez/actions.h>
 #include <display/ui/default/PairingOverlay.h>
+#include <display/ui/default/RadialShotView.h>
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
 #include <utility>
@@ -402,6 +403,7 @@ void DefaultUI::loop() {
 
         handleScreenChange();
         currentScreen = static_cast<ScreensEnum>(eez_flow_get_current_screen());
+        radial_shot_view::update(*controller, uiFlags.chart_mode()); // fork: chart mode's shot view
         updateProfilePreview();
         effect_mgr.evaluate_all();
 

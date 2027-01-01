@@ -37,7 +37,7 @@ constexpr int PIP_INNER = 224;
 constexpr int PIP_OUTER = 234;
 constexpr int FLOW_TOP = FLOW_BASE + FLOW_PX_PER_MLS * FLOW_MAX_MLS;                 // 128
 constexpr int PRESSURE_TOP = PRESSURE_BASE + PRESSURE_PX_PER_BAR * PRESSURE_MAX_BAR; // 206
-constexpr int DIAL_INNER = FLOW_BASE - 1; // the flow ring's baseline
+constexpr int DIAL_INNER = FLOW_BASE - 1;                                            // the flow ring's baseline
 constexpr int DIAL_OUTER = PIP_OUTER;
 constexpr int CENTRE_RADIUS = 88; // the numbers and the stop control live inside it
 
@@ -151,8 +151,8 @@ inline int slotOf(int dx2, int dy2) {
     int low = 0, high = QUADRANT_SLOTS - 1;
     while (low < high) {
         const int k = (low + high + 1) / 2;
-        const int32_t cross = static_cast<int32_t>(w) * detail::EDGES.sin[QUADRANT_SLOTS - k] -
-                              static_cast<int32_t>(u) * detail::EDGES.sin[k];
+        const int32_t cross =
+            static_cast<int32_t>(w) * detail::EDGES.sin[QUADRANT_SLOTS - k] - static_cast<int32_t>(u) * detail::EDGES.sin[k];
         if (cross >= 0)
             low = k;
         else
@@ -430,6 +430,36 @@ inline void paint(uint16_t *buffer, const Shot &shot, const Palette &palette, co
             row[x] = shot.colourAt(slotOf(dx2, dy2), 4 * d2, palette);
         }
     }
+}
+
+// The numbers in the centre, written without printf: the UI task's stack is small and these run on every pass.
+
+// "9.0" for 9.04, "12.5" for 12.46; nothing below 0.0 or above 99.9. `out` holds at least 5 characters.
+inline void formatTenths(float value, char *out) {
+    int tenths = value > 0.0f ? static_cast<int>(value * 10.0f + 0.5f) : 0; // also a value that is not a number
+    if (tenths > 999)
+        tenths = 999;
+    if (tenths >= 100)
+        *out++ = static_cast<char>('0' + tenths / 100);
+    *out++ = static_cast<char>('0' + tenths / 10 % 10);
+    *out++ = '.';
+    *out++ = static_cast<char>('0' + tenths % 10);
+    *out = 0;
+}
+
+// "0:24" for 24,900 ms, "1:05" for 65 s; it stops at "99:59". `out` holds at least 6 characters.
+inline void formatClock(uint32_t elapsedMs, char *out) {
+    uint32_t seconds = elapsedMs / 1000;
+    if (seconds > 99 * 60 + 59)
+        seconds = 99 * 60 + 59;
+    const uint32_t minutes = seconds / 60;
+    if (minutes >= 10)
+        *out++ = static_cast<char>('0' + minutes / 10);
+    *out++ = static_cast<char>('0' + minutes % 10);
+    *out++ = ':';
+    *out++ = static_cast<char>('0' + seconds % 60 / 10);
+    *out++ = static_cast<char>('0' + seconds % 10);
+    *out = 0;
 }
 
 // A puck that is not there: pressure and flow that follow the applied target with a short lag, as the simulator's
