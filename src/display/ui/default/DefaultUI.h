@@ -119,6 +119,7 @@ class DefaultUI {
     void updateState();
     bool isChartShot();
     void updateSystemStatus();
+    void updateBoilerFault(); // fork: the panel for a boiler fault (BoilerFaultOverlay.h)
     void updateWarnings();
     void updateProfileInfo();
     void updateBoiler();
