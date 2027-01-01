@@ -147,7 +147,7 @@ void test_a_trip_writes_the_header_first() {
     addReports(*recorder, 0, 1);
     TEST_ASSERT_TRUE(recorder->trip(5) == Trip::Started);
     writer->service(*recorder, *sink);
-    TEST_ASSERT_EQUAL_size_t(0, sink->synced.find("# gaggimate flight record v2\n"));
+    TEST_ASSERT_EQUAL_size_t(0, sink->synced.find("# gaggimate flight record v1\n"));
     TEST_ASSERT_NOT_EQUAL(std::string::npos, sink->synced.find("id=7 error=4 trip_ms=5 utc=unknown offset=8"));
 }
 
@@ -576,7 +576,7 @@ void test_header() {
     char header[MAX_HEADER];
     const size_t n = formatHeader(info, header, sizeof(header));
     const std::string text(header, n);
-    TEST_ASSERT_EQUAL_size_t(0, text.find("# gaggimate flight record v2\n"));
+    TEST_ASSERT_EQUAL_size_t(0, text.find("# gaggimate flight record v1\n"));
     TEST_ASSERT_TRUE(n < MAX_HEADER - 1); // not cut short
     TEST_ASSERT_NOT_EQUAL(std::string::npos,
                           text.find("# id=3 error=4 trip_ms=123456 utc=unknown offset=8 firmware=v1.10.0-fork6\n"));
@@ -623,6 +623,27 @@ void test_the_oldest_records_are_the_surplus() {
     TEST_ASSERT_EQUAL_UINT32(6, three[2]);
 }
 
+// The firmware released before the columns after `peak` were added keeps a file only when its first bytes are this
+// line exactly, and deletes every other file with a record's name when it starts. So a display rolled back to it
+// would delete records whose first line said anything else: the ones that explain why it was rolled back.
+static bool releasedFirmwareKeeps(const std::string &file) {
+    static const char RELEASED_FORMAT_LINE[] = "# gaggimate flight record v1\n";
+    return file.compare(0, sizeof(RELEASED_FORMAT_LINE) - 1, RELEASED_FORMAT_LINE) == 0;
+}
+
+void test_a_record_survives_a_rollback_to_the_released_firmware() {
+    addReports(*recorder, 0, 3);
+    TEST_ASSERT_TRUE(recorder->trip(5) == Trip::Started);
+    writer->service(*recorder, *sink);
+    TEST_ASSERT_TRUE(releasedFirmwareKeeps(sink->synced));
+    // What that firmware's records held is where it was: the new columns come after `peak`, and are named.
+    const std::string columns(COLUMNS);
+    TEST_ASSERT_EQUAL_size_t(0, columns.find("t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,"
+                                             "trip_reason,peak,"));
+    TEST_ASSERT_TRUE(columns.size() > std::strlen("t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,"
+                                                  "faults,trip_reason,peak,"));
+}
+
 // --- files that hold no record ---
 
 void test_a_file_holds_a_record_when_it_starts_with_the_format_line() {
@@ -632,9 +653,10 @@ void test_a_file_holds_a_record_when_it_starts_with_the_format_line() {
     TEST_ASSERT_TRUE(holdsRecord(header, length));
     TEST_ASSERT_TRUE(holdsRecord(header, sizeof(FORMAT_LINE) - 1));
     TEST_ASSERT_FALSE(holdsRecord(header, sizeof(FORMAT_LINE) - 2)); // cut short
-    // A record written before the update to v2 is still a record; a version that is not a number is not.
-    const char v1[] = "# gaggimate flight record v1\n# id=10 error=4\n";
-    TEST_ASSERT_TRUE(holdsRecord(v1, sizeof(v1) - 1));
+    // A record of a later format version is still a record, so a firmware can be rolled back to this one without
+    // losing records; a version that is not a number is not one.
+    const char v2[] = "# gaggimate flight record v2\n# id=10 error=4\n";
+    TEST_ASSERT_TRUE(holdsRecord(v2, sizeof(v2) - 1));
     const char v12[] = "# gaggimate flight record v12\n";
     TEST_ASSERT_TRUE(holdsRecord(v12, sizeof(v12) - 1));
     const char none[] = "# gaggimate flight record v\n";
@@ -770,6 +792,7 @@ int main(int, char **) {
     RUN_TEST(test_file_names);
     RUN_TEST(test_the_next_record_is_one_above_the_highest);
     RUN_TEST(test_the_oldest_records_are_the_surplus);
+    RUN_TEST(test_a_record_survives_a_rollback_to_the_released_firmware);
     RUN_TEST(test_a_file_holds_a_record_when_it_starts_with_the_format_line);
     RUN_TEST(test_an_empty_file_is_deleted_and_pushes_out_no_record);
     RUN_TEST(test_housekeeping_prunes_only_among_records);

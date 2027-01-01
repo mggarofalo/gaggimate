@@ -30,9 +30,12 @@ constexpr int THERMAL_ERROR = 4;               // ERROR_CODE_RUNAWAY, the contro
 constexpr int UNCOMMANDED_HEAT = 100;          // the display's own finding (uncommanded_heat::ERROR_CODE)
 constexpr size_t MAX_LINE = 144;               // longest line formatLine() writes, with its newline
 constexpr size_t MAX_HEADER = 1024;            // longest header formatHeader() writes
-// How every record starts. The number grows when the columns change: v1 ended at `peak`; v2 added the five after it.
+// How every record starts. The number is for a change a reader of the earlier layout would misread: a column removed,
+// moved or given another meaning. A new column goes at the end of the line and into COLUMNS, and keeps the number:
+// the firmware released before the five columns after `peak` were added deletes, when it starts, every record whose
+// first line is not exactly the v1 line, so a display rolled back to it would lose the records it was rolled back for.
 constexpr char FORMAT_PREFIX[] = "# gaggimate flight record v";
-constexpr char FORMAT_LINE[] = "# gaggimate flight record v2\n";
+constexpr char FORMAT_LINE[] = "# gaggimate flight record v1\n";
 constexpr char COLUMNS[] = "t_ms,mode,temp,target,pressure,heater_power,raw_temp,setpoint,heater_on,faults,trip_reason,peak,"
                            "pump_power,valve_cmd,brew_sw,steam_sw,alarm";
 
@@ -334,7 +337,7 @@ inline std::vector<uint32_t> surplus(std::vector<uint32_t> ids) {
 }
 
 // Whether a file with a record's name holds a record, from its first `length` bytes: it starts with the format line of
-// this or an earlier version, so records written before an update stay. A record's first sync commits the header and
+// any version, so records stay across an update and across a rollback to this firmware. A record's first sync commits the header and
 // the whole ring together, so a file cut off before that sync is empty, and one that starts with a format line holds
 // the reports from before its trip.
 inline bool holdsRecord(const char *head, size_t length) {

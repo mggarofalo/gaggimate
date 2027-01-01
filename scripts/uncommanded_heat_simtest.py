@@ -176,7 +176,7 @@ def the_alarm(device, status, shots, started):
         time.sleep(1.5)
         text = device.request("GET", f"{ROUTE}?id={listed[-1]}")[1].decode()
         lines = text.splitlines()
-        check(lines[0] == "# gaggimate flight record v2" and f" error={ALARM} " in lines[1], "format v2, error 100", lines[:2])
+        check(lines[0] == "# gaggimate flight record v1" and f" error={ALARM} " in lines[1], "the format line, error 100", lines[:2])
         rows = [line.split(",") for line in lines if line[:1].isdigit()]
         check(rows[0][16] == "0" and rows[-1][16] == "1", "its alarm column turns from 0 to 1", (rows[0], rows[-1]))
         check(rows[-1][15] == "0" and rows[-1][14] == "" and rows[-1][13] == "0",
