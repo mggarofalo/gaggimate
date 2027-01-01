@@ -255,6 +255,8 @@ export default class ApiService {
     map('up', 'update', v => !!v);
     map('warn', 'warnings', parseWarningStates);
     map('sys', 'system', v => ({ state: v?.s ?? 'ready', message: v?.m ?? '', code: v?.c ?? 0 }));
+    // The controller's boiler diagnostics: the display leaves them out of a telemetry frame when they are stale.
+    if (has('ct')) status.boilerDiagnostics = message.bd ?? null;
     status.activeTargetWeight = (status.process?.a && status.targetWeight) || 0;
     status.timestamp = new Date();
 

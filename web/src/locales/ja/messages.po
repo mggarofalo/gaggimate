@@ -5719,6 +5719,18 @@ msgstr "システムで BLDC ポンプアドオンが検出されました。以
 msgid "The boiler is already hot, so the heater works."
 msgstr "ボイラーがすでに熱いため、ヒーターは動作しています。"
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+msgstr "ボイラーは {temperature}°C で、加熱中ではありません。オートチューンを開始できます。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+msgstr "ボイラーは {temperature}°C で、まだ加熱中です。マシンをスタンバイに切り替え、温度の上昇が止まるまで待ってからオートチューンを開始してください。"
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+msgstr "ボイラーは {temperature}°C です。{limit}°C 未満になるまで待ってからオートチューンを開始してください。"
+
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
 msgstr "ボイラーが抽出温度に達しました。"

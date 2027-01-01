@@ -5719,6 +5719,18 @@ msgstr "The BLDC pump addon was detected in your system. You can change the pump
 msgid "The boiler is already hot, so the heater works."
 msgstr "The boiler is already hot, so the heater works."
 
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+msgstr "The boiler is at {temperature}°C and not heating up. The autotune process can start."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+msgstr "The boiler is at {temperature}°C and still heating up. Switch the machine to standby and wait until the temperature stops rising before starting the autotune process."
+
+#: src/components/AutotuneStartNotice.jsx
+msgid "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+msgstr "The boiler is at {temperature}°C. Wait until it is below {limit}°C before starting the autotune process."
+
 #: src/app/appSettings.js
 msgid "The boiler reached brew temperature."
 msgstr "The boiler reached brew temperature."
