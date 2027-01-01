@@ -22,6 +22,7 @@
 #include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
+#include <display/ui/default/RefillNotice.h>
 #include <display/ui/default/TouchFlush.h>
 #include <display/ui/default/TouchGuards.h>
 #include <display/ui/utils/effects.h>
@@ -920,6 +921,7 @@ void DefaultUI::updateWarnings() {
             startTouchFlush(event);
         },
         [](lv_event_t *event) { static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt(); }, this);
+    refill_notice::update(controller->isRefilling(), controller->isStandbyAfterRefill());
 }
 
 static void populateProfileInfo(ProfileInfoValue &info, const Profile &profile, bool isCurrent, bool hasImage, bool imageLoaded) {
