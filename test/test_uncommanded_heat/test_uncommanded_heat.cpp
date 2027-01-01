@@ -606,6 +606,23 @@ void test_a_write_that_failed_is_tried_again_after_five_seconds() {
     TEST_ASSERT_TRUE(stored.due(false, 30000)); // a write that worked leaves no wait behind
 }
 
+void test_the_alarm_is_written_however_long_the_display_has_been_up() {
+    // The display unplugged after an alarm starts without it if this write is skipped. A wait that compares times
+    // with a signed difference skips every write from 24.9 days of uptime (2^31 ms) to the wrap at 49.7.
+    const uint32_t day = 24u * 3600u * 1000u;
+    for (uint32_t days : {1u, 24u, 25u, 30u, 49u}) {
+        StoredAlarm raised;
+        TEST_ASSERT_TRUE(raised.due(true, days * day));
+        StoredAlarm acknowledged;
+        acknowledged.restore(true);
+        TEST_ASSERT_TRUE(acknowledged.due(false, days * day));
+    }
+    // And a write that failed long ago does not hold one back now.
+    StoredAlarm stored;
+    stored.wrote(true, false, 1000);
+    TEST_ASSERT_TRUE(stored.due(true, 30u * day));
+}
+
 void test_a_retry_waits_across_the_wrap_of_the_clock() {
     StoredAlarm stored;
     const uint32_t failedAt = std::numeric_limits<uint32_t>::max() - 1999; // 2 s before the wrap
@@ -723,6 +740,7 @@ int main(int, char **) {
     RUN_TEST(test_the_alarm_is_written_when_storage_holds_something_else);
     RUN_TEST(test_an_alarm_restored_at_start_is_not_written_again);
     RUN_TEST(test_a_write_that_failed_is_tried_again_after_five_seconds);
+    RUN_TEST(test_the_alarm_is_written_however_long_the_display_has_been_up);
     RUN_TEST(test_a_retry_waits_across_the_wrap_of_the_clock);
     RUN_TEST(test_the_alarm_says_what_happened_and_what_to_do);
     RUN_TEST(test_the_alarm_is_shown_before_the_controllers_trip);
