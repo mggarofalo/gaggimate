@@ -58,8 +58,10 @@ paths, because the images contain absolute paths and a hash of an ELF file that 
 
 Same bytes needs the same commit, the same inputs (the archive), the same paths (the image), the same host
 architecture, and the same `SOURCE_DATE_EPOCH`. `build.yml` and `release_build.sh` set that to the commit's time.
-It decides four things in a release: `BUILD_TIMESTAMP`, the compiler's `__DATE__` and `__TIME__`, the time in each
-web asset's gzip header, and the time of each seed profile in the filesystem image.
+It decides the compiler's `__DATE__` and `__TIME__` (HomeSpan compiles its own build time into the display
+images), the time in each web asset's gzip header, the time of each seed profile in the filesystem image, and
+`BUILD_TIMESTAMP` in `src/version.h` (which no code uses today, so it is in no image). The controller image holds
+no time at all.
 
 What still differs:
 
@@ -88,7 +90,8 @@ What still differs:
    whose sums verify but which has not been run is an assumption.
 
 On an Apple Silicon Mac, a `linux-amd64` archive builds under emulation. Colima's QEMU emulation crashed the
-2021 compiler at random in tests (2026-12-31); run x86-64 rebuilds on an x86-64 machine, or in CI
+2021 compiler at random (2026-12-31: one build needed 13 restarts, and then gave the right bytes); run x86-64
+rebuilds on an x86-64 machine, or in CI
 (`.github/workflows/fork-rebuild.yml`, which runs on a tag, by hand, and when these scripts change).
 
 ## Decoding a crash
