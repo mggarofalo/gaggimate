@@ -34,7 +34,7 @@ unsigned long releaseAt = 0; // when to lift the simulated finger; 0 when it is 
 int tapX = 0;
 int tapY = 0;
 // A swipe in progress: the finger moves from (tapX, tapY) to (swipeToX, swipeToY) in swipeSteps moves, and may rest
-// for swipePauseMs halfway.
+// for swipePauseMs halfway (and where it landed, before the first move).
 constexpr unsigned long SWIPE_MS = 200; // unless the command says
 constexpr unsigned long SWIPE_STEP_MS = 20;
 int swipeFromX = 0, swipeFromY = 0, swipeToX = 0, swipeToY = 0;
@@ -206,8 +206,8 @@ void run(const std::string &line) {
         busyUntil = releaseAt + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "swipe" && !second.empty()) {
-        std::string third, fourth, duration, pause;
-        words >> third >> fourth >> duration >> pause;
+        std::string third, fourth, duration, pause, rest;
+        words >> third >> fourth >> duration >> pause >> rest;
         tapX = swipeFromX = atoi(first.c_str());
         tapY = swipeFromY = atoi(second.c_str());
         swipeToX = fourth.empty() ? swipeFromX : atoi(third.c_str());
@@ -217,7 +217,8 @@ void run(const std::string &line) {
         swipePauseMs = strtoul(pause.c_str(), nullptr, 10);
         pushMouse(SDL_MOUSEBUTTONDOWN, tapX, tapY);
         swipeStep = 1;
-        swipeNextAt = millis() + 2 * SWIPE_STEP_MS; // LVGL reads the press before the finger moves
+        // LVGL reads the press before the finger moves, which it does after resting where it landed for `rest`.
+        swipeNextAt = millis() + 2 * SWIPE_STEP_MS + strtoul(rest.c_str(), nullptr, 10);
         busyUntil = swipeNextAt + swipeSteps * SWIPE_STEP_MS + swipePauseMs + TAP_HOLD_MS + TAP_SETTLE_MS;
         reply("ok");
     } else if (command == "scale" && !first.empty()) {
@@ -344,13 +345,21 @@ void simConsolePoll() {
     readInput();
     const unsigned long now = millis();
     if (swipeStep != 0 && now >= swipeNextAt) {
+        // The moves are due at fixed times, so the stroke takes the time it was given however often this is called:
+        // a call that comes late makes every move that is due, and the finger is where the last of them puts it.
+        bool done = false;
+        while (!done && now >= swipeNextAt) {
+            tapX = swipeFromX + (swipeToX - swipeFromX) * swipeStep / swipeSteps;
+            tapY = swipeFromY + (swipeToY - swipeFromY) * swipeStep / swipeSteps;
+            swipeNextAt += SWIPE_STEP_MS + (swipeStep == (swipeSteps + 1) / 2 ? swipePauseMs : 0);
+            done = swipeStep++ == swipeSteps;
+        }
         SDL_Event event{};
         event.type = SDL_MOUSEMOTION;
-        event.motion.x = tapX = swipeFromX + (swipeToX - swipeFromX) * swipeStep / swipeSteps;
-        event.motion.y = tapY = swipeFromY + (swipeToY - swipeFromY) * swipeStep / swipeSteps;
+        event.motion.x = tapX;
+        event.motion.y = tapY;
         SDL_PushEvent(&event);
-        swipeNextAt = now + SWIPE_STEP_MS + (swipeStep == (swipeSteps + 1) / 2 ? swipePauseMs : 0);
-        if (swipeStep++ == swipeSteps) {
+        if (done) {
             swipeStep = 0;
             releaseAt = now + TAP_HOLD_MS;
         }
@@ -362,7 +371,8 @@ void simConsolePoll() {
         if (busyUntil < now + TAP_SETTLE_MS)
             busyUntil = now + TAP_SETTLE_MS;
     }
-    if (now < busyUntil || commands.empty())
+    // The next command waits for the finger to be up, however long the stroke really took.
+    if (now < busyUntil || swipeStep != 0 || releaseAt != 0 || commands.empty())
         return;
     const std::string line = commands.front();
     commands.pop_front();
