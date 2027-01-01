@@ -81,6 +81,8 @@ jobs:
         run: pip install -r scripts/repro/requirements.txt # fork: exact versions, see FORK.md
       - name: Every build input is pinned to one exact version
         run: python3 scripts/repro/check_pins.py --self-test && python3 scripts/repro/check_pins.py
+      - name: The fork's icon images are what scripts/svg_icons.py makes
+        run: python3 scripts/svg_icons.py --self-test && python3 scripts/svg_icons.py --check
       # src/ is covered by upstream's check.yml, which also runs here.
       - name: Protocol library
         run: platformio check -e controller --fail-on-defect=medium -f "-<*>" -f "+<lib/NanoPbComm/>"
