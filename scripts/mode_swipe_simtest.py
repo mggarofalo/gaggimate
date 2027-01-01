@@ -194,15 +194,26 @@ def main():
                   f"{state} {touch(device)}")
         # What depends on when the reads fall is reported, not checked: a 70 px flick is judged at the lift, from
         # where the finger was heading (swipe::carried), unless its last sample was already 60 px out.
-        shown, at_lift = 0, 0
+        # What the report says of each is checked: the numbers a judgement at the lift was made from give a point 60 px
+        # out, and a line written while the finger was down has no time to a lift.
+        shown, at_lift, explained = 0, 0, True
         for _ in range(6):
             device.console("wait 800")
             state = swipe(device, flick.format(340, 270, 140))
+            report = touch(device)
+            if report["atLift"]:
+                carried = report["stepDx"] * min(report["upMs"], report["stepMs"]) // max(report["stepMs"], 1)
+                explained = explained and report["upMs"] >= 0 and abs(report["dx"] + carried) >= 59
+            else:
+                explained = explained and (report["upMs"] == -1) == (state["screen"] == STEAM)
+            explained = explained and report["sinceLiftMs"] > 500
             if state["screen"] == STEAM:
                 shown += 1
-                at_lift += touch(device)["atLift"]
+                at_lift += report["atLift"]
                 swipe(device, RIGHT)
         print(f"note 70 px in 0.14 s: the steam page {shown} times of 6, {at_lift} of them judged at the lift")
+        check(explained, "each report gives the last step and the time to the lift its verdict was made from",
+              str(touch(device)))
         check(modes(device)["screen"] == BREW, "the brew page is shown again")
 
         section("No swipe")
@@ -317,6 +328,12 @@ def main():
                      "none: short, no swipe (dx -40, dy 0, ", "none: held first, no swipe", "diagonal: left to LVGL",
                      "up: left to LVGL", "left: not a mode page, left to LVGL"):
             check(any(text in line for line in lines), f"a line says \"{text.split(' (')[0]}\"")
+        check(all(", last step " in line for line in lines), "every line gives the last step")
+        judged = [line for line in lines if "judged at the lift" in line]
+        check(all(" ms later, judged at the lift" in line for line in judged),
+              f"the {len(judged)} lines judged at the lift say how long after the last sample that was")
+        check(sum(" ms after the last lift)" in line for line in lines) >= len(lines) - 1,
+              "every line, but the first press's, says how long after the last lift the press landed")
     finally:
         device.stop()
         shutil.rmtree(workdir, ignore_errors=True)

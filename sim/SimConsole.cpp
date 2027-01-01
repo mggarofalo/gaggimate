@@ -234,7 +234,9 @@ std::string touchState() {
     return "{\"count\":" + std::to_string(drag.count) + ",\"verdict\":\"" + drag.verdict + "\",\"made\":\"" + drag.made +
            "\",\"dx\":" + std::to_string(drag.dx) + ",\"dy\":" + std::to_string(drag.dy) + ",\"ms\":" + std::to_string(drag.ms) +
            ",\"samples\":" + std::to_string(drag.samples) + ",\"gapMs\":" + std::to_string(drag.gapMs) +
-           ",\"atLift\":" + (drag.atLift ? "true" : "false") + "}";
+           ",\"atLift\":" + (drag.atLift ? "true" : "false") + ",\"stepDx\":" + std::to_string(drag.stepDx) +
+           ",\"stepDy\":" + std::to_string(drag.stepDy) + ",\"stepMs\":" + std::to_string(drag.stepMs) +
+           ",\"upMs\":" + std::to_string(drag.upMs) + ",\"sinceLiftMs\":" + std::to_string(drag.sinceLiftMs) + "}";
 }
 
 void run(const std::string &line) {
