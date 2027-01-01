@@ -85,6 +85,7 @@ void BoilerTelemetryPlugin::onReport(bool present, const boiler_report::Diagnost
     report.diagnostics = diagnostics;
     latest.set(present, diagnostics, report.ms);
     recorder.add(report);
+    controller->getAutotuneStart().add(report);
     // The controller says it has tripped. Its Error frame is sent once, with retries, and can be lost; the reports keep
     // coming. The handler ignores an error the display already holds, and this is the task the Error frame arrives on.
     if (present && boiler_report::showsTrip(diagnostics))
@@ -111,6 +112,8 @@ void BoilerTelemetryPlugin::onError() {
 }
 
 void BoilerTelemetryPlugin::addStatus(JsonDocument &status) {
+    // What the display makes of the boiler before a PID autotune; the web UI shows it and the display refuses on it.
+    status["ats"] = autotune_start::name(controller->getAutotuneStart().verdict(millis()));
     boiler_report::Diagnostics d;
     if (!latest.get(millis(), &d))
         return;

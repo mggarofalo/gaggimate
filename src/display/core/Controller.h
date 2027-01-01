@@ -92,6 +92,7 @@ class Controller {
     bool isTaskHealthy() const { return is_task_healthy(eTaskGetState(logicTaskHandle)); }
 
     autotune_start::StartResult autotune(int testTime, int samples, int heaterWattage);
+    autotune_start::Tracker &getAutotuneStart() { return autotuneStart; }
     void startProcess(Process *process);
     // Dereferencing the returned pointers requires holding getProcessLock() — the
     // logic task and control entry points delete them at any time (GM-147).
@@ -323,6 +324,7 @@ class Controller {
     bool autotuning = false;
     bool isApConnection = false;
     wifi_rejoin::Rejoin wifiRejoin; // fork: armed when the boot window is missed with credentials stored
+    autotune_start::Tracker autotuneStart; // fork: whether the boiler is heating, which refuses an autotune start
     // WiFi up/down is signalled (flag only) from the Arduino WiFi event task and
     // acted on in loop(): doing server/socket/mDNS start-stop in that small-stack
     // callback corrupted the heap under load. See setupWifi() + loop().

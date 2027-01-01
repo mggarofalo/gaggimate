@@ -836,8 +836,9 @@ bool Controller::isVolumetricAvailable() const {
 }
 
 autotune_start::StartResult Controller::autotune(int testTime, int samples, int heaterWattage) {
-    if (isActive() || !isReady()) {
-        return autotune_start::StartResult::Busy;
+    const autotune_start::StartResult result = autotune_start::decide(isActive() || !isReady(), autotuneStart.verdict(millis()));
+    if (result != autotune_start::StartResult::Started) {
+        return result;
     }
     if (mode != MODE_STANDBY) {
         activateStandby();
