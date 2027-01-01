@@ -15,6 +15,7 @@
 #include <display/ui/default/DefaultUI.h>
 #include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/HomeControls.h>
+#include <display/ui/default/ModeSwipe.h>
 #include <lvgl.h>
 #include <poll.h>
 #include <sstream>
@@ -194,6 +195,16 @@ std::string hitState(int x, int y) {
            "}";
 }
 
+// The last press that travelled beyond a tap, as the display's log line had it (ModeSwipe.h).
+std::string touchState() {
+    const DragReport &drag = lastDrag();
+    if (drag.count == 0)
+        return "{\"count\":0}";
+    return "{\"count\":" + std::to_string(drag.count) + ",\"verdict\":\"" + drag.verdict + "\",\"made\":\"" + drag.made +
+           "\",\"dx\":" + std::to_string(drag.dx) + ",\"dy\":" + std::to_string(drag.dy) + ",\"ms\":" + std::to_string(drag.ms) +
+           ",\"samples\":" + std::to_string(drag.samples) + ",\"gapMs\":" + std::to_string(drag.gapMs) + "}";
+}
+
 void run(const std::string &line) {
     std::istringstream words(line);
     std::string command, first, second;
@@ -299,6 +310,8 @@ void run(const std::string &line) {
         reply("ok");
     } else if (command == "hit" && !second.empty()) {
         reply(hitState(atoi(first.c_str()), atoi(second.c_str())));
+    } else if (command == "touch") {
+        reply(touchState());
     } else if (command == "home") {
         reply(homeState());
     } else if (command == "modes") {
