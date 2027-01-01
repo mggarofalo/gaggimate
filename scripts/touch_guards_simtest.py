@@ -139,6 +139,26 @@ def main():
         state = modes(device)
         check(state["screen"] == BREW and state["mode"] == MODE_BREW, "and ignores one too soon after a wake",
               json.dumps(state))
+
+        section("A slide along a switch")
+        device.console("wait 1500")
+        device.console("screen info")
+        device.console("wait 1000")
+        device.console("tap 240 320")  # the QR code opens the pairing panel
+        device.console("wait 800")
+        check(device.ui()["topLayer"] == 1, "the pairing panel is open", str(device.ui()))
+        switch = "354 286"  # "Require pairing" (PairingOverlay.cpp)
+        before = device.pairing()["required"]
+        device.console("swipe 334 286 374 286")  # 40 px along it
+        device.console("wait 800")
+        check(device.pairing()["required"] == before, "a 40 px slide along the switch leaves it as it was",
+              str(device.pairing()))
+        device.console("tap " + switch)
+        device.console("wait 500")
+        check(device.pairing()["required"] != before, "a tap on it changes it", str(device.pairing()))
+        device.console("tap " + switch)
+        device.console("wait 500")
+        check(device.pairing()["required"] == before, "and a second tap changes it back", str(device.pairing()))
     finally:
         device.stop()
         shutil.rmtree(workdir, ignore_errors=True)
