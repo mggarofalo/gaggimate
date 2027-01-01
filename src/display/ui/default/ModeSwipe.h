@@ -9,4 +9,7 @@
 // while the brew screen asks for confirmation of a warning.
 void modeSwipe(lv_event_t *e, lv_dir_t direction);
 
+// The mode (MODE_* in constants.h) whose page is on the display, or MODE_STANDBY when the screen is not a mode page.
+int shownModePage();
+
 #endif // MODESWIPE_H

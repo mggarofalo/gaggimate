@@ -18,6 +18,8 @@
 #include <display/plugins/SmartDosePlugin.h>
 #include <display/ui/default/FlushPrompt.h>
 #include <display/ui/default/eez/actions.h>
+#include <display/ui/default/HomeControls.h>
+#include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
 #include <display/ui/utils/effects.h>
@@ -406,6 +408,12 @@ void DefaultUI::loop() {
         radial_shot_view::update(*controller, uiFlags.chart_mode()); // fork: the shot view
         updateProfilePreview();
         effect_mgr.evaluate_all();
+        { // fork: the side buttons and page dots on the mode pages
+            const WarningManager &wm = controller->getWarnings();
+            home_controls::update({shownModePage(), brewScreenState == BrewScreenState::Settings, brewConfirmVisible,
+                                   controller->isActive(), wm.isWarn(WARNING_FLUSH) || wm.isError(WARNING_FLUSH)},
+                                  offeredModes());
+        }
 
         if (currentScreen == SCREEN_ID_STANDBY_SCREEN) {
             if (standbyEnterTime > 0) {
