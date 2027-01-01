@@ -335,6 +335,51 @@ void test_a_hold_is_not_judged_at_the_lift() {
     TEST_ASSERT_TRUE(press.verdict() == Verdict::Pending);
 }
 
+// --- What the log line needs to show a judgement at the lift ---
+
+void test_the_last_step_is_from_the_sample_before_the_last() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    TEST_ASSERT_EQUAL_INT(0, press.lastStepDx()); // a landing has no step yet
+    TEST_ASSERT_EQUAL_UINT32(0, press.lastStepMs());
+    downAt(press, 280, 203, 1040);
+    downAt(press, 255, 201, 1085);
+    TEST_ASSERT_EQUAL_INT(-25, press.lastStepDx());
+    TEST_ASSERT_EQUAL_INT(-2, press.lastStepDy());
+    TEST_ASSERT_EQUAL_UINT32(45, press.lastStepMs());
+    press.feed(255, 201, false, 1130, HOLD_MS);
+    TEST_ASSERT_EQUAL_INT(-25, press.lastStepDx()); // the lift is no step
+}
+
+void test_the_time_to_the_lift_is_from_the_last_sample() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    downAt(press, 255, 200, 1045);
+    TEST_ASSERT_TRUE(press.isDown());
+    TEST_ASSERT_EQUAL_UINT32(0, press.liftedAfterMs());
+    press.feed(255, 200, false, 1097, HOLD_MS);
+    TEST_ASSERT_FALSE(press.isDown());
+    TEST_ASSERT_EQUAL_UINT32(52, press.liftedAfterMs());
+    press.feed(255, 200, false, 1150, HOLD_MS); // a second released sample is no lift
+    TEST_ASSERT_EQUAL_UINT32(52, press.liftedAfterMs());
+}
+
+// A press 45 ms after a lift is one stroke in two parts: the driver lost the finger for a read.
+void test_a_press_knows_how_long_after_the_last_lift_it_landed() {
+    Press press;
+    downAt(press, 300, 200, 1000);
+    TEST_ASSERT_FALSE(press.followsALift()); // the first press follows none
+    downAt(press, 260, 200, 1045);
+    press.feed(260, 200, false, 1090, HOLD_MS);
+    downAt(press, 230, 200, 1135);
+    TEST_ASSERT_TRUE(press.followsALift());
+    TEST_ASSERT_EQUAL_UINT32(45, press.sinceLastLiftMs());
+    TEST_ASSERT_TRUE(press.isDown());
+    TEST_ASSERT_EQUAL_UINT32(0, press.liftedAfterMs());
+    downAt(press, 200, 200, 1180);
+    TEST_ASSERT_EQUAL_UINT32(45, press.sinceLastLiftMs()); // of the landing, whatever follows
+}
+
 void test_the_next_press_has_no_verdict_yet() {
     Press press;
     downAt(press, 300, 200, 1000);
@@ -408,6 +453,9 @@ int main(int, char **) {
     RUN_TEST(test_a_slipped_tap_is_not_carried_into_a_swipe);
     RUN_TEST(test_a_late_read_carries_the_finger_one_step_at_most);
     RUN_TEST(test_a_hold_is_not_judged_at_the_lift);
+    RUN_TEST(test_the_last_step_is_from_the_sample_before_the_last);
+    RUN_TEST(test_the_time_to_the_lift_is_from_the_last_sample);
+    RUN_TEST(test_a_press_knows_how_long_after_the_last_lift_it_landed);
     RUN_TEST(test_the_next_press_has_no_verdict_yet);
     RUN_TEST(test_the_press_reports_what_its_samples_were);
     RUN_TEST(test_a_screen_settles_after_the_settle_time);
