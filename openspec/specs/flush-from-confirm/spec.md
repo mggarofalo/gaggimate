@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the flush answer on the pre-brew confirm step. Upstream's step lists "Flush recommended" with the other warnings and offers back or start; to flush, the owner goes back and finds the flush elsewhere, and nothing says what a flush needs. In the fork the step, on the touch screen and in the web UI, offers "Flush" whenever it lists that warning, with a caution to have the drip tray in place and no portafilter locked in. The answer runs the display's existing flush and starts no brew. The touch screen's button is built in code under the generated overlay (`src/display/ui/default/FlushPrompt.cpp`); the web UI's is in `web/src/pages/Home/BrewConfirmModal.jsx`.
+Defines the flush answer on the pre-brew confirm step. Upstream's step lists "Flush recommended" with the other warnings and offers back or start; to flush, the owner goes back and finds the flush elsewhere, and nothing says what a flush needs. In the fork the step, on the touch screen and in the web UI, offers "Flush" whenever it lists that warning, with a caution to have the drip tray in place and no portafilter locked in. The answer runs the display's existing flush and starts no brew. The same caution can be opened by itself from the brew screen, with back and "Flush" only, through `DefaultUI::askFlush`. The touch screen's button is built in code under the generated overlay (`src/display/ui/default/FlushPrompt.cpp`); the web UI's is in `web/src/pages/Home/BrewConfirmModal.jsx`.
 
 ## Requirements
 
@@ -43,3 +43,29 @@ Choosing "Flush" SHALL start the same flush as the display's other flush control
 #### Scenario: Another UI has the step open
 - **WHEN** the step is open on the touch screen and in the web UI, and "Flush" is chosen on one
 - **THEN** it closes on both
+
+### Requirement: The flush caution can be opened on its own from the brew screen
+The touch screen SHALL have one function, `DefaultUI::askFlush`, that shows the caution about the drip tray and the portafilter by itself, with two answers, back and "Flush", and no start. "Flush" SHALL run the existing flush and close the caution; back SHALL close it and start nothing. Nothing on the fork's screens calls the function yet.
+
+#### Scenario: Asked on the brew screen
+- **WHEN** `askFlush` is called on the brew screen with nothing running
+- **THEN** the caution shows with back and "Flush", and no start button
+
+#### Scenario: Back
+- **WHEN** the owner taps back
+- **THEN** the caution closes, nothing starts, and the brew screen is as before
+
+#### Scenario: Flush
+- **WHEN** the owner taps "Flush" more than 700 ms after the caution opened
+- **THEN** the flush runs, and afterwards the brew screen shows without the caution
+
+### Requirement: The caution opens and stays only where a flush can follow
+The caution SHALL open only on the brew screen, with no process running and no confirm step showing. It SHALL close when the display leaves the brew screen, when a process starts, and when a start asks for confirmation. Presses on "Flush" in the first 700 ms after it opens SHALL be dropped.
+
+#### Scenario: Too soon
+- **WHEN** the owner taps "Flush" within 700 ms of the caution opening
+- **THEN** no flush starts and the caution stays
+
+#### Scenario: Not on the brew screen
+- **WHEN** `askFlush` is called while another screen shows, or while a process runs
+- **THEN** nothing opens
