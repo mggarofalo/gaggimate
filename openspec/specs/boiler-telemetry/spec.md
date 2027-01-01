@@ -50,7 +50,7 @@ Each `SensorData` the controller sends SHALL carry the optional field `diagnosti
 - **WHEN** the latch tripped at 170.1 °C and the temperature then rose to 176 °C and fell to 150 °C
 - **THEN** fault value 4 is set, the peak is 176 °C and the setpoint is 0
 
-### Requirement: The heater on-fraction is measured at the pin
+### Requirement: The heater on-fraction is what the firmware commanded at the pin
 `heater_on_fraction` SHALL be the time the firmware held the heater pin on divided by the time elapsed, over the last four sensor reports (about one second, one window of the heater's pulse-width modulation), or over fewer while fewer exist. It SHALL be derived from the writes to the pin, not from the control output. The meter is in `lib/GaggiMateController/src/peripherals/HeaterTelemetry.h`.
 
 #### Scenario: Heater off
@@ -243,3 +243,29 @@ When a sensor report's diagnostics carry a trip reason other than 0, or fault va
 #### Scenario: Stock controller
 - **WHEN** a report carries no diagnostics
 - **THEN** the display's error is unchanged
+
+### Requirement: Heater figures are named as commands
+The on-fraction and the published heater power record what the firmware commanded. Neither board measures the element's current, so an element powered by another path (a switch wired around the relay, a relay failed closed) shows an on-fraction of 0. Wherever the fork shows or stores these figures it SHALL name them as commands: the dashboard tile is "Heater Command", translated in every catalogue. The names of status fields and of the bridge's metrics do not change.
+
+#### Scenario: Element powered around the relay
+- **WHEN** the pin has been off for the last four reports and the element is powered through the front-panel steam switch
+- **THEN** the on-fraction is 0
+
+#### Scenario: Dashboard tile
+- **WHEN** the dashboard shows the heater tile
+- **THEN** its label is "Heater Command"
+
+### Requirement: The display publishes the switch inputs and the valve command
+The display SHALL add an object `io` to every fast `evt:status` frame on `/ws`: `bs` and `ss`, the brew and steam switch inputs of the controller board as it last reported them (1 on, 0 off), and `v`, 1 when the display commands the brew valve open. The controller reports a switch when it changes, so `bs` and `ss` SHALL be null from the moment the link comes up until that switch has been reported. Nothing reports the valve's real state.
+
+#### Scenario: Link just up
+- **WHEN** the controller has connected and neither switch has changed since
+- **THEN** `io` is `{"bs":null,"ss":null,"v":0}`
+
+#### Scenario: Steam switch turned on
+- **WHEN** the controller reports the steam switch pressed
+- **THEN** `io.ss` is 1, and 0 after it reports it released
+
+#### Scenario: Controller reconnects
+- **WHEN** the link to the controller drops and comes back
+- **THEN** `bs` and `ss` are null again until each switch is reported
