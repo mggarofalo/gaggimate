@@ -22,7 +22,7 @@ Once for every second in which a sensor report arrived, the display SHALL judge 
 - **THEN** the finding holds within 3 s of the same moment
 
 ### Requirement: A finding is a rise of 8 °C that the commanded heat does not explain
-Let now be the lowest sample of the last 3 whole seconds and, for a lag of 20 s or of 45 s, old the highest sample from the lag back to 90 s. A finding SHALL need, at either lag, that now minus old, less 2.0 °C for each second the heater was commanded on in the last lag + 20 seconds, is at least 8.0 °C. A second's command is the highest on-fraction reported in it.
+Let now be the lowest sample of the last 3 whole seconds and, for a lag of 20 s or of 45 s, old the highest sample from the lag back to 90 s. A finding SHALL need, at either lag, that now minus old, less the jumps of the sensor since the lag and less 2.0 °C for each second the heater was commanded on in the last lag + 20 seconds, is at least 8.0 °C. A second's command is the highest on-fraction reported in it.
 
 #### Scenario: Heater on in standby
 - **WHEN** the boiler has been at rest with nothing commanded for two minutes and then rises by 1 °C a second with nothing commanded
@@ -108,7 +108,7 @@ While the alarm is up the display SHALL send the controller a setpoint of 0 for 
 - **THEN** none starts
 
 ### Requirement: The alarm survives a restart
-The display SHALL store the alarm in non-volatile storage, in a namespace of its own (`gm_heat`) that the settings API neither reads nor writes, when it is raised and when it is acknowledged, and SHALL restore it at start before it commands anything. A write that fails SHALL be tried again every 5 s. When the store cannot be read the display starts without the alarm.
+The display SHALL store the alarm in non-volatile storage, in a namespace of its own (`gm_heat`) that the settings API neither reads nor writes, when it is raised and when it is acknowledged, and SHALL restore it at start before it commands anything. A write that fails SHALL be tried again every 5 s. Neither the first write nor a retry depends on how long the display has been up. When the store cannot be read the display starts without the alarm.
 
 #### Scenario: Restart with the alarm up
 - **WHEN** the alarm is up and the display restarts
@@ -117,6 +117,14 @@ The display SHALL store the alarm in non-volatile storage, in a namespace of its
 #### Scenario: Storage fails when the alarm is raised
 - **WHEN** the write fails when the alarm is raised and storage works again later
 - **THEN** the alarm is up at once, and is stored within 5 s of storage working
+
+#### Scenario: Raised after 30 days of uptime
+- **WHEN** the display has been up for 30 days and the alarm is raised
+- **THEN** it is written to storage at once, as on the first day
+
+#### Scenario: A retry across the clock's wrap
+- **WHEN** a write fails 2 s before the millisecond clock wraps
+- **THEN** it is tried again 3 s after the wrap
 
 ### Requirement: Only an acknowledgement clears the alarm
 The alarm SHALL be cleared only by an acknowledgement. Time, cooling, a mode change, a restart and the controller's own state do not clear it. After an acknowledgement the rule goes on, and a finding raises the alarm again.
@@ -130,7 +138,7 @@ The alarm SHALL be cleared only by an acknowledgement. Time, cooling, a mode cha
 - **THEN** the alarm is raised again
 
 ### Requirement: An acknowledgement needs the boiler at rest for two minutes
-An acknowledgement SHALL be refused unless the boiler has been at rest for 120 seconds in a row and a sensor report arrived in the last 3 s. The boiler is at rest in a second when the rule has its samples and now is at most 1.0 °C above the highest sample from 45 s back to 90 s. A second without those samples is not at rest.
+An acknowledgement SHALL be refused unless the display has judged the boiler at rest in 120 seconds with none between them in which it judged otherwise, and a sensor report arrived in the last 3 s. The boiler is at rest in a second when the rule has its samples and now is at most 1.0 °C above the highest sample from 45 s back to 90 s. A second without those samples is not judged: it neither counts nor starts the count again. A silence that empties the history does.
 
 #### Scenario: Boiler still heating
 - **WHEN** the alarm is up and the boiler is rising
@@ -153,8 +161,24 @@ An acknowledgement SHALL be refused unless the boiler has been at rest for 120 s
 - **THEN** an acknowledgement is refused
 
 #### Scenario: A second without a report
-- **WHEN** the boiler has been at rest for 120 s and then no report arrives for 2 s
-- **THEN** the 120 s start again
+- **WHEN** the boiler has been at rest for 120 s and then no report arrives for 1.25 s
+- **THEN** the alarm can be acknowledged as soon as reports arrive again
+
+#### Scenario: A second of failed reads
+- **WHEN** the boiler has been at rest for 60 s, every read fails for one second, and the boiler stays at rest
+- **THEN** the count goes on from 60 once the rule has its samples again
+
+#### Scenario: A link that stalls every half minute
+- **WHEN** the boiler is at rest and no report arrives for 1.5 s in every 30 s
+- **THEN** the alarm can be acknowledged within 200 s of the first report
+
+#### Scenario: The boiler rose during a gap
+- **WHEN** the boiler has been at rest for 100 s, no report arrives for 10 s, and the boiler is 5 °C hotter when they return
+- **THEN** the count starts again from 0
+
+#### Scenario: A silence longer than the history
+- **WHEN** the boiler has been at rest for 100 s and no report arrives for 95 s
+- **THEN** the count starts again from 0 when reports return
 
 ### Requirement: The touch screen and the web UI acknowledge the alarm
 The touch screen SHALL acknowledge with its panel's button, tapped twice within 4 s. The web UI SHALL acknowledge with the request `req:boiler-fault:ack` on `/ws`, which the display answers `res:boiler-fault:ack` with `success` and, when that is false, `reason`: `notAtRest`, or `notLatched` when no alarm is up. On a display without a screen the web UI is the only way.
@@ -193,27 +217,43 @@ The touch screen SHALL show a boiler fault (the alarm, or the controller's therm
 - **WHEN** the alarm is up and the boiler has been at rest for 30 s
 - **THEN** the panel says "Checking that the boiler has stopped heating: 90 s"
 
+#### Scenario: The boiler cannot be checked
+- **WHEN** the alarm is up and no report has given a temperature sample for 120 s
+- **THEN** the button is enabled and the panel says "The boiler cannot be checked. Acknowledge only if it has cooled."
+
 ### Requirement: The status frames carry the alarm
-While the alarm is up the slow `evt:status` frame on `/ws` SHALL carry `sys.s` `error`, `sys.c` 100, the message as `sys.m` and the detail as `sys.d`. The fast frame SHALL carry an object `uh` while the alarm is up and not otherwise: `ack`, 1 when the alarm can be acknowledged now, and `w`, the seconds until it can be once the boiler is at rest, 0 before that. `sys.d` is empty when the display has no instructions for its state.
+While the alarm is up the slow `evt:status` frame on `/ws` SHALL carry `sys.c` 100. The fast frame SHALL carry an object `uh` while the alarm is up and not otherwise: `ack`, 1 when the alarm can be acknowledged now; `w`, the seconds until it can be once the boiler is at rest, 0 before that; and `u`, 1 when it can be acknowledged only because the boiler cannot be checked.
 
 #### Scenario: Alarm up, boiler rising
 - **WHEN** the alarm is up and the boiler is rising
-- **THEN** `sys.c` is 100 and `uh` is `{"ack":0,"w":0}`
+- **THEN** `sys.c` is 100 and `uh` is `{"ack":0,"w":0,"u":0}`
 
 #### Scenario: No alarm
 - **WHEN** no alarm is up
 - **THEN** the fast frame has no `uh`
 
+#### Scenario: Alarm up beside a controller that sends no diagnostics
+- **WHEN** the alarm was restored at start and 120 s have passed with no temperature sample
+- **THEN** `uh` is `{"ack":1,"w":0,"u":1}`
+
 ### Requirement: The web UI shows a boiler fault on every page
-The web UI SHALL show a boiler fault in a banner on every page, with the display's message and detail and the boiler temperature. For the alarm the banner has a button that acknowledges it after a second click to confirm, disabled while the display says the alarm cannot be acknowledged, and the banner SHALL say so when the display refuses.
+The web UI SHALL show a boiler fault in a banner on every page whenever the status frame carries a fault's title and detail (`sys.t`, `sys.d`), whatever the system state, with those words and the boiler temperature. For the alarm the banner has a button that acknowledges it after a second click to confirm, disabled while the display says the alarm cannot be acknowledged, and the banner SHALL say so when the display refuses.
 
 #### Scenario: Alarm up
-- **WHEN** the status frames carry `sys.c` 100 with a message and a detail
+- **WHEN** the status frames carry `sys.c` 100 with a fault's title and detail
 - **THEN** every page shows the banner with them and the Acknowledge button
 
 #### Scenario: Another error
-- **WHEN** the system state is an error for which the display sends no detail
+- **WHEN** the system state is an error for which the display sends no fault
 - **THEN** there is no banner
+
+#### Scenario: Alarm up during an update
+- **WHEN** the system state is `updating` and the status frame carries `sys.c` 100 with the fault's title and detail
+- **THEN** the banner shows
+
+#### Scenario: The boiler cannot be checked
+- **WHEN** `uh` is `{"ack":1,"w":0,"u":1}`
+- **THEN** the button is enabled and the banner says "The boiler cannot be checked. Acknowledge only if it has cooled."
 
 ### Requirement: The thermal trip does not tell the owner to restart
 When the controller's thermal error (error 4) is held and no alarm is up, the display's message and detail SHALL be chosen by the trip reason in the controller's diagnostics, and none SHALL tell the owner to restart and retry: upstream's "Temperature error, restart..." is no longer shown. The panel and the banner show them without a button, because a trip ends when the machine is restarted. `sys.c` stays 4.
@@ -237,3 +277,68 @@ When the controller's thermal error (error 4) is held and no alarm is up, the di
 #### Scenario: Acknowledgement asked for a trip
 - **WHEN** only error 4 is held and `req:boiler-fault:ack` arrives
 - **THEN** the answer is `success` false with reason `notLatched` and nothing changes
+
+### Requirement: A rise faster than a heater makes is a jump of the sensor
+From the newest second with samples at or before the lag up to now, the display SHALL compare the lowest sample of each second that has samples with that of the one before it. What it rose beyond 2.0 °C for each second between the two is a jump of the sensor and SHALL be taken off the rise a finding is judged by. A heater at full power moves this boiler's reading by 1.1 to 1.3 °C a second. The rise that "at rest" is judged by keeps its jumps.
+
+#### Scenario: Two steps
+- **WHEN** the boiler is at rest with nothing commanded and the reading steps up by 4 °C and, 5 s later, by 4 °C more, and stays
+- **THEN** there is no finding: the steps count for 4 °C
+
+#### Scenario: Steps of any size and spacing
+- **WHEN** the reading steps up twice, by 2 and 6, 5 and 5 or 6 and 6 °C, from 5 to 40 s apart
+- **THEN** there is no finding
+
+#### Scenario: Three steps
+- **WHEN** the reading steps up by 3 °C three times, 12 s apart
+- **THEN** there is no finding
+
+#### Scenario: A ramp is not a jump
+- **WHEN** the boiler rises by 1 °C a second with nothing commanded
+- **THEN** nothing is taken off, and the finding holds at the same second as without this rule
+
+#### Scenario: A boiler that heats very fast
+- **WHEN** the boiler rises by 4 °C a second with nothing commanded
+- **THEN** the finding still holds, within 20 s
+
+### Requirement: An alarm the display cannot check can be acknowledged
+When the alarm is up and no report has given a temperature sample for 120 s on end, counted from the last such report or from the alarm's restore at start, an acknowledgement SHALL be accepted without the boiler shown at rest. There is no sample without a link, beside a controller that sends no diagnostics, or with the sensor in its error state. One sample ends this, and the count of seconds at rest then decides again.
+
+#### Scenario: Controller without diagnostics
+- **WHEN** the display starts with the alarm stored, beside a controller that sends no diagnostics
+- **THEN** an acknowledgement is refused for the first 120 s and accepted after them
+
+#### Scenario: No link
+- **WHEN** the alarm is up and no report has arrived for 120 s
+- **THEN** an acknowledgement is accepted
+
+#### Scenario: Readings return
+- **WHEN** no report has given a sample for 200 s and then one does
+- **THEN** an acknowledgement again needs the boiler at rest for 120 judged seconds
+
+#### Scenario: Readings return after a long silence
+- **WHEN** no report arrived for 95 s and reports with samples have arrived for 30 s since
+- **THEN** the display does not say the boiler cannot be checked, though the rule has no verdict yet
+
+#### Scenario: Blind for a month
+- **WHEN** no report has given a sample for 30 days
+- **THEN** an acknowledgement is accepted, as after two minutes
+
+#### Scenario: A short gap is not blindness
+- **WHEN** the boiler is rising and no report arrives for 10 s
+- **THEN** an acknowledgement is refused
+
+### Requirement: The status frame carries a boiler fault's words in every state
+The slow `evt:status` frame SHALL carry the title and the detail of a boiler fault (the alarm, or the controller's thermal error) as `sys.t` and `sys.d` whenever there is one, and both empty when there is none. They do not depend on the system state: during an update or an autotune `sys.s` and `sys.m` describe that, as upstream orders them, and the fault is still told. In the error state `sys.m` is the same as `sys.t`.
+
+#### Scenario: Alarm up
+- **WHEN** the alarm is up and nothing else is going on
+- **THEN** `sys.s` is `error`, and `sys.m` and `sys.t` are "Heater is not obeying"
+
+#### Scenario: Alarm up during an update
+- **WHEN** the alarm is up and the display is updating
+- **THEN** `sys.s` is `updating`, `sys.t` is "Heater is not obeying" and `sys.d` is the alarm's detail
+
+#### Scenario: No fault
+- **WHEN** there is no boiler fault
+- **THEN** `sys.t` and `sys.d` are empty
