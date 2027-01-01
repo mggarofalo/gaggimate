@@ -608,14 +608,16 @@ void test_a_gap_in_the_reports_pauses_the_two_minutes() {
 void test_a_second_of_failed_reads_pauses_the_two_minutes() {
     const float steady = acknowledgeableAfter(600, cold, never);
     // Fault value 2 for one second: reports arrive, none has a sample.
-    const float after = acknowledgeableAfter(600, cold, never, 0.0f, [](float t) -> uint8_t { return t >= 110.0f && t < 111.0f ? 2 : 0; });
+    const auto failing = [](float t) -> uint8_t { return t >= 110.0f && t < 111.0f ? 2 : 0; };
+    const float after = acknowledgeableAfter(600, cold, never, 0.0f, failing);
     TEST_ASSERT_TRUE(after >= steady && after <= steady + 6.0f);
 }
 
 void test_a_link_that_stalls_regularly_does_not_keep_the_alarm_up_for_ever() {
     // The count used to start again at every stall, so one every 110 s or less meant never.
     for (int every : {30, 60, 100, 110}) {
-        const float after = acknowledgeableAfter(900, cold, [=](float t) { return std::fmod(t, static_cast<float>(every)) < 1.5f; });
+        const auto stalled = [=](float t) { return std::fmod(t, static_cast<float>(every)) < 1.5f; };
+        const float after = acknowledgeableAfter(900, cold, stalled);
         TEST_ASSERT_TRUE(after > 0.0f && after <= 200.0f);
     }
 }

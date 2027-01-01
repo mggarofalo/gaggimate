@@ -259,7 +259,8 @@ export default class ApiService {
       state: v?.s ?? 'ready',
       message: v?.m ?? '',
       code: v?.c ?? 0,
-      detail: v?.d ?? '', // fork: what to do about a boiler fault
+      faultTitle: v?.t ?? '', // fork: a boiler fault's title and what to do about it, whatever the state
+      detail: v?.d ?? '',
     }));
     // What the display makes of the boiler before a PID autotune: 'heating', 'steady' or 'unknown'.
     if (has('ct')) status.autotuneStart = message.ats ?? null;

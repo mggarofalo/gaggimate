@@ -128,7 +128,6 @@ class Controller {
     int getSystemErrorCode() const { return uncommandedHeat.latched() ? uncommanded_heat::ERROR_CODE : error; }
     SystemState getSystemState() const;
     String getSystemStateMessage() const;
-    String getSystemStateDetail() const; // fork: what to do about it; empty when there is nothing to say
     // Drop the paired controller and pair with the next one found; safe from any task.
     void forgetController() { forgetControllerRequested = true; }
 

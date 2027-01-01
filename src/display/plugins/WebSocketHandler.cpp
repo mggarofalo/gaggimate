@@ -493,8 +493,12 @@ void WebSocketHandler::publishState(unsigned long now) {
     JsonObject sys = doc["sys"].to<JsonObject>();
     sys["s"] = systemStateKey(controller->getSystemState());
     sys["m"] = controller->getSystemStateMessage();
-    sys["c"] = controller->getSystemErrorCode();   // fork: 100 is the display's own uncommanded-heat alarm
-    sys["d"] = controller->getSystemStateDetail(); // fork: what to do about it; empty when there is nothing to say
+    sys["c"] = controller->getSystemErrorCode(); // fork: 100 is the display's own uncommanded-heat alarm
+    // Fork: a boiler fault's title and what to do about it, whatever `s` says: an update or an autotune is shown
+    // before an error, and the fault is to be seen during those too. Empty when there is none.
+    const boiler_fault::Fault fault = controller->getBoilerFault();
+    sys["t"] = fault.present ? fault.text.title : "";
+    sys["d"] = fault.present ? fault.text.detail : "";
     const bool bleConnected = BLEScales.isConnected();
     doc["bc"] = bleConnected;
     // Scale battery: null when disconnected or the driver reports the UNKNOWN sentinel, so merging clients clear it.

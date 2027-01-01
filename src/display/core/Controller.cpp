@@ -868,10 +868,6 @@ String Controller::getSystemStateMessage() const {
     }
 }
 
-String Controller::getSystemStateDetail() const {
-    return getSystemState() == SYSTEM_ERROR ? getBoilerFault().text.detail : "";
-}
-
 bool Controller::isVolumetricAvailable() const {
 #ifdef NIGHTLY_BUILD
     return isBluetoothScaleHealthy() || isHardwareScaleHealthy() || systemInfo.capabilities.dimming;

@@ -114,11 +114,15 @@ components:
               description: >-
                 Error code (0 = none). The controller's, or 100 while the display's own uncommanded-heat alarm
                 is up (fork; openspec/specs/uncommanded-heat)
+            t:
+              type: string
+              description: >-
+                Title of a boiler fault (the controller's thermal error, or the display's uncommanded-heat
+                alarm), whatever `s` says; empty when there is none (fork)
             d:
               type: string
               description: >-
-                What to do about the state shown in `m`, in the display's words; empty when it has nothing to
-                say (fork)
+                What to do about the fault named in `t`, in the display's words; empty when there is none (fork)
         warn:
           type: array
           description: Machine warnings, one entry per warning type.

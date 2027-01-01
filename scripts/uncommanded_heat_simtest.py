@@ -5,14 +5,15 @@ Starts the simulator with a fresh data folder and its console (sim/README.md). `
 boiler heat by 1 °C a second while its reports say the heater is off, as the machine did on 2027-01-01. Checks that
 the alarm is raised within 25 s, what the status frames and the flight record
 then hold, that the display commands no heat and refuses to leave standby, that the alarm is stored (also when the
-first write fails) and survives a restart, that it cannot be acknowledged until the boiler has been at rest for two
-minutes, that the touch screen and the web socket can both acknowledge it, that heating is then commanded again and
+first write fails) and survives a restart, that beside a controller that sends no diagnostics it can be acknowledged
+after two minutes and is marked as not checked, that otherwise it cannot be acknowledged until the boiler has been at
+rest for two minutes, that the touch screen and the web socket can both acknowledge it, that heating is then commanded again and
 raises no alarm, and that the controller's own trip shows its own words.
 
     pio run -e display-sim
     scripts/uncommanded_heat_simtest.py [--port 8096] [--shots DIR]
 
-Python standard library only. Exits 0 when every check passes. It takes about twelve minutes: the rule needs
+Python standard library only. Exits 0 when every check passes. It takes about fourteen minutes: the rule needs
 a minute of history, an acknowledgement needs two minutes of a boiler at rest (twice), and commanded heat takes a
 minute and a half to leave the rule's history. The rule itself is covered by
 test/test_uncommanded_heat, against the machine's own records.
@@ -117,8 +118,8 @@ def telemetry(device, status):
     io = status.state.get("io")
     check(io == {"bs": None, "ss": None, "v": 0}, "io: both switches unknown until they move, valve not commanded", io)
     check("uh" not in status.state, "no uh while there is no alarm")
-    check(status.state.get("sys", {}).get("c") == 0 and status.state["sys"].get("d") == "", "no error, no detail",
-          status.state.get("sys"))
+    check(status.state.get("sys", {}).get("c") == 0 and status.state["sys"].get("t") == "" and
+          status.state["sys"].get("d") == "", "no error, no fault's words", status.state.get("sys"))
     device.console("controller steam-switch on")
     status.read(1.0)
     check(status.state["io"]["ss"] == 1 and status.state["io"]["bs"] is None, "the steam switch shows on", status.state["io"])
@@ -160,7 +161,8 @@ def the_alarm(device, status, shots, started):
     check(took is not None and took <= 25, "the alarm is raised within 25 s", took)
     status.read(1.0)
     sys_ = status.state["sys"]
-    check(sys_["s"] == "error" and sys_["c"] == ALARM and sys_["m"] == TITLE, "system state: error 100 with its title", sys_)
+    check(sys_["s"] == "error" and sys_["c"] == ALARM and sys_["m"] == TITLE and sys_["t"] == TITLE,
+          "system state: error 100 with its title", sys_)
     check("commanded off" in sys_["d"] and "steam switch off" in sys_["d"] and "Do not restart" in sys_["d"],
           "and what to do", sys_["d"])
     check(status.state.get("uh") == {"ack": 0, "w": 0}, "uh: up, not acknowledgeable, no countdown while it heats",
@@ -208,24 +210,33 @@ def the_alarm(device, status, shots, started):
     device.console("controller heat off")
 
 
-def restart(device, status):
+def restart(device, status, shots):
     section("A restart does not clear it")
     before = records(device)
     status.close()
     device.stop()
-    device.start()
-    device.console("controller diagnostics on")
+    device.start()  # the mock sends no diagnostics until told to: a controller that says nothing of the boiler
     status = Status(device)
     took = status.until(alarm_up, 10)
     check(took is not None, "the alarm is up after the restart", status.state.get("sys"))
     status.read(1.0)
-    check(status.state.get("m") == 0 and status.state.get("uh") == {"ack": 0, "w": 0}, "standby, not acknowledgeable",
-          (status.state.get("m"), status.state.get("uh")))
+    check(status.state.get("m") == 0 and status.state.get("uh") == {"ack": 0, "w": 0, "u": 0},
+          "standby, not acknowledgeable", (status.state.get("m"), status.state.get("uh")))
     check(device.ui()["topLayer"] == 1, "the panel is back")
     check(records(device) == before, "and no second record is written for it", (before, records(device)))
     answer = status.request({"tp": "req:boiler-fault:ack"}, "ack-2")
     check(answer and answer["success"] is False and answer["reason"] == "notAtRest",
           "an acknowledgement straight after the restart is refused: nothing is known of the boiler yet", answer)
+
+    section("A boiler the display cannot read")
+    took = status.until(lambda state: (state.get("uh") or {}).get("u") == 1, 130)
+    check(took is not None and took >= 100, "after two minutes without a reading, and not before", took)
+    check(status.state.get("uh") == {"ack": 1, "w": 0, "u": 1}, "the alarm can be acknowledged, marked as not checked",
+          status.state.get("uh"))
+    shot(device, shots, "1b-alarm-unread")
+    device.console("controller diagnostics on")
+    took = status.until(lambda state: state.get("uh") == {"ack": 0, "w": 0, "u": 0}, 5)
+    check(took is not None, "the first reading ends it: the boiler is checked again", status.state.get("uh"))
     return status
 
 
@@ -266,7 +277,7 @@ def acknowledge_on_the_screen(device, status, shots):
     took = status.until(lambda state: not alarm_up(state), 5)
     check(took is not None, "two taps acknowledge it")
     status.read(1.0)
-    check(status.state["sys"] == {"s": "ready", "m": "", "c": 0, "d": ""} and "uh" not in status.state,
+    check(status.state["sys"] == {"s": "ready", "m": "", "c": 0, "t": "", "d": ""} and "uh" not in status.state,
           "system state ready, no uh", status.state.get("sys"))
     check(device.ui()["topLayer"] == 0, "the panel is gone")
     time.sleep(1.0)
@@ -336,7 +347,7 @@ def main():
         status = Status(device)
         telemetry(device, status)
         the_alarm(device, status, shots, started)
-        status = restart(device, status)
+        status = restart(device, status, shots)
         acknowledge_on_the_screen(device, status, shots)
         normal_heating(device, status)
         again_and_the_trip(device, status, shots)

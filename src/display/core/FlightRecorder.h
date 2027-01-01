@@ -337,9 +337,9 @@ inline std::vector<uint32_t> surplus(std::vector<uint32_t> ids) {
 }
 
 // Whether a file with a record's name holds a record, from its first `length` bytes: it starts with the format line of
-// any version, so records stay across an update and across a rollback to this firmware. A record's first sync commits the header and
-// the whole ring together, so a file cut off before that sync is empty, and one that starts with a format line holds
-// the reports from before its trip.
+// any version, so records stay across an update and across a rollback to this firmware. A record's first sync commits
+// the header and the whole ring together, so a file cut off before that sync is empty, and one that starts with a
+// format line holds the reports from before its trip.
 inline bool holdsRecord(const char *head, size_t length) {
     const size_t prefix = sizeof(FORMAT_PREFIX) - 1;
     if (length < prefix + 2 || memcmp(head, FORMAT_PREFIX, prefix) != 0)
