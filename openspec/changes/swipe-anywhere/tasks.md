@@ -17,4 +17,4 @@
 ## 4. Checks and bookkeeping
 
 - [x] 4.1 FORK.md, with what to look for in the log
-- [ ] 4.2 The checks in FORK.md under "CI"; `openspec validate swipe-anywhere --strict`
+- [x] 4.2 The checks in FORK.md under "CI"; `openspec validate swipe-anywhere --strict`
