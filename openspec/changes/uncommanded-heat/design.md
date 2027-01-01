@@ -41,6 +41,7 @@ Two independent design opinions were taken, each given the data and the question
 | Synthetic, 1 °C/s from rest in standby | Found after 15 s, 15 °C up, at 1, 4 and 10 reports a second alike |
 | Synthetic, 1 °C/s while holding 101 °C on 8 % duty | Found after 16 s at 117 °C raw, 53 °C below the trip |
 | Synthetic, 0.35 °C/s from rest | Found after 31 s |
+| Synthetic, 1 °C/s after cooling at 0.2 °C/s (0.4 °C/s) | Found after 28 s (37 s) |
 
 **The alarm latches and the display stops commanding heat.** `Controller` owns an `uncommanded_heat::Monitor`. While it is latched `isErrorState()` is true, which already refuses processes and autotune and forces the standby screen; `updateControl()` sends both setpoints as 0; `setMode()` keeps standby. That is all the display can do: it is the controller's relay that is being bypassed. The display refuses to command heat so that the firmware adds nothing to a boiler it cannot account for, and so that the owner has to look before the machine is used again.
 
@@ -76,6 +77,7 @@ Two independent design opinions were taken, each given the data and the question
 
 - **A false alarm stops the machine until someone acknowledges it.** The margin is 2.9 times over 12.7 h of one machine's use, which does not include milk steaming, descaling, a flush after steam or a refill of a hot boiler. A refill cools; steam use cools. What could look like uncommanded heat is heat the display did not see commanded: if the controller's on-fraction under-reported, the alarm would fire. The on-fraction is measured at the pin writes, so it would take a controller bug. If one appears, it is acknowledged in two minutes, and the record written for it says why it fired.
 - **The allowance blinds the rule for up to 65 s after commanded heat.** A switch flipped while the heater is at full power is not found until the command has been 0 for some 20 s: the 2027-01-01 case. The controller's trip covers that case.
+- **A boiler that was cooling is found later.** The rise is measured from the hottest reading of the last 90 s, which is what keeps a reading that dips and returns from being a rise. The machine cools by 0.2 °C/s from brew temperature and 0.4 °C/s from 190 °C, so a heater that comes on just after the machine was switched to standby is found after about 28 s instead of 15, 28 °C above where the climb began.
 - **The constants rest on three recorded cuts and one fault.** The synthetic cases are straight lines. Worth recording on the machine when the wiring is understood: a deliberate cut after 30 s and 60 s of full power, and milk steaming.
 - **Standby is covered by the second climb of record 10 and a synthetic ramp only.**
 - **A reading that sits 10 °C low for over a minute and returns over 5 s or more would fire** (synthetic). Returns within 4 s did not. The handling of 2026-12-31 was steps, not slow returns.
