@@ -19,6 +19,7 @@
 #include <display/ui/default/FlushPrompt.h>
 #include <display/ui/default/eez/actions.h>
 #include <display/ui/default/PairingOverlay.h>
+#include <display/ui/default/RadialShotView.h>
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
 #include <utility>
@@ -402,6 +403,7 @@ void DefaultUI::loop() {
 
         handleScreenChange();
         currentScreen = static_cast<ScreensEnum>(eez_flow_get_current_screen());
+        radial_shot_view::update(*controller, uiFlags.chart_mode()); // fork: the shot view
         updateProfilePreview();
         effect_mgr.evaluate_all();
 
@@ -811,7 +813,7 @@ void DefaultUI::updateState() {
     uiFlags.has_prev_profile(currentProfileIdx > 0);
     uiFlags.brew_confirm_visible(brewConfirmVisible);
     uiFlags.profile_details_visible(profileDetailsVisible);
-    const bool chartMode = settings.getStatusDisplayMode() == STATUS_DISPLAY_CHART && pressureAvailable && isChartShot();
+    const bool chartMode = settings.getStatusDisplayMode() != STATUS_DISPLAY_PROGRESS && pressureAvailable && isChartShot();
     uiFlags.chart_mode(chartMode);
     uiFlags.steam_active(dualBoiler && controller->isSteamHeaterActive());
     if (chartMode != tickChartMode) {
