@@ -16,7 +16,7 @@ Before a PID autotune is started, the Calibration tab of the web UI SHALL show o
 - **THEN** the notice is the "too hot" warning
 
 ### Requirement: A boiler temperature counts only when it can be verified
-The web UI SHALL treat the boiler temperature as known only when its web socket to the display is connected, the newest telemetry frame arrived no more than 3 s ago, and that frame carries the controller's boiler diagnostics (`bd`) with no fault flag set and a raw temperature above 0. When the temperature is not known, the notice SHALL be upstream's warning to make sure the boiler is below the limit.
+The web UI SHALL treat the boiler temperature as known only when its web socket to the display is connected, the newest telemetry frame arrived no more than 3 s ago, and that frame carries the controller's boiler diagnostics (`bd`) with no fault flag set, no trip reason and a raw temperature above 0. When the temperature is not known, the notice SHALL be upstream's warning to make sure the boiler is below the limit.
 
 #### Scenario: Not connected
 - **WHEN** the web socket is closed
@@ -28,6 +28,10 @@ The web UI SHALL treat the boiler temperature as known only when its web socket 
 
 #### Scenario: Sensor fault
 - **WHEN** the newest telemetry frame's `bd` has a fault flag set, or a raw temperature of 0
+- **THEN** the notice is upstream's warning
+
+#### Scenario: Controller tripped earlier
+- **WHEN** the newest telemetry frame's `bd` has no fault flag but a trip reason, as after an aborted autotune
 - **THEN** the notice is upstream's warning
 
 #### Scenario: Frames stop arriving

@@ -92,11 +92,13 @@ test('newest frame without diagnostics (controller link down, stale, stock contr
   assert.equal(check(history).state, 'unknown');
 });
 
-test('a fault flag or a raw temperature of 0: unknown', () => {
+test('a fault flag, a held trip reason or a raw temperature of 0: unknown', () => {
   for (const faulty of [
     { ...OK, f: 1 },
     { ...OK, f: 2 },
     { ...OK, f: 4 },
+    { ...OK, tr: 3 }, // an aborted autotune: no fault flag, and the controller ignores a start until it restarts
+    { ...OK, tr: 2 },
     { ...OK, rt: 0 },
   ]) {
     const history = [...frames(30, () => 23.5).slice(0, -1), reading(0, 23.5, faulty)];

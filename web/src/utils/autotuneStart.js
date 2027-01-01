@@ -16,11 +16,13 @@ const TREND_MAX_MS = 20000;
 const MAX_RISE = 1;
 
 // A telemetry frame's temperature is verified when the frame carries the controller's diagnostics with no fault
-// flag and a raw temperature (0 means the last read failed). The display leaves the diagnostics out when they are
-// stale or the controller sends none.
+// flag, no trip reason and a raw temperature (0 means the last read failed). The display leaves the diagnostics
+// out when they are stale or the controller sends none. A controller that has tripped keeps its trip reason until
+// it restarts, also after its fault flags clear, and ignores a start.
 const verified = entry =>
   Number.isFinite(entry?.currentTemperature) &&
   entry.boilerDiagnostics?.f === 0 &&
+  entry.boilerDiagnostics.tr === 0 &&
   entry.boilerDiagnostics.rt > 0;
 
 // What to tell the user before a test starts, from a machine state (ApiService's `connected` and `history`):

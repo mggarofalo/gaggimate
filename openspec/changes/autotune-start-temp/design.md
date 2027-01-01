@@ -17,7 +17,7 @@
 
 A boiler that is both too hot and rising gets the "too hot" notice: it has to cool first either way.
 
-**When the reading is known.** All of: the socket is connected; the newest telemetry frame is at most 3 s old (six missed frames); it has `bd` with `f` 0 and `rt` above 0 (0 means the last read failed); and for the trend, a frame 10 to 20 s older that passes the same test. Anything else is "unknown" and shows today's warning. So a stock controller, which sends no diagnostics, always gets today's warning, and so does the first 10 s after the page is loaded.
+**When the reading is known.** All of: the socket is connected; the newest telemetry frame is at most 3 s old (six missed frames); it has `bd` with `f` 0, `tr` 0 and `rt` above 0 (0 means the last read failed; a tripped controller keeps its trip reason until it restarts, also after its fault flags clear, and ignores a start); and for the trend, a frame 10 to 20 s older that passes the same test. Anything else is "unknown" and shows today's warning. So a stock controller, which sends no diagnostics, always gets today's warning, and so does the first 10 s after the page is loaded.
 
 **Where the code goes.** The check is a pure function in `web/src/utils/autotuneStart.js`, free of Lingui and the DOM, so `node --test` covers it, as `waterLevel.js` is. The notice is a new component that reads the `machine` signal itself, so the twice-a-second updates re-render the notice and not the whole tab. It re-renders once a second by a timer too, so a socket that has stopped delivering frames without closing turns the notice to "unknown".
 

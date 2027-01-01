@@ -16,7 +16,7 @@ Nothing in the code needs the boiler to be as cold as 50 °C: in the model a tes
   - the boiler is at or above the limit: a warning with the reading, saying to wait until it is below the limit;
   - the boiler is below the limit but its temperature is rising: a warning with the reading, saying to switch to standby and wait until it stops rising;
   - the temperature cannot be verified: the warning shown today.
-- **A reading counts only when it can be verified**: the web socket is connected, the newest status frame is recent, and it carries the controller's diagnostics (`bd`, which the display leaves out when they are stale or the controller sends none) with no fault flag and a raw temperature.
+- **A reading counts only when it can be verified**: the web socket is connected, the newest status frame is recent, and it carries the controller's diagnostics (`bd`, which the display leaves out when they are stale or the controller sends none) with no fault flag, no trip reason and a raw temperature.
 - **The limit is one constant**, `AUTOTUNE_MAX_START_TEMP`, and every message that names the limit takes it from there.
 - **The Start button is unchanged.** The notice warns; it does not block.
 
