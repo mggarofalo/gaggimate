@@ -278,6 +278,7 @@ void GaggiMateClient::sendLedControl(const LedChannelCommand *channels, size_t c
 
 void GaggiMateClient::registerHandlers() {
     _endpoint.on(gaggimate_Payload_system_info_tag, [this](const gm::Payload &p) {
+        _controllerImageState = image_rollback::imageStateFromWire(p.content.system_info.image_state); // fork
         if (_systemInfoCb) {
             std::vector<uint32_t> addonList = {};
             if (p.content.system_info.capabilities.addons_count > 0) {

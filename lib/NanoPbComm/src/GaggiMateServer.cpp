@@ -97,6 +97,7 @@ void GaggiMateServer::setSystemInfo(const String &hardware, const String &versio
     _systemInfo.protocol_version = gm_proto::PROTOCOL_VERSION;
     _systemInfo.has_capabilities = true;
     _systemInfo.capabilities = capabilities;
+    _systemInfo.image_state = _imageState; // fork (spec image-rollback)
 
     // Mirror system info onto the legacy read-only characteristic in the old
     // JSON shape (plus "pv"), so pre-framing tools can still read it.

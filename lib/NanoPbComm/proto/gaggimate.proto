@@ -229,11 +229,21 @@ message Addon {
     uint32 type = 1;
 }
 
+// Fork (spec image-rollback): the firmware image the controller runs, as its bootloader records it. Stock
+// controllers send none (0). Values match image_rollback::ImageState.
+enum ImageState {
+    IMAGE_STATE_UNKNOWN = 0;
+    IMAGE_STATE_CONFIRMED = 1;   // flashed over USB, or an update that confirmed itself
+    IMAGE_STATE_PENDING = 2;     // first boot after an update, not confirmed yet
+    IMAGE_STATE_ROLLED_BACK = 3; // confirmed, and the last update was replaced by this image
+}
+
 message SystemInfo {
     string hardware = 1;
     string version = 2;
     Capabilities capabilities = 3;
     uint32 protocol_version = 4; // bumped on any breaking schema change; lets the display detect a mismatch
+    ImageState image_state = 5;  // fork: as the controller booted; not sent again when a pending image confirms
 }
 
 // Per-boiler temperature + pressure reading. index selects the boiler (0, 1,

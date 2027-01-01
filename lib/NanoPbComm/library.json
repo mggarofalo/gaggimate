@@ -11,7 +11,8 @@
   "platforms": ["espressif32"],
   "dependencies": {
     "nanopb/Nanopb": "0.4.93",
-    "h2zero/NimBLE-Arduino": "1.4.3"
+    "h2zero/NimBLE-Arduino": "1.4.3",
+    "ImageRollback": "file://lib/ImageRollback"
   },
   "build": {
     "flags": ["-I src"]
