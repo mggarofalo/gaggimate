@@ -25,9 +25,11 @@ Brew mode for the few seconds of the refill is the existing path, not a new stat
 
 **The rule is `StandbyAfterRefill.h`:** whether standby leaves steam first, and the latch (`request`, `cancel`, `due`). Natively tested. `Controller` holds one.
 
-**Water and grind: stop the process, then change the mode** (two lines swapped in each of `action_on_water_screen` and `action_on_grind_screen`), as `action_on_brew_screen` already does. The refill then starts on the mode change and nothing stops it. On the water screen it looks like hot water running, because it is the same pump run; naming it there is left out.
+**Water and grind: stop the process, then change the mode** (two lines swapped in each of `action_on_water_screen` and `action_on_grind_screen`), as `action_on_brew_screen` already does. The refill then starts on the mode change and nothing stops it.
 
-**The notice is built in code over the brew screen** (`RefillNotice.cpp`), like the fork's other additions, because the brew screen is generated. It covers the profile area and leaves the start button, which shows stop while a process runs, so the refill can be stopped. Lines: "Refilling boiler", "Keep the steam valve closed", and "Standby follows" while standby waits. No countdown: the time is 5 s by default and slice 6 replaces the timer.
+**The entries to a mode do not stop a refill: `Controller::stopForModeChange()`.** Found while testing, and not in the design's list: on today's screens every way out of steam goes through the menu. `action_on_menu_click` leaves steam for brew mode, which starts the refill behind the menu, and the entry tapped next (`action_on_brew_screen` and the others) called `deactivate()`, which ended it. So the refill after steam ran only for as long as the owner looked at the menu. The menu, brew, water and grind entries now stop the process of the mode being left, but not a refill. Entering steam mode again still ends it. On the water screen it looks like hot water running, because it is the same pump run; naming it there is left out.
+
+**The notice is built in code over the brew screen** (`RefillNotice.cpp`), like the fork's other additions, because the brew screen is generated. It covers the profile name and its two buttons, so they cannot be tapped while the pump runs. The brew screen has no stop for it: the start button does nothing while any process runs (`Controller::activate`), as upstream, and the refill is 5 s by default. Lines: "Refilling boiler", "Keep the steam valve closed", and "Standby follows" while standby waits. No countdown: the time is 5 s by default and slice 6 replaces the timer.
 
 The idle-screen change (`HomeControls`, another branch) redraws the brew page and may replace the notice with its own view; it needs only `Controller::isRefilling()` and `isStandbyAfterRefill()`.
 
@@ -36,7 +38,7 @@ The idle-screen change (`HomeControls`, another branch) redraws the brew page an
 - `src/display/core/process/Process.h`: one virtual with a default.
 - `src/display/plugins/BoilerFillPlugin.cpp`: the two `new PumpProcess` become `new RefillProcess`.
 - `src/display/core/Controller.h`, `.cpp`: `requestStandby`, `isRefilling`, `isStandbyAfterRefill`, the member; one line in `setMode`, one in `loop` (the timeout's call) and the check beside it.
-- `src/display/ui/default/eez/actions.cpp`: `action_on_standby` calls `requestStandby`; two lines swapped in each of the water and grind actions. The file is hand-written; EEZ Studio generates `actions.h`.
+- `src/display/ui/default/eez/actions.cpp`: `action_on_standby` calls `requestStandby` and shows the brew screen while standby waits; the menu, brew, water and grind entries call `stopForModeChange()` where they called `deactivate()`, and water and grind do so before the mode changes. The file is hand-written; EEZ Studio generates `actions.h`.
 - `src/display/plugins/WebSocketHandler.cpp` (`req:change-mode` to standby), `HomekitPlugin.cpp`, `AutoWakeupPlugin.cpp`: one call each.
 - `src/display/ui/default/DefaultUI.cpp`: one call in `updateWarnings()`'s neighbour, the per-frame update.
 - `sim/SimConsole.cpp`, `sim/README.md`: `ui` reports the mode, the refill and the wait; `standby request`.

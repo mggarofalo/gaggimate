@@ -1,15 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: The brew screen names a refill
-While a pump run started by the Boiler Refill plugin is active, the touch screen's brew screen SHALL show "Refilling boiler" and "Keep the steam valve closed", and SHALL leave the stop button usable. The notice SHALL go when the run ends. A pump run started in water mode is not a refill and SHALL NOT show it.
+While a pump run started by the Boiler Refill plugin is active, the touch screen's brew screen SHALL show "Refilling boiler" and "Keep the steam valve closed" in place of the profile and its two buttons. The notice SHALL go when the run ends. A pump run started in water mode is not a refill and SHALL NOT show it.
 
 #### Scenario: Steam to brew
 - **WHEN** the plugin is on, the machine leaves steam mode for brew mode and the pump runs for the configured time
 - **THEN** the brew screen shows both lines for that time, and then the brew screen as before
 
-#### Scenario: Stopped by hand
-- **WHEN** the owner taps stop while the notice shows
-- **THEN** the pump stops and the notice goes
+#### Scenario: Start during a refill
+- **WHEN** the owner taps the start button while the notice shows
+- **THEN** no brew starts and the refill runs on, as upstream for any running process
 
 #### Scenario: Plugin off
 - **WHEN** the plugin is off
@@ -49,8 +49,8 @@ When standby is asked for while a refill is active, the display SHALL let the re
 - **THEN** the machine stays in steam mode when the refill would have ended
 
 #### Scenario: Stop, then standby
-- **WHEN** standby waits for a refill and the owner taps stop
-- **THEN** the pump stops and the machine goes to standby
+- **WHEN** standby waits for a refill and the refill is stopped (a hardware button, the web UI's stop)
+- **THEN** the machine goes to standby at once
 
 ### Requirement: Standby the firmware orders is immediate
 Standby ordered by a controller error, a lost controller link, a firmware update, the start of an autotune, the setup wizard or the start-up mode SHALL take effect at once, ending a refill that runs, as upstream.
@@ -59,8 +59,12 @@ Standby ordered by a controller error, a lost controller link, a firmware update
 - **WHEN** the controller reports an error while a refill runs
 - **THEN** the pump stops and the machine is in standby at once
 
-### Requirement: Entering water or grind mode from steam does not lose the refill
-The touch screen's water and grind entries SHALL stop the running process before they change the mode, so that the refill the plugin starts on leaving steam mode is neither refused nor stopped.
+### Requirement: Choosing a mode on the touch screen does not lose the refill
+The touch screen's menu, brew, water and grind entries SHALL NOT stop a refill that runs, and the water and grind entries SHALL stop the running process of the mode being left before they change the mode, so that the refill the plugin starts on leaving steam mode is neither refused nor stopped. Entering steam mode again SHALL end the refill.
+
+#### Scenario: Steam, menu, brew
+- **WHEN** the plugin is on and the owner opens the menu from steam mode and taps brew 1 s later
+- **THEN** the refill that started when the menu opened runs to the end of its time on the brew screen
 
 #### Scenario: Steam to water
 - **WHEN** the plugin is on and the owner goes from steam mode to water mode on the touch screen

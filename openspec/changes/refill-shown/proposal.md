@@ -15,7 +15,7 @@ And nothing on the touch screen says what the pump is doing. The brew screen sho
 - The plugin's pump runs are marked as refills, so the display can tell a refill from hot water.
 - While a refill runs, the brew screen says "Refilling boiler" and "Keep the steam valve closed".
 - Standby asked for in steam mode leaves steam first, so the refill runs, and goes to standby when the refill has ended. Standby asked for while a refill runs waits for it. "Asked for" is the touch screen's power button, the standby timeout, the web UI's mode switch, HomeKit and the auto-wakeup schedule's switch-off. While it waits, the brew screen adds "Standby follows".
-- Entering water or grind mode stops the running process before the mode changes, so a refill started by leaving steam is not refused or stopped.
+- Choosing a mode on the touch screen no longer ends a refill. Today every way out of steam goes through the menu: opening it starts the refill, and tapping brew, water or grind ended it. Water and grind also stop the steam process before the mode changes, so a refill started by leaving steam for them directly is not refused.
 - Standby that the firmware itself orders (a controller error, a lost link, an update, the start of an autotune, the setup wizard) is immediate, as before.
 
 Runs on the display only. `PROTOCOL_VERSION` does not change. No controller code changes. No web UI change.
@@ -24,7 +24,7 @@ Out of scope:
 
 - A refill that ends on pressure instead of time, and replacing the start-up fill (the design's slice 6, after bench measurements).
 - A Refill button. The design has none.
-- Refills cut off in other ways: opening the menu (`action_on_menu_click` stops every process, which the mode-swipe change removes) and a mode change from the web UI while a refill runs.
+- A mode change from the web UI while a refill runs still ends it.
 - Naming the refill on the water screen, on the status screen, or in the web UI.
 - Machines with the plugin off, and dual boilers: unchanged.
 
