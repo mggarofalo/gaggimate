@@ -6,9 +6,9 @@
 
 ## Decisions
 
-**The rule: pending after steam or water mode, cleared by a start from brew mode that goes ahead.** `SteamValveReminder` has two inputs, `onModeEntered(mode)` and `onBrewStarted()`, and one output.
+**The rule: pending after steam mode is entered or the pump runs in water mode, cleared by a start from brew mode that goes ahead.** `SteamValveReminder` has three inputs, `onModeEntered(mode)`, `onWaterPumpStarted()` and `onBrewStarted()`, and one output.
 
-- Steam mode and water mode are the two states in which a single-boiler owner opens the valve: to steam, to draw water from the wand, and (after steaming) to refill the boiler, which the firmware's `BoilerFillPlugin` does by running the pump on leaving steam mode. Entering the mode is taken as enough; whether the owner then opened the valve cannot be known, and a reminder after a mode entered by mistake costs one tap.
+- Steam mode and water mode are the two states in which a single-boiler owner opens the valve: to steam, to draw water from the wand, and (after steaming) to refill the boiler, which the firmware's `BoilerFillPlugin` does by running the pump on leaving steam mode. For steam, entering the mode is taken as enough: the boiler heats to steam temperature and the refill follows on leaving. For water, only the pump being started counts (the orchestrator's change after review): once modes are pages to swipe between, passing over the water page must not arm it.
 - Not on every brew: a step shown before every shot is tapped through without being read.
 - Cleared where the warning gate is passed (`activate()` in brew mode actually starting a brew process), so it is cleared exactly when the owner has either answered the confirm step or has chosen a level that shows none. A flush (`onFlush`) does not pass that gate and does not clear it. Cancelling the confirm step ("Back") does not clear it either: the owner closes the valve with the step on screen and taps start.
 - The startup boiler fill (pump on `controller:ready`) is not counted. It would put the reminder on the first shot of every day.
@@ -29,7 +29,7 @@
 
 - `src/display/core/WarningManager.h`, `.cpp`: one enum value, one table row, two lines in `evaluate()`. The table is upstream's only list of warnings.
 - `src/display/core/Settings.h`, `.cpp`: the `warnSteamValve` property (`wl_valve`), getter and setter, beside its siblings.
-- `src/display/core/Controller.h`, `.cpp`: the member and accessor; one call in `setMode`, one in `activate`. These are the only places that know a mode was entered or a brew passed the gate.
+- `src/display/core/Controller.h`, `.cpp`: the member and accessor; one call in `setMode`, two in `activate`. These are the only places that know a mode was entered or a brew passed the gate.
 - `src/display/plugins/WebUIPlugin.cpp`: the setting in the settings handler and its JSON, beside its siblings.
 - `src/display/ui/default/DefaultUI.cpp`: two lines in `updateWarnings()`.
 - `web/src/utils/warnings.js`: one row. `web/src/locales/*/messages.po`: generated.
