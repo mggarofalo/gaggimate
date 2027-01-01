@@ -1,0 +1,10 @@
+{
+  "name": "ImageRollback",
+  "version": "1.0.0",
+  "description": "Fork: when a board confirms a firmware image after an update, and the ESP-IDF calls that do it.",
+  "frameworks": "arduino",
+  "platforms": ["espressif32"],
+  "build": {
+    "flags": ["-I src"]
+  }
+}
