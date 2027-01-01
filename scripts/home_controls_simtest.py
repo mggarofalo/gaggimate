@@ -2,10 +2,12 @@
 """End-to-end check of the home controls (openspec/specs/home-controls) against the desktop simulator.
 
 Starts the simulator with a fresh data folder and its console (sim/README.md), reads what the controls show (`home`)
-and taps them where that says they are. Checks the stack and the dots on each page, that the brew page's two
-generated icons stay hidden, that profile, adjust and standby do what the icons they replace do, that
-nothing shows in the adjust view, that a tap on flush and a hold on start open the flush caution and pump nothing, that only standby is live while water runs and that it stops the water, and the
-dots with a grinder configured.
+and taps them where that says they are. Checks the stack and the page icons on each page (which pages, which is the
+shown one, that the row lies over no label or image of the page), that a tap on an icon does nothing and a swipe can
+start on one, that the brew page's two generated icons stay hidden, that profile, adjust and standby do what the icons
+they replace do, that nothing shows in the adjust view, that a tap on flush and a hold on start open the flush caution
+and pump nothing, that only standby is live while water runs, with the icons dim, and that it stops the water, and the
+icons with a grinder configured.
 
     pio run -e display-sim
     scripts/home_controls_simtest.py [--port 8095] [--shots DIR] [--refill]
@@ -31,7 +33,7 @@ import client_auth_simtest as sim  # noqa: E402  (the simulator and its console)
 check, section = sim.check, sim.section
 
 STANDBY, BREW, MENU, STEAM, WATER, PROFILE = 1, 2, 4, 5, 6, 9  # SCREEN_ID_* in eez/screens.h
-MODE_STANDBY, MODE_BREW, MODE_STEAM, MODE_WATER = 0, 1, 2, 3  # src/display/core/constants.h
+MODE_STANDBY, MODE_BREW, MODE_STEAM, MODE_WATER, MODE_GRIND = 0, 1, 2, 3, 4  # src/display/core/constants.h
 LEFT, RIGHT, UP = "340 200 140 200", "140 200 340 200", "240 340 240 140"  # clear of the side buttons
 WAKE, START, ADJUST_DONE, MENU_BREW = "240 390", "240 372", "240 370", "240 110"
 CAUTION_BACK, CAUTION_FLUSH = "165 370", "270 370"  # on the flush caution (FlushPrompt.cpp)
@@ -44,6 +46,11 @@ def modes(device):
 
 def home(device):
     return json.loads(device.console("home"))
+
+
+def icons(state):
+    """The page icons as (modes in order, index of the shown page's, dim)."""
+    return state["pageIcons"], state["shownPage"], state["dim"]
 
 
 def shown(state):
@@ -98,7 +105,8 @@ def main():
 
         section("Standby screen")
         state = home(device)
-        check(not state["built"] and not shown(state) and state["dots"] == 0, "no button and no dot", json.dumps(state))
+        check(not state["built"] and not shown(state) and state["pageIcons"] == [], "no button and no page icon",
+              json.dumps(state))
         wake(device)
 
         section("Brew page")
@@ -112,25 +120,32 @@ def main():
               "flush is amber: a flush is recommended after waking", json.dumps(state))
         check(state["profile"]["y"] < state["adjust"]["y"] < state["standby"]["y"] and state["standby"]["x"] > 340,
               "they read from the top, on the right", json.dumps(state))
-        check((state["dots"], state["lit"], state["dim"]) == (3, 1, False), "three dots, the middle one lit",
-              json.dumps(state))
+        check(icons(state) == ([MODE_WATER, MODE_BREW, MODE_STEAM], 1, False),
+              "the page icons are water, brew and steam, and brew's is the shown one", json.dumps(state))
+        check(state["pageIconsClear"], "the row of page icons lies over no label or image of the brew page")
         check(state["iconsHidden"], "the two generated icons are hidden")
         shot("brew")
+        steam_icon = state["pageIconAt"][2]
+        device.console(f"tap {steam_icon[0]} {steam_icon[1]}")
+        device.console("wait 600")
+        now = modes(device)
+        check(now["screen"] == BREW and now["mode"] == MODE_BREW and not now["active"],
+              "a tap on the steam icon does nothing", json.dumps(now))
         device.console("wait 6000")  # more than two idle redraws
         check(home(device)["iconsHidden"], "and stay hidden over later redraws")
 
         section("Profile and adjust")
         tap(device, state, "profile")
         check(modes(device)["screen"] == PROFILE, "profile opens the profile screen", json.dumps(modes(device)))
-        check(not home(device)["built"], "no button and no dot there")
+        check(not home(device)["built"], "no button and no page icon there")
         device.console("swipe " + UP)
         device.console("tap " + MENU_BREW)
         device.console("wait 600")
         check(modes(device)["screen"] == BREW and home(device)["built"], "back on the brew page the controls return")
         tap(device, state, "adjust")
         state = home(device)
-        check(modes(device)["screen"] == BREW and not state["built"] and not shown(state) and state["dots"] == 0,
-              "adjust opens the adjust view, which shows no button and no dot", json.dumps(state))
+        check(modes(device)["screen"] == BREW and not state["built"] and not shown(state) and state["pageIcons"] == [],
+              "adjust opens the adjust view, which shows no button and no page icon", json.dumps(state))
         shot("brew-adjust-view")
         device.console("tap " + ADJUST_DONE)
         device.console("wait 600")
@@ -145,7 +160,7 @@ def main():
         check(ui["flushPrompt"] == 1 and not now["active"], "a tap on flush opens the caution and pumps nothing",
               f"{ui} {now}")
         state = home(device)
-        check(not state["built"] and not shown(state), "no side button and no dot over the caution", json.dumps(state))
+        check(not state["built"] and not shown(state), "no side button and no page icon over the caution", json.dumps(state))
         shot("flush-caution")
         device.console("swipe " + LEFT)
         ui, now = device.ui(), modes(device)
@@ -173,13 +188,17 @@ def main():
         shot("brew-after-flush")
 
         section("Steam page")
-        device.console("swipe " + LEFT)
+        water_icon, steam_icon = state["pageIconAt"][0], state["pageIconAt"][2]
+        device.console(f"swipe {steam_icon[0]} {steam_icon[1]} {water_icon[0] - 40} {water_icon[1]}")  # along the row
         state = home(device)
         check(modes(device)["screen"] == STEAM and shown(state) == ["standby"] and live(state) == ["standby"],
               "only standby, live", json.dumps(state))
         check((state["standby"]["x"], state["standby"]["y"]) == (stack["standby"]["x"], stack["standby"]["y"]),
               "in the same place as on brew")
-        check((state["dots"], state["lit"]) == (3, 2), "the right-hand dot is lit", json.dumps(state))
+        check(icons(state) == ([MODE_WATER, MODE_BREW, MODE_STEAM], 2, False),
+              "a swipe left that starts on the page icons shows steam, and the steam icon is the shown one",
+              json.dumps(state))
+        check(state["pageIconsClear"], "the row lies over no label or image of the steam page")
         shot("steam")
         device.console("wait 800")
         tap(device, state, "standby")
@@ -199,15 +218,18 @@ def main():
         device.console("swipe " + RIGHT)
         state = home(device)
         check(modes(device)["screen"] == WATER and shown(state) == ["standby"], "only standby", json.dumps(state))
-        check((state["dots"], state["lit"], state["dim"]) == (3, 0, False), "the left-hand dot is lit",
+        check(icons(state) == ([MODE_WATER, MODE_BREW, MODE_STEAM], 0, False), "the water icon is the shown one",
               json.dumps(state))
+        check(state["pageIconsClear"], "the row lies over no label or image of the water page")
         shot("water")
         device.console("wait 800")  # a start control ignores taps for 0.7 s after its page appears
         device.console("tap " + START)
         device.console("wait 600")
         state = home(device)
-        check(modes(device)["active"] and live(state) == ["standby"] and state["dim"],
-              "water runs: standby is live and the dots are dim", json.dumps(state))
+        check(modes(device)["active"] and live(state) == ["standby"] and icons(state)[1:] == (0, True),
+              "water runs: standby is live, and the page icons are dim with water's still the shown one",
+              json.dumps(state))
+        check(state["pageIconsClear"], "the row lies over no label or image while water runs")
         shot("water-running")
         tap(device, state, "standby")
         device.console("wait 1000")
@@ -220,13 +242,28 @@ def main():
         device.console("wait 3000")
         wake(device)
         state = home(device)
-        check((state["dots"], state["lit"]) == (4, 2), "four dots on brew, the third lit", json.dumps(state))
-        device.console("swipe " + RIGHT)
+        check(icons(state) == ([MODE_GRIND, MODE_WATER, MODE_BREW, MODE_STEAM], 2, False),
+              "four page icons on brew (grind, water, brew, steam), the third the shown one", json.dumps(state))
+        check(state["pageIconsClear"], "the row of four lies over no label or image of the brew page")
+        shot("brew-grind-offered")
         device.console("swipe " + RIGHT)
         state = home(device)
-        check((state["dots"], state["lit"]) == (4, 0) and shown(state) == ["standby"],
-              "on grind the first is lit, and standby is there", json.dumps(state))
+        check(icons(state)[1] == 1 and state["pageIconsClear"], "on water the second is the shown one, and the row is clear",
+              json.dumps(state))
+        shot("water-grind-offered")
+        device.console("swipe " + RIGHT)
+        state = home(device)
+        check(icons(state) == ([MODE_GRIND, MODE_WATER, MODE_BREW, MODE_STEAM], 0, False) and shown(state) == ["standby"],
+              "on grind the first is the shown one, and standby is there", json.dumps(state))
+        check(state["pageIconsClear"], "the row lies over no label or image of the grind page, whose title sits lower")
         shot("grind")
+        device.console("swipe " + LEFT)
+        device.console("swipe " + LEFT)
+        device.console("swipe " + LEFT)
+        state = home(device)
+        check(modes(device)["screen"] == STEAM and icons(state)[1] == 3 and state["pageIconsClear"],
+              "on steam the fourth is the shown one, and the row is clear", json.dumps(state))
+        shot("steam-grind-offered")
     finally:
         device.stop()
         shutil.rmtree(workdir, ignore_errors=True)
