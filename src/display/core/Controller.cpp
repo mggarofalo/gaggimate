@@ -1282,6 +1282,7 @@ void Controller::activate(bool ignoreWarnings) {
         break;
     case MODE_WATER:
         startProcess(new PumpProcess());
+        steamValveReminder.onWaterPumpStarted();
         break;
     default:;
     }
