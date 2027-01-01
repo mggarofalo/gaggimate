@@ -2,20 +2,39 @@
 
 ## Purpose
 
-Defines what the fork adds to the boiler refill after steaming on a single-boiler machine. Upstream's Boiler Refill plugin runs the pump for a set time when steam mode is left for anything but standby; nothing on the touch screen names the run, standby skips it or cuts it off, and on the touch screen's menu the entry tapped after leaving steam ends it. In the fork the run is marked as a refill, the brew screen says so and says to keep the steam valve closed, standby that someone asks for waits for it (and leaves steam mode through it), and choosing a mode on the touch screen does not end it. Standby the firmware itself orders stays immediate. A refill runs for at most 30 s, and a grind cannot be started while one runs. The rule is in `src/display/core/StandbyAfterRefill.h`; `Controller::requestStandby` applies it and `src/display/ui/default/RefillNotice.cpp` draws the notice.
+Defines what the fork adds to the boiler refill after steaming on a single-boiler machine. Upstream's Boiler Refill plugin runs the pump for a set time when steam mode is left for anything but standby; nothing on the touch screen names the run, standby skips it or cuts it off, and on the touch screen's menu the entry tapped after leaving steam ends it. In the fork the run is marked as a refill, the brew and water pages say so and say to keep the steam valve closed, standby that someone asks for waits for it (and leaves steam mode through it), and choosing a mode on the touch screen does not end it. Standby the firmware itself orders stays immediate. A refill runs for at most 30 s, and a grind cannot be started while one runs. The rule is in `src/display/core/StandbyAfterRefill.h`; `Controller::requestStandby` applies it and `src/display/ui/default/RefillNotice.cpp` draws the notice.
 
 ## Requirements
 
-### Requirement: The brew screen names a refill
-While a pump run started by the Boiler Refill plugin is active, the touch screen's brew screen SHALL show "Refilling boiler" and "Keep the steam valve closed" in place of the profile and its two buttons. The notice SHALL go when the run ends. A pump run started in water mode is not a refill and SHALL NOT show it.
+### Requirement: The brew and water pages name a refill
+While a pump run started by the Boiler Refill plugin is active, the touch screen's brew page and water page SHALL show "Refilling boiler" and "Keep the steam valve closed" over the middle of the page, in place of what is there (the profile; the water temperature and its two buttons). The notice SHALL go when the run ends. A pump run started in water mode is not a refill and SHALL NOT show it.
 
 #### Scenario: Steam to brew
 - **WHEN** the plugin is on, the machine leaves steam mode for brew mode and the pump runs for the configured time
-- **THEN** the brew screen shows both lines for that time, and then the brew screen as before
+- **THEN** the brew page shows both lines for that time, and then the brew page as before
 
-#### Scenario: Start during a refill
+#### Scenario: Steam to water
+- **WHEN** the plugin is on and the owner chooses water straight from steam mode
+- **THEN** the water page shows both lines while the refill runs
+
+#### Scenario: Hot water
+- **WHEN** the owner starts hot water on the water page
+- **THEN** no notice shows
+
+#### Scenario: Start during a refill on the brew page
 - **WHEN** the owner taps the start button while the notice shows
 - **THEN** no brew starts and the refill runs on, as upstream for any running process
+
+### Requirement: The water button stops a refill and does not start water with the same tap
+On the water page the bottom button shows stop while a refill runs, as it does for any pump run. A tap on it SHALL stop the refill and SHALL NOT start hot water. Hot water SHALL start only with a tap made when no pump runs.
+
+#### Scenario: First tap
+- **WHEN** a refill runs on the water page and the owner taps the button
+- **THEN** the pump stops, the notice goes, and no water is drawn
+
+#### Scenario: Second tap
+- **WHEN** the owner taps the button again
+- **THEN** hot water starts, with no notice
 
 #### Scenario: Plugin off
 - **WHEN** the plugin is off
@@ -72,9 +91,9 @@ Standby ordered by a controller error, a lost controller link, a firmware update
 ### Requirement: Choosing a mode on the touch screen does not lose the refill
 The touch screen's menu, brew, water and grind entries SHALL NOT stop a refill that runs, and the water and grind entries SHALL stop the running process of the mode being left before they change the mode, so that the refill the plugin starts on leaving steam mode is neither refused nor stopped. Entering steam mode again SHALL end the refill.
 
-#### Scenario: Steam, menu, brew
-- **WHEN** the plugin is on and the owner opens the menu from steam mode and taps brew 1 s later
-- **THEN** the refill that started when the menu opened runs to the end of its time on the brew screen
+#### Scenario: Refill, menu, brew
+- **WHEN** a refill runs on the brew page and the owner opens the menu and taps brew
+- **THEN** the refill runs to the end of its time
 
 #### Scenario: Steam to water
 - **WHEN** the plugin is on and the owner goes from steam mode to water mode on the touch screen
