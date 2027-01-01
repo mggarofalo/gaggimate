@@ -3631,9 +3631,9 @@ msgstr "Reproducir estadísticas"
 msgid "Please confirm the safety notice first."
 msgstr "Confirma primero el aviso de seguridad."
 
-#: src/pages/Settings/tabs/CalibrationTab.jsx
-msgid "Please ensure the boiler temperature is below 50°C before starting the autotune process."
-msgstr "Asegúrate de que la temperatura de la caldera esté por debajo de 50°C antes de iniciar el autoajuste."
+#: src/components/AutotuneStartNotice.jsx
+msgid "Please ensure the boiler temperature is below {limit}°C before starting the autotune process."
+msgstr "Asegúrate de que la temperatura de la caldera esté por debajo de {limit}°C antes de iniciar el autoajuste."
 
 #: src/pages/Settings/tabs/MachineTab.jsx
 msgid "Please ensure the scale is showing a weight and enter a valid calibration weight."
