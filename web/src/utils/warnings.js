@@ -5,6 +5,7 @@ import linkSlashAlt from '../assets/warnings/link-slash-alt.svg?raw';
 import batteryExclamation from '../assets/warnings/battery-exclamation-2.svg?raw';
 import highTemperatureAlert from '../assets/warnings/high-temperature-alert.svg?raw';
 import broom from '../assets/warnings/broom.svg?raw';
+import steamValve from '../assets/warnings/steam-valve.svg?raw';
 import { msg } from '@lingui/core/macro';
 import { withTranslatedLabel } from './translatedLabel.js';
 
@@ -45,6 +46,12 @@ export const WARNINGS = translated([
     labelMsg: msg`Steam switch left on`,
     settingKey: 'warnSteamSwitch',
     icon: lightSwitchOff,
+  },
+  {
+    key: 'steamValve',
+    labelMsg: msg`Close the steam valve`,
+    settingKey: 'warnSteamValve',
+    icon: steamValve,
   },
   {
     key: 'flush',

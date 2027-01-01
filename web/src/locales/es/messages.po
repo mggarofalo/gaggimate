@@ -888,6 +888,10 @@ msgstr "Cerrar pantalla completa"
 msgid "Close library"
 msgstr "Cerrar biblioteca"
 
+#: src/utils/warnings.js
+msgid "Close the steam valve"
+msgstr ""
+
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
 msgctxt "valve state"
