@@ -115,7 +115,9 @@ std::string uiState() {
            ",\"flushPrompt\":" + (controller.getUI()->isFlushPromptVisible() ? "1" : "0") +
            ",\"mode\":" + std::to_string(controller.getMode()) +
            ",\"refill\":" + (controller.isRefilling() ? "1" : "0") +
-           ",\"standbyFollows\":" + (controller.isStandbyAfterRefill() ? "1" : "0") + "}";
+           ",\"standbyFollows\":" + (controller.isStandbyAfterRefill() ? "1" : "0") +
+           ",\"grind\":" + (controller.isGrindActive() ? "1" : "0") +
+           ",\"scaleTares\":" + std::to_string(controller.getClientController()->hardwareScaleTares) + "}";
 }
 
 // The shot view (openspec/specs/shot-view/spec.md): whether it is on the display, which view, what it hid, its shot and

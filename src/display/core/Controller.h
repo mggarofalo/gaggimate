@@ -10,6 +10,7 @@
 #include <display/core/AutotuneStart.h>
 #include <display/core/ButtonHandler.h>
 #include <display/core/ProfileManager.h>
+#include <display/core/RefillTime.h>
 #include <display/core/StandbyAfterRefill.h>
 #include <display/core/SteamValveReminder.h>
 #include <display/core/WarningManager.h>

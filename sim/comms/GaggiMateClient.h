@@ -133,6 +133,7 @@ class GaggiMateClient {
     void sendScaleFactors(float, float, uint16_t = 10, float = 0.80f, float = 0.80f) {} // no hardware scale in the mock
     void tare();
     void tareHardwareScale();
+    int hardwareScaleTares = 0; // how often the display asked; the console reports it (a grind start asks once)
     void sendLedControl(const LedChannelCommand *channels, size_t count);
 
     void send(const gm::Payload &payload);
