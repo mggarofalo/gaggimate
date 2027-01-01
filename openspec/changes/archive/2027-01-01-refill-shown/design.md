@@ -21,7 +21,9 @@ The loop calls `activateStandby()` once the refill has ended, however it ended (
 
 Brew mode for the few seconds of the refill is the existing path, not a new state: the heater aims at brew temperature, which is below where the boiler is, and the display shows the brew screen, where the notice is.
 
-**The wish is dropped by any other mode change.** `setMode` clears it, so a wake, a swipe or a web request during the wait wins. `requestStandby` sets it after its own `setMode(MODE_BREW)`.
+**The wish is dropped by any request for a mode, changed or not** (corrected after review: the first version dropped it only when the mode changed, and during the wait the mode is already brew, so asking for brew did not cancel it, and from the web UI asking for brew stopped the refill and so brought the standby on). `setMode` clears it on every call. `requestStandby` sets it after its own `setMode(MODE_BREW)`. On today's touch screen opening the menu asks for brew mode, so it cancels the wait too.
+
+**A grind start during a refill is refused before it is announced** (after review). The refill now survives into grind mode, where `activateGrind()` raised `controller:grind:start` and `startProcess` then refused: nothing ground, and a Smart Grind plug was switched on with no end event to switch it off.
 
 **The rule is `StandbyAfterRefill.h`:** whether standby leaves steam first, and the latch (`request`, `cancel`, `due`). Natively tested. `Controller` holds one.
 
@@ -46,7 +48,7 @@ The idle-screen change (`HomeControls`, another branch) redraws the brew page an
 
 ## Risks
 
-- For the length of the refill (5 s by default) after a standby request the heater is on at brew temperature and the pump runs. A request made to stop everything now would be late by that much. The firmware's own emergency paths do not go through it, and the start button stops the refill.
+- For the length of the refill (5 s by default) after a standby request the heater is on at brew temperature and the pump runs. A request made to stop everything now would be late by that much. The firmware's own emergency paths do not go through it. The touch screen cannot stop a refill except by entering steam mode again; the hardware brew switch and the web UI's stop can. The refill's time is held to 30 s (`RefillTime.h`), because the web UI stores whatever is typed and a negative time became a run of about 49 days in `PumpProcess`'s unsigned compare; upstream's menu used to end such a run and no longer does.
 - A refill with the steam valve open sends water out of the wand. That is upstream's behaviour on every exit from steam to brew; this change adds the exits to standby, and the line on the screen.
 - The mode-swipe change also edits `actions.cpp`. The two swaps conflict textually with a rewrite of those actions; the rule to keep is "stop the process before the mode changes".
 - `standbyAfterRefill` is a plain flag written from the UI and web tasks and read in the loop, like `flushPending` beside it.

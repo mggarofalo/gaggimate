@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines what the fork adds to the boiler refill after steaming on a single-boiler machine. Upstream's Boiler Refill plugin runs the pump for a set time when steam mode is left for anything but standby; nothing on the touch screen names the run, standby skips it or cuts it off, and on the touch screen's menu the entry tapped after leaving steam ends it. In the fork the run is marked as a refill, the brew screen says so and says to keep the steam valve closed, standby that someone asks for waits for it (and leaves steam mode through it), and choosing a mode on the touch screen does not end it. Standby the firmware itself orders stays immediate. The rule is in `src/display/core/StandbyAfterRefill.h`; `Controller::requestStandby` applies it and `src/display/ui/default/RefillNotice.cpp` draws the notice.
+Defines what the fork adds to the boiler refill after steaming on a single-boiler machine. Upstream's Boiler Refill plugin runs the pump for a set time when steam mode is left for anything but standby; nothing on the touch screen names the run, standby skips it or cuts it off, and on the touch screen's menu the entry tapped after leaving steam ends it. In the fork the run is marked as a refill, the brew screen says so and says to keep the steam valve closed, standby that someone asks for waits for it (and leaves steam mode through it), and choosing a mode on the touch screen does not end it. Standby the firmware itself orders stays immediate. A refill runs for at most 30 s, and a grind cannot be started while one runs. The rule is in `src/display/core/StandbyAfterRefill.h`; `Controller::requestStandby` applies it and `src/display/ui/default/RefillNotice.cpp` draws the notice.
 
 ## Requirements
 
@@ -44,7 +44,7 @@ The refill before standby SHALL apply to the touch screen's power button, the st
 - **THEN** the refill runs and standby follows, as from the touch screen
 
 ### Requirement: Standby asked for during a refill waits for it
-When standby is asked for while a refill is active, the display SHALL let the refill end and then go to standby. A mode change asked for during the wait SHALL cancel the standby. A refill stopped by hand during the wait SHALL be followed by standby.
+When standby is asked for while a refill is active, the display SHALL let the refill end and then go to standby. Any request for a mode during the wait SHALL cancel the standby, including a request for the mode the machine is already in (brew, while it waits). A refill stopped by hand during the wait SHALL be followed by standby.
 
 #### Scenario: Power button during the refill
 - **WHEN** a refill started 1 s ago and the owner asks for standby
@@ -54,12 +54,16 @@ When standby is asked for while a refill is active, the display SHALL let the re
 - **WHEN** standby waits for a refill and the owner enters steam mode again
 - **THEN** the machine stays in steam mode when the refill would have ended
 
+#### Scenario: Brew asked for during the wait
+- **WHEN** standby waits for a refill and the web UI asks for brew mode, which stops the refill
+- **THEN** the machine stays in brew mode
+
 #### Scenario: Stop, then standby
 - **WHEN** standby waits for a refill and the refill is stopped (a hardware button, the web UI's stop)
 - **THEN** the machine goes to standby at once
 
 ### Requirement: Standby the firmware orders is immediate
-Standby ordered by a controller error, a lost controller link, a firmware update, the start of an autotune, the setup wizard or the start-up mode SHALL take effect at once, ending a refill that runs, as upstream.
+Standby ordered by a controller error, a lost controller link, a firmware update, the start of an autotune, the setup wizard or the start-up mode SHALL take effect at once, without waiting for a refill, as upstream. All of them but the lost link also end the refill; a lost link only sets the mode, as upstream does for every process, and the refill's run ends when its time is up.
 
 #### Scenario: Error during a refill
 - **WHEN** the controller reports an error while a refill runs
@@ -75,3 +79,25 @@ The touch screen's menu, brew, water and grind entries SHALL NOT stop a refill t
 #### Scenario: Steam to water
 - **WHEN** the plugin is on and the owner goes from steam mode to water mode on the touch screen
 - **THEN** the pump runs for the refill time in water mode
+
+### Requirement: A refill runs for at most 30 s
+The display SHALL run a refill for the configured time, held to between 0 and 30 s. A negative time SHALL run no refill. The limit is in `src/display/core/RefillTime.h`.
+
+#### Scenario: Time typed too long
+- **WHEN** the "On steam deactivate" time is set to 60 s and the machine leaves steam mode
+- **THEN** the pump runs for 30 s
+
+#### Scenario: Negative time
+- **WHEN** the time is set to a negative number
+- **THEN** no pump run follows steam mode
+
+### Requirement: A grind cannot be started during a refill
+While a refill runs, a request to start a grind SHALL do nothing: no grind starts and no grind start is announced to plugins. The start SHALL work once the refill has ended.
+
+#### Scenario: Grind start during the refill
+- **WHEN** the owner goes from steam to grind mode and taps start while the refill runs
+- **THEN** nothing grinds and a Smart Grind plug is not switched on
+
+#### Scenario: Grind start after the refill
+- **WHEN** the refill has ended and the owner taps start
+- **THEN** the grind runs
