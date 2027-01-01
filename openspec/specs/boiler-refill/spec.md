@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Defines what the fork adds to the boiler refill after steaming on a single-boiler machine. Upstream's Boiler Refill plugin runs the pump for a set time when steam mode is left for anything but standby; nothing on the touch screen names the run, standby skips it or cuts it off, and on the touch screen's menu the entry tapped after leaving steam ends it. In the fork the run is marked as a refill, the brew and water pages say so and say to keep the steam valve closed, standby that someone asks for waits for it (and leaves steam mode through it), and choosing a mode on the touch screen does not end it. Standby the firmware itself orders stays immediate. A refill runs for at most 30 s, and a grind cannot be started while one runs. The rule is in `src/display/core/StandbyAfterRefill.h`; `Controller::requestStandby` applies it and `src/display/ui/default/RefillNotice.cpp` draws the notice.
+Defines what the fork adds to the boiler refill after steaming on a single-boiler machine. Upstream's Boiler Refill plugin runs the pump for a set time when steam mode is left for anything but standby; nothing on the touch screen names the run, standby skips it or cuts it off, and on the touch screen's menu the entry tapped after leaving steam ends it. In the fork the run is marked as a refill, the brew, water and grind pages say so and say to keep the steam valve closed, standby that someone asks for waits for it (and leaves steam mode through it), and choosing a mode on the touch screen does not end it. Standby the firmware itself orders stays immediate. A refill runs for at most 30 s, and a grind cannot be started while one runs. The rule is in `src/display/core/StandbyAfterRefill.h`; `Controller::requestStandby` applies it and `src/display/ui/default/RefillNotice.cpp` draws the notice.
 
 ## Requirements
 
-### Requirement: The brew and water pages name a refill
-While a pump run started by the Boiler Refill plugin is active, the touch screen's brew page and water page SHALL show "Refilling boiler" and "Keep the steam valve closed" over the middle of the page, in place of what is there (the profile; the water temperature and its two buttons). The notice SHALL go when the run ends. A pump run started in water mode is not a refill and SHALL NOT show it.
+### Requirement: The brew, water and grind pages name a refill
+While a pump run started by the Boiler Refill plugin is active, the touch screen's brew, water and grind pages SHALL show "Refilling boiler" and "Keep the steam valve closed" over the middle of the page, in place of what is there (the profile; the water temperature and its two buttons; the grind target). The notice SHALL go when the run ends. A pump run started in water mode is not a refill and SHALL NOT show it.
 
 #### Scenario: Steam to brew
 - **WHEN** the plugin is on, the machine leaves steam mode for brew mode and the pump runs for the configured time
@@ -16,6 +16,10 @@ While a pump run started by the Boiler Refill plugin is active, the touch screen
 #### Scenario: Steam to water
 - **WHEN** the plugin is on and the owner chooses water straight from steam mode
 - **THEN** the water page shows both lines while the refill runs
+
+#### Scenario: Steam to grind
+- **WHEN** the plugin is on and the owner chooses grind straight from steam mode
+- **THEN** the grind page shows both lines while the refill runs, which is why its start button does nothing
 
 #### Scenario: Hot water
 - **WHEN** the owner starts hot water on the water page
@@ -63,7 +67,7 @@ The refill before standby SHALL apply to the touch screen's power button, the st
 - **THEN** the refill runs and standby follows, as from the touch screen
 
 ### Requirement: Standby asked for during a refill waits for it
-When standby is asked for while a refill is active, the display SHALL let the refill end and then go to standby. Any request for a mode during the wait SHALL cancel the standby, including a request for the mode the machine is already in (brew, while it waits). A refill stopped by hand during the wait SHALL be followed by standby.
+When standby is asked for while a refill is active, the display SHALL let the refill end and then go to standby. Any request for a mode during the wait SHALL cancel the standby, including a request for the mode the machine is already in (brew, while it waits). Opening the touch screen's menu is not a request for a mode: while a refill runs it SHALL only show the menu, and SHALL neither stop the refill nor cancel the standby. A refill stopped by hand during the wait SHALL be followed by standby.
 
 #### Scenario: Power button during the refill
 - **WHEN** a refill started 1 s ago and the owner asks for standby
@@ -72,6 +76,10 @@ When standby is asked for while a refill is active, the display SHALL let the re
 #### Scenario: Changed mind
 - **WHEN** standby waits for a refill and the owner enters steam mode again
 - **THEN** the machine stays in steam mode when the refill would have ended
+
+#### Scenario: Menu opened during the wait
+- **WHEN** standby waits for a refill and the owner opens the menu and taps nothing
+- **THEN** the refill runs on and the machine goes to standby when it ends
 
 #### Scenario: Brew asked for during the wait
 - **WHEN** standby waits for a refill and the web UI asks for brew mode, which stops the refill
