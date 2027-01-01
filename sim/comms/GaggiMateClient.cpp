@@ -7,9 +7,14 @@ GaggiMateClient::GaggiMateClient() {
             _sensorCb(t, t2, p, pf, mf, pr, pp, hp, wp);
         if (_simTripped)
             _simPeak = t > _simPeak ? t : _simPeak;
+        // The mock's heater power is the size of its model's last step, not a duty cycle. The on-fraction is what a
+        // real controller would command for the same rise: full power until the boiler is within half a degree of
+        // the setpoint, and nothing once it is tripped.
+        const float on = !_simTripped && _simSetpoint > 0.0f && t < _simSetpoint - 0.5f ? 1.0f : 0.0f;
+        (void)hp;
         if (_boilerDiagnosticsCb)
             _boilerDiagnosticsCb(_simDiagnostics, _simDiagnostics ? t : 0.0f, _simDiagnostics ? _simSetpoint : 0.0f,
-                                 _simDiagnostics ? hp / 100.0f : 0.0f, _simDiagnostics && _simTripped ? 4 : 0,
+                                 _simDiagnostics ? on : 0.0f, _simDiagnostics && _simTripped ? 4 : 0,
                                  _simDiagnostics && _simTripped ? 1 : 0, _simDiagnostics ? _simPeak : 0.0f);
     };
     _mock.onVolumetric = [this](float v) {

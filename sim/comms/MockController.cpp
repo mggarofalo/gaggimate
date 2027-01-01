@@ -102,8 +102,10 @@ void MockController::update() {
     // First-order approach to the boiler setpoint (or back to ambient when off).
     const float tau = targetTemp > 0.0f ? 12.0f : 90.0f;
     const float dest = targetTemp > 0.0f ? targetTemp : ambient;
-    const float gain = (dest - temperature) * (1.0f - expf(-dt / tau));
-    temperature += gain;
+    // Fork: no faster than a real heater at full power. The display's uncommanded-heat rule allows 2 °C for a second
+    // of commanded heat, and this model followed its setpoint at up to 6 °C a second.
+    const float gain = std::min((dest - temperature) * (1.0f - expf(-dt / tau)), MAX_HEATING_RATE * dt);
+    temperature += rogueHeat ? dt : gain; // fork: a heater nothing commands adds 1 °C a second, like the real one
 
     // The pump is "active" when the display asks for any drive.
     const bool pumpActive = pumpPower > 1.0f || targetPressure > 0.1f || targetFlow > 0.1f;
