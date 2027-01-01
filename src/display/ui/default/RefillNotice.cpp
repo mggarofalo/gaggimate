@@ -8,7 +8,7 @@ namespace {
 // From the centre of the 480 px screen. The panel covers the middle of the page (the brew page's profile name, the
 // water page's temperature and its two buttons) and stays between the side buttons on the rim. The readings above
 // it, the warning icons and the bottom button below it stay visible.
-constexpr lv_coord_t PANEL_WIDTH = 268;
+constexpr lv_coord_t PANEL_WIDTH = 296; // covers the grind page's clock icon at the left
 constexpr lv_coord_t PANEL_HEIGHT = 176;
 constexpr lv_coord_t PANEL_RADIUS = 30;
 constexpr lv_coord_t PANEL_Y = -30;
