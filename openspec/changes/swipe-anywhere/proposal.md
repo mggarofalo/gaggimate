@@ -4,25 +4,27 @@ The owner, after first use of the page swipe on the panel: "tapping feels fine. 
 
 There is no swipe area: the whole page takes a swipe. What makes it miss is how LVGL 8.4 finds a gesture, which the page swipe was built on (`indev_gesture` in `lv_indev.c`), and what else LVGL does with a press meanwhile:
 
-- **Speed.** LVGL adds up the movement of each 30 ms read and starts the sum again on any read that moved under 3 px. So a drag slower than about 100 px/s is never a gesture, however far it goes, and a drag that pauses starts over and needs 50 px more. Two reads that return the same point (a late read, a touch controller that has no new sample yet) count as a pause.
+- **Speed.** LVGL adds up the movement of each read and starts the sum again on any read that moved under 3 px. Reads are due every 30 ms, so a drag slower than about 100 px/s is never a gesture, however far it goes (the simulator reads about every 45 ms, which puts its limit near 65 px/s), and a drag that pauses starts over and needs 50 px more. Two reads that return the same point (a touch controller with no new sample yet) count as a pause.
 - **The long press.** After 0.4 s LVGL sends a long press to the control the finger landed on, whatever the travel. A slow swipe that begins on start opens the flush caution.
 
-Measured on the simulator with the firmware as it is (brew page, swipes left; `before-what-misses.txt` in the worker's evidence):
+Measured on the simulator before this change (brew page, swipes left, six tries each; `before-what-misses.txt` in the worker's evidence):
 
 | Drag | Changed page |
 | --- | --- |
+| 70 px in 0.2 s | 6 of 6 |
 | 120 px in 0.2 s | 6 of 6 |
-| 70 px in 0.2 s | 19 of 20 |
-| 120 px in 0.7 s | 4 of 4 |
-| 120 px in 1.5 s | 0 of 4 |
-| 100 px in 0.2 s with a 0.3 s rest halfway | 0 of 4 |
-| 120 px in 1.5 s beginning on start | 0 of 3, and the flush caution opened each time |
+| 120 px in 0.7 s | 6 of 6 |
+| 120 px in 1.5 s | 5 of 6 |
+| 120 px in 3 s | 0 of 6 |
+| 100 px in 0.2 s with a 0.3 s rest halfway | 0 of 6 |
+| 120 px in 0.2 s beginning on start | 6 of 6 |
+| 120 px in 1.5 s or 3 s beginning on start | 0 of 12, and the flush caution opened each time |
 
-A third weakness of LVGL's recogniser does not apply here: a press on a bare screen is handed to the first control the finger crosses, and the sum starts again. On the brew, steam, water, grind and menu screens every press lands on a container that keeps it (`hit` in the simulator's console shows it), so nothing is handed over. The first version of this proposal blamed it, and a shot that started once on the simulator after a drag that ended on start; that was a press whose first sample LVGL read late, when the finger was already on start, which no rule for telling a swipe can mend. The new log line gives the longest gap between samples, which is how such stalls will show on the panel.
+Where the finger lands is not a cause. LVGL hands a press on a bare screen to the first control the finger crosses and starts its sum again, but on the brew, steam, water, grind and menu screens every press lands on a container that keeps it (`hit` in the simulator's console shows it). What cannot be mended by any rule is a first read that comes late, when the finger has already moved: the press then lands, as far as anything can tell, where the finger is by then. The new log line gives the longest gap between samples, which is how such stalls will show on the panel.
 
 ## What Changes
 
-- The display watches the touch driver's own samples (a wrapper round its read function): where the finger landed, every point since, when it lifted. The travel limit of `touch-guards` is measured on that record, so it no longer depends on which control LVGL holds the press on (no case on today's screens), and a dragged press is ended through LVGL's own wait-for-release.
+- The display watches the touch driver's own samples (a wrapper round its read function): where the finger landed, every point since, when it lifted. The travel limit of `touch-guards` is measured on that record, so it does not depend on which control LVGL holds the press on, and a dragged press is ended through LVGL's own wait-for-release.
 - **Fix:** a press that left the 14 px tap circle before the long-press time raises no long press. A press that stayed in the circle that long is a hold, and is never also a swipe.
 - On a mode page, a drag is a swipe left or right when the finger is first 60 px from where it landed and at least twice as far sideways as up or down. No speed, no time limit, from anywhere on the page, across anything. The control under the finger is not pressed.
 - LVGL's gesture no longer changes page: the fork's branch in `action_on_screen_swipe` goes, and that function is upstream's again.

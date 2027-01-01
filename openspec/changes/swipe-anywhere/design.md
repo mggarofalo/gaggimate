@@ -17,11 +17,13 @@ Two independent design opinions and a synthesis were taken for this change (kept
 **What the wrapper does with the press:**
 
 1. While the press is a drag, it calls `lv_indev_reset_long_press` on every read, so LVGL's long-press time never passes. LVGL's gesture and scroll code read none of the three fields that sets.
-2. On a verdict of left or right it asks `modeSwipe(step)` unless LVGL scrolls something or has already sent its own gesture up or down for this press (then the menu is opening). On a mode page it then calls `lv_indev_wait_release`, whether the page changed or not: LVGL sends nothing more to the control under the finger and PRESS_LOST at lift.
+2. When the drag gets its verdict, or lifts without one, it hands the press to `dragJudged` in `ModeSwipe.cpp`, which owns what a drag means and the log line. On left or right that asks `modeSwipe(step)`, unless LVGL scrolls something with this press. On a mode page it then calls `lv_indev_wait_release`, whether the page changed or not: LVGL sends nothing more to the control under the finger and PRESS_LOST at lift.
 3. Up, down and diagonal are logged and left to LVGL.
 4. At lift after travel it calls `lv_indev_wait_release`, so LVGL sends PRESS_LOST where it would have sent RELEASED and the click. This replaces the reset at RELEASED, and the `feedback_cb` hook goes: one hook, and a scrolled object keeps its throw. Taps never reached the old reset, so "tapping feels fine" does not depend on it. The outcome for a drag is the same on every screen the fork has: no click.
 
-**`modeSwipe` is called from the wrapper directly.** The mode actions ignore their event argument, set the mode at once and leave the screen change to the UI loop, in the task that runs LVGL, as the gesture handler did. `lv_async_call` would add an allocation that can fail; a made-up LVGL gesture event would mean writing LVGL's private `gesture_dir`.
+**No check for LVGL's own swipe up.** The synthesis had the wrapper stand down when LVGL had already sent its gesture up for the same press, in case the menu was opening. It cannot happen: the wrapper sees a sample before LVGL does, so on the same sample the page swipe is first and LVGL then gets nothing; and the menu's screen change is applied by `DefaultUI::loop` before it next lets LVGL read, so on any later sample the screen is no longer a mode page and the rule says so. The check would have needed a second hook or a stale field, for no case.
+
+**`modeSwipe` is called during the read.** The mode actions ignore their event argument, set the mode at once and leave the screen change to the UI loop, in the task that runs LVGL, as the gesture handler did. `lv_async_call` would add an allocation that can fail; a made-up LVGL gesture event would mean writing LVGL's private `gesture_dir`.
 
 **Only one of the two recognisers can change page.** The fork's `else` branch in `action_on_screen_swipe` is deleted, so LVGL's left and right on a mode page lead nowhere.
 

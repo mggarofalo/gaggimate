@@ -20,7 +20,7 @@ A press during which the finger was at any moment more than 14 px from where it 
 - **THEN** it starts, as a tap does
 
 #### Scenario: A drag that ends on a control
-- **WHEN** the owner presses bare screen 70 px to the side of the brew page's start control, slides onto the control and lifts there
+- **WHEN** the owner presses the brew page 70 px to the side of its start control, slides onto the control and lifts there
 - **THEN** no shot starts
 
 ## ADDED Requirements
@@ -37,5 +37,5 @@ A press that left the 14 px tap circle before the long-press time SHALL NOT rais
 - **THEN** the flush caution opens, as `flush-from-confirm` specifies
 
 #### Scenario: A hold, then a slide
-- **WHEN** the owner rests a finger on bare screen on the brew page for 0.6 s and then slides 120 px left
+- **WHEN** the owner rests a finger on the brew page for 0.6 s and then slides 120 px left
 - **THEN** the brew page stays
