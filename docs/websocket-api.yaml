@@ -111,7 +111,14 @@ components:
               description: Human-readable message shown on the display, empty when ready
             c:
               type: integer
-              description: Controller error code (0 = none)
+              description: >-
+                Error code (0 = none). The controller's, or 100 while the display's own uncommanded-heat alarm
+                is up (fork; openspec/specs/uncommanded-heat)
+            d:
+              type: string
+              description: >-
+                What to do about the state shown in `m`, in the display's words; empty when it has nothing to
+                say (fork)
         warn:
           type: array
           description: Machine warnings, one entry per warning type.

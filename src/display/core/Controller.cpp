@@ -61,6 +61,9 @@ float normalizeWeightForDisplay(double measurement) {
 
 void Controller::setup() {
     mode = MODE_STANDBY;
+    // Fork: an uncommanded-heat alarm that was not acknowledged is still up after a restart.
+    uncommandedHeatStored = uncommandedHeatStore.load();
+    uncommandedHeat.restore(uncommandedHeatStored);
 
     // Web assets are served from this partition. LittleFS (not SPIFFS): SPIFFS
     // has no directory tree, so stat()/exists() is O(whole filesystem) and a
@@ -292,6 +295,8 @@ void Controller::setupBluetooth() {
     comms.onConnectionChanged([this](bool connected) {
         if (!connected)
             hardwareSessionReady = false;
+        for (auto &input : switchInputs) // fork: the controller reports changes only
+            input = boiler_report::SwitchInput::Unknown;
         tankLevelKnown = false;
         tofLevelKnown = false;
         steamLevelKnown = false;
@@ -361,6 +366,8 @@ void Controller::setupBluetooth() {
             return;
         }
         ESP_LOGV(LOG_TAG, "Button %d changed to %d", index, pressed);
+        if (index < SWITCH_INPUTS) // fork: kept whatever the button is set to do
+            switchInputs[index] = pressed ? boiler_report::SwitchInput::On : boiler_report::SwitchInput::Off;
         buttons.setConfig(buttonConfig()); // settings may have changed since the last edge
         buttons.onRawState(index, pressed, millis());
     });
@@ -476,6 +483,39 @@ void Controller::onControllerError(int error) {
         pluginManager->trigger(F("controller:error"));
         ESP_LOGE(LOG_TAG, "Received error %d", error);
     }
+}
+
+// Fork: the display's own error. The same as the controller's, but nothing on the controller is latched: it is the
+// display that stops commanding heat (updateControl).
+void Controller::onUncommandedHeat() {
+    ESP_LOGE(LOG_TAG, "The boiler is heating although the heater is commanded off: no heating until acknowledged");
+    deactivate();
+    setMode(MODE_STANDBY);
+    pluginManager->trigger(F("controller:error"));
+}
+
+uncommanded_heat::Ack Controller::acknowledgeUncommandedHeat() {
+    const uncommanded_heat::Ack result = uncommandedHeat.acknowledge(millis());
+    if (result == uncommanded_heat::Ack::Cleared)
+        ESP_LOGW(LOG_TAG, "The uncommanded-heat alarm was acknowledged");
+    return result;
+}
+
+// The alarm is raised on the comms task and acknowledged on the UI or a web task; storage follows it from here, the
+// loop task, and a write that failed is tried again.
+void Controller::storeUncommandedHeat() {
+    static constexpr unsigned long RETRY_MS = 5000;
+    const bool latched = uncommandedHeat.latched();
+    if (latched == uncommandedHeatStored || static_cast<long>(millis() - uncommandedHeatSaveAt) < 0)
+        return;
+    if (uncommandedHeatStore.save(latched))
+        uncommandedHeatStored = latched;
+    else
+        uncommandedHeatSaveAt = millis() + RETRY_MS;
+}
+
+boiler_fault::Fault Controller::getBoilerFault() const {
+    return boiler_fault::describe(error == ERROR_CODE_RUNAWAY, tripReason, uncommandedHeat.latched());
 }
 
 void Controller::onIncompatibleController(const String &infoJson) {
@@ -630,6 +670,7 @@ void Controller::loop() {
     }
 
     warnings.loop();
+    storeUncommandedHeat(); // fork
     pluginManager->loop();
     buttons.loop(millis()); // deferred combo presses + long-press timing
 
@@ -831,7 +872,9 @@ String Controller::getSystemStateMessage() const {
     }
 }
 
-boiler_fault::Fault Controller::getBoilerFault() const { return boiler_fault::describe(error == ERROR_CODE_RUNAWAY); }
+String Controller::getSystemStateDetail() const {
+    return getSystemState() == SYSTEM_ERROR ? getBoilerFault().text.detail : "";
+}
 
 bool Controller::isVolumetricAvailable() const {
 #ifdef NIGHTLY_BUILD
@@ -1119,7 +1162,10 @@ void Controller::updateControl() {
     Process *proc = currentProcess.get();
     bool active = isActiveLocked();
 
-    const float targetTemp = temperature_limits::boilerSetpoint(getTargetTemp(), settings.getTemperatureOffset());
+    // Fork: no heat is commanded while the uncommanded-heat alarm is up, whatever the mode says.
+    const bool heatRefused = uncommandedHeat.latched();
+    const float targetTemp =
+        heatRefused ? 0.0f : temperature_limits::boilerSetpoint(getTargetTemp(), settings.getTemperatureOffset());
 
     bool altRelayActive = false;
     if (active && proc->isAltRelayActive()) {
@@ -1179,7 +1225,7 @@ void Controller::updateControl() {
         batch[count++] = comms.buildBoilerControl(boiler.index, boiler.mode, boiler.setpoint);
 
     if (systemInfo.capabilities.dualBoiler) {
-        float targetSteamTemp = getTargetSteamTemp();
+        float targetSteamTemp = heatRefused ? 0.0f : getTargetSteamTemp();
         BoilerCommand boiler2;
         boiler2.index = 1;
         boiler2.setpoint = targetSteamTemp;
@@ -1244,6 +1290,7 @@ void Controller::updateControl() {
     lastPump = pump;
     lastRelay = relay;
     lastAlt = altRelayActive;
+    brewValveCommandedOpen = relay.open; // fork: for the flight record
 }
 
 void Controller::activate(bool ignoreWarnings) {
@@ -1462,6 +1509,8 @@ bool Controller::isBrewActive() const {
 int Controller::getMode() const { return mode; }
 
 void Controller::setMode(int newMode) {
+    if (uncommandedHeat.latched()) // fork: nothing but standby until the alarm is acknowledged
+        newMode = MODE_STANDBY;
     if (systemInfo.capabilities.dualBoiler && (newMode == MODE_STEAM || newMode == MODE_WATER))
         newMode = MODE_BREW;
     if (newMode == MODE_STANDBY) {

@@ -493,7 +493,8 @@ void WebSocketHandler::publishState(unsigned long now) {
     JsonObject sys = doc["sys"].to<JsonObject>();
     sys["s"] = systemStateKey(controller->getSystemState());
     sys["m"] = controller->getSystemStateMessage();
-    sys["c"] = controller->getError();
+    sys["c"] = controller->getSystemErrorCode();   // fork: 100 is the display's own uncommanded-heat alarm
+    sys["d"] = controller->getSystemStateDetail(); // fork: what to do about it; empty when there is nothing to say
     const bool bleConnected = BLEScales.isConnected();
     doc["bc"] = bleConnected;
     // Scale battery: null when disconnected or the driver reports the UNKNOWN sentinel, so merging clients clear it.
