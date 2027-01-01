@@ -292,9 +292,10 @@ inline void describe(const Shot &shot, View view, Face &face) {
         if (k == hand || k == hand + 1)
             slot.flags |= SLOT_HAND;
         if (dial && behind) {
-            // The slots ahead of the wipe are still drawn to the scale's top before it grew.
-            const int top =
-                hand > 0 && static_cast<uint32_t>(k) * 1000u > wipe * static_cast<uint32_t>(hand) ? shot.topBefore() : shot.top();
+            // While the wipe runs, the slots ahead of it are still drawn to the scale's top before it grew.
+            const bool wiped =
+                wipe >= 1000 || hand <= 0 || static_cast<uint32_t>(k) * 1000u <= wipe * static_cast<uint32_t>(hand);
+            const int top = wiped ? shot.top() : shot.topBefore();
             // A slot between two samples takes a value on the straight line between them.
             const float at = middle / SAMPLE_MS - 0.5f;
             int before = static_cast<int>(at < 0.0f ? 0.0f : at);

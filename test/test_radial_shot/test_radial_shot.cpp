@@ -447,6 +447,49 @@ void test_the_picture_stops_at_ten_minutes_and_the_numbers_go_on() {
     TEST_ASSERT_TRUE(face.slots[RING_SLOTS - 1].flags & SLOT_HAND);
 }
 
+void test_past_ten_minutes_the_temperature_and_the_averages_go_on() {
+    shot.start(nineBar(28.0f));
+    for (uint32_t ms = 0; ms <= 601000; ms += 250)
+        shot.record(ms, reading(9.0f, 2.0f));
+    TEST_ASSERT_TRUE(readout().temperatureTone == Tone::TempInRange);
+    Reading cold = reading(9.0f, 8.0f);
+    cold.temperature = 85.4f;
+    for (uint32_t ms = 601250; ms <= 1202000; ms += 250)
+        shot.record(ms, cold);
+    TEST_ASSERT_EQUAL(MAX_SAMPLES, shot.samples());
+    TEST_ASSERT_EQUAL_STRING("85", readout().temperature);
+    TEST_ASSERT_TRUE(readout().temperatureTone == Tone::TempLow);
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 5.0f, shot.averageFlow()); // half the shot at 2 ml/s, half at 8
+    shot.finish(1202000, Exit::Stopped);
+    TEST_ASSERT_EQUAL_STRING("85", readout().temperature);
+    TEST_ASSERT_EQUAL_STRING("\xC2\xB0"
+                             "C lowest",
+                             readout().temperatureUnit);
+}
+
+void test_a_scale_that_grows_near_ten_minutes_is_said_for_two_seconds() {
+    const Reading steady = reading(2.6f, 2.5f, Controlled::Flow, 2.5f);
+    const Reading tighter = reading(6.8f, 2.5f, Controlled::Flow, 2.5f);
+    shot.start(plan({phase(45, Controlled::Flow, 2.5f)})); // top 4
+    for (uint32_t ms = 0; ms <= 599000; ms += 250)
+        shot.record(ms, steady);
+    shot.record(599250, tighter); // the picture stops at 600 s; the clock does not
+    TEST_ASSERT_EQUAL(8, shot.top());
+    TEST_ASSERT_TRUE(shot.scaleSaid());
+    for (uint32_t ms = 599500; ms <= 601000; ms += 250)
+        shot.record(ms, tighter);
+    TEST_ASSERT_TRUE(shot.scaleSaid());
+    TEST_ASSERT_EQUAL_UINT32(1000, shot.wipePermille());
+    shot.record(601250, tighter);
+    TEST_ASSERT_FALSE(shot.scaleSaid());
+    TEST_ASSERT_EQUAL_STRING("", readout().note);
+    shot.record(700000, reading(13.0f, 2.5f, Controlled::Flow, 2.5f)); // past it growth is said too: the bands change
+    TEST_ASSERT_EQUAL(16, shot.top());
+    TEST_ASSERT_TRUE(shot.scaleSaid());
+    shot.record(702000, tighter);
+    TEST_ASSERT_FALSE(shot.scaleSaid());
+}
+
 void test_nothing_is_recorded_after_the_finish() {
     shot.start(nineBar());
     hold(0, 5000, reading(9.0f, 2.0f));
@@ -1277,6 +1320,17 @@ void test_after_a_rescale_the_trace_is_drawn_to_the_new_top() {
     TEST_ASSERT_EQUAL_UINT16(detail::radiusQ(FLOW_BASE, FLOW_TOP, 2.5f, 8), face.slots[350].flow.target); // the plan too
 }
 
+void test_the_rings_last_slot_is_on_the_new_scale_too() {
+    shot.start(nineBar(28.0f)); // top 12
+    hold(0, 10000, reading(9.0f, 2.0f));
+    hold(10250, 28750, reading(13.0f, 2.0f)); // top 16, long ago; the ring grows only past 29 s
+    TEST_ASSERT_EQUAL_UINT32(28000, shot.spanMs());
+    describe(shot, View::Dial, face);
+    const uint16_t want = detail::radiusQ(PRESSURE_BASE, PRESSURE_TOP, 13.0f, 16);
+    for (int k = 390; k < RING_SLOTS; k++)
+        TEST_ASSERT_EQUAL_UINT16(want, face.slots[k].pressure.reading);
+}
+
 void test_the_wipe_redraws_from_the_rings_start_to_the_hand() {
     shot.start(plan({phase(45, Controlled::Flow, 2.5f)}));
     hold(0, 30000, reading(2.0f, 2.5f, Controlled::Flow, 2.5f));
@@ -1687,6 +1741,8 @@ int main(int, char **) {
     RUN_TEST(test_a_late_pass_fills_the_samples_it_missed);
     RUN_TEST(test_a_sample_is_the_latest_reading_of_its_quarter_second);
     RUN_TEST(test_the_picture_stops_at_ten_minutes_and_the_numbers_go_on);
+    RUN_TEST(test_past_ten_minutes_the_temperature_and_the_averages_go_on);
+    RUN_TEST(test_a_scale_that_grows_near_ten_minutes_is_said_for_two_seconds);
     RUN_TEST(test_nothing_is_recorded_after_the_finish);
     RUN_TEST(test_a_new_shot_keeps_nothing_of_the_last);
     RUN_TEST(test_later_phases_follow_the_real_start_of_the_current_one);
@@ -1745,6 +1801,7 @@ int main(int, char **) {
     RUN_TEST(test_a_phase_that_ends_early_moves_the_next_ones_dashes_and_line);
     RUN_TEST(test_a_planned_phase_start_goes_when_the_shot_ends_before_it);
     RUN_TEST(test_after_a_rescale_the_trace_is_drawn_to_the_new_top);
+    RUN_TEST(test_the_rings_last_slot_is_on_the_new_scale_too);
     RUN_TEST(test_the_wipe_redraws_from_the_rings_start_to_the_hand);
     RUN_TEST(test_the_centre_fills_to_the_weight);
     RUN_TEST(test_the_centre_is_empty_without_a_scale_or_a_weight_target);
