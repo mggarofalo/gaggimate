@@ -28,8 +28,10 @@
 //   lag + COAST_S seconds, and it got there as a ramp: half-way back it was in between.
 //
 // A heater does not move the reading by more than DEGREES_PER_ON_SECOND in a second either (1.1 to 1.3 °C at full
-// power), so what a second rose beyond that is a step of the sensor and is taken off the rise first. The ramp test
-// alone passes a reading that stepped up twice.
+// power), so what a second rose beyond that, above the highest level the reading had reached, is a step of the
+// sensor and is taken off the rise first. The ramp test alone passes a reading that stepped up twice. This removes
+// what a raw sample does, a step within one report: a rise spread over two seconds, or four steps and more, is still
+// a finding.
 //
 // The rule is asked at two lags. The short one finds a heater at full power soonest; the long one finds a heater at
 // part power (a relay half shorted), which the short one never does. A second the display knows nothing about (no
@@ -51,6 +53,7 @@ constexpr size_t COAST_S = 20;                // heat commanded this long before
 constexpr float DEGREES_PER_ON_SECOND = 2.0f; // most the reading rises in, and for, a second of full power
 constexpr float MIN_EXCESS = 8.0f;            // °C of rise the commanded heat does not explain
 constexpr float MIN_RAMP = 2.0f;              // °C between the old readings, the half-way ones and now
+constexpr float LEVEL_NOISE = 1.0f;           // °C: a reading this little below a level is at it (the sensor's wobble)
 constexpr size_t REST_LAG = 1;                // at rest is judged at LAGS[REST_LAG]
 constexpr float REST_RISE = 1.0f;             // °C: at most this much rise is "at rest"
 constexpr uint32_t REST_S = 120;              // judged seconds at rest before the alarm can be acknowledged
@@ -205,22 +208,36 @@ class Detector {
     static constexpr size_t RING = HISTORY_S + 1; // the whole seconds and the one the newest report is in
     static_assert(LAGS[LAG_COUNT - 1] + COAST_S <= HISTORY_S && LAGS[LAG_COUNT - 1] < HISTORY_S, "the ring holds it");
 
-    // What the reading rose faster than a heater moves it, from the newest second with a reading at or before `lag`
-    // up to the last whole second: for each second with a reading, its lowest sample less that of the one before,
-    // beyond DEGREES_PER_ON_SECOND for each second between them. The caller knows there is a reading that far back.
+    // What the reading rose faster than a heater moves it, from `lag` up to the last whole second: for each second
+    // with a reading, what its lowest sample stands above the highest level reached so far, beyond
+    // DEGREES_PER_ON_SECOND for each second since the reading was last at that level. The caller knows there is a
+    // reading that far back.
+    //
+    // A second that reads below the level is not a new level: the level and its age stay, so a sample that reads low
+    // earns nothing when the reading comes back, and the seconds below are allowed for like seconds without a
+    // reading, since a heater could have been heating behind them. Measured from each second to the next, a low
+    // sample every few seconds hid the event of 2027-01-01. A second within LEVEL_NOISE of the level is at it:
+    // without that the sensor's flicker leaves the level one step above where the reading sits, the allowance grows
+    // until a step of the sensor comes, and the step earns nothing.
     float jumpsSince(size_t lag) const {
-        size_t beforeAge = lag;
-        while (beforeAge + 1 < HISTORY_S && !aged(beforeAge).read)
-            beforeAge++;
-        float before = aged(beforeAge).low;
+        size_t levelAge = lag;
+        while (levelAge + 1 < HISTORY_S && !aged(levelAge).read)
+            levelAge++;
+        // The highest of NOW_S seconds, as "now" is the lowest of them: one low sample at the lag is not a level.
+        float level = aged(levelAge).low;
+        for (size_t age = levelAge + 1; age < levelAge + NOW_S && age < HISTORY_S; age++)
+            if (aged(age).read)
+                level = std::max(level, aged(age).low);
         float jumps = 0.0f;
-        for (size_t age = beforeAge; age-- > 0;) {
+        for (size_t age = levelAge; age-- > 0;) {
             const Bin &b = aged(age);
             if (!b.read)
                 continue;
-            jumps += std::max(0.0f, b.low - before - DEGREES_PER_ON_SECOND * static_cast<float>(beforeAge - age));
-            before = b.low;
-            beforeAge = age;
+            jumps += std::max(0.0f, b.low - level - DEGREES_PER_ON_SECOND * static_cast<float>(levelAge - age));
+            if (b.low >= level - LEVEL_NOISE) {
+                level = std::max(level, b.low);
+                levelAge = age;
+            }
         }
         return jumps;
     }

@@ -171,8 +171,9 @@ void test_the_coast_after_24_s_of_steam_is_not_found() { assertNormal("steam-24-
 void test_a_thermocouple_being_handled_is_not_found() { assertNormal("thermocouple-handling.csv", 3.0f); }
 void test_three_shots_are_not_found() { assertNormal("three-shots.csv", 2.0f); }
 void test_brew_temperature_held_is_not_found() { assertNormal("brew-held-20-min.csv", 2.0f); }
-// The sensor stepping 1.5 °C twice within a minute in standby: 2.75 °C before jumps were taken off, 1 °C since.
-void test_the_sensor_stepping_in_standby_is_not_found() { assertNormal("standby-sensor-steps.csv", 1.5f); }
+// The nearest the normal data come: 2.75 °C, a third of the threshold, and not a ramp. Its steps are of 1.5 °C, less
+// than a heater makes in a second, so nothing is taken off for them.
+void test_the_sensor_stepping_in_standby_is_not_found() { assertNormal("standby-sensor-steps.csv", 3.0f); }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Synthetic boilers: what was never recorded
@@ -333,6 +334,110 @@ void test_a_jump_across_seconds_without_a_reading_is_allowed_their_rise() {
     TEST_ASSERT_TRUE(seen.known);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 16.0f, seen.rise);
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 2.0f, seen.jumps);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Samples that read low
+
+// The reports with the first sample of every `everyS`-th second reading `depth` lower: the sensor's own fault, of
+// which the machine's records hold 2 in 323 s of standby (3.0 °C) and 14 in 451 s of handling (up to 7.8 °C).
+static std::vector<Report> withLowSamples(std::vector<Report> reports, float depth, uint32_t everyS) {
+    uint32_t lastSecond = 0;
+    for (Report &r : reports) {
+        const uint32_t second = r.ms / 1000;
+        if (second % everyS == 0 && second != lastSecond) {
+            r.diagnostics.rawTemperature -= depth;
+            lastSecond = second;
+        }
+    }
+    return reports;
+}
+
+void test_record_10_is_found_as_soon_with_samples_that_read_low() {
+    // A second review's table. Jumps were first measured from each second's lowest sample to the next second's, so a
+    // low sample earned the whole way back as a "jump" and the event went unseen: with 2.8 °C every 5 s there was no
+    // finding at all. The rule before jumps were taken off found every case here 7.6 to 10.6 s after the trip.
+    const replay::Run run = replay::flightRecord("flight-record-10.csv");
+    for (float depth : {2.8f, 3.0f, 5.0f, 7.8f}) {
+        for (uint32_t every : {5u, 10u, 20u}) {
+            const Found found = replayed(withLowSamples(run.reports, depth, every), run.tripMs);
+            char what[64];
+            snprintf(what, sizeof(what), "%.1f C low every %u s", static_cast<double>(depth), static_cast<unsigned>(every));
+            TEST_ASSERT_TRUE_MESSAGE(found.heating, what);
+            const float afterTrip = static_cast<float>(static_cast<int32_t>(found.firstMs - run.tripMs)) / 1000.0f;
+            TEST_ASSERT_TRUE_MESSAGE(afterTrip >= 6.0f && afterTrip <= 11.0f, what);
+        }
+    }
+}
+
+void test_a_ramp_is_found_as_soon_with_samples_that_read_low() {
+    // 1.2 °C/s from rest with nothing commanded: 15 s without low samples. With 5 °C every 5 s it took 44 s, and
+    // with 10 °C every 5 s or 15 °C every 10 s it was never found.
+    const std::vector<Report> clean = boiler(1000000, 400, ramp(40, 150, 1.2f), off);
+    const std::pair<float, uint32_t> cases[] = {{3, 5}, {5, 5}, {5, 10}, {10, 5}, {10, 10}, {15, 10}, {30, 20}};
+    for (const auto &c : cases) {
+        const Found found = replayed(withLowSamples(clean, c.first, c.second));
+        char what[64];
+        snprintf(what, sizeof(what), "%.0f C low every %u s", static_cast<double>(c.first), static_cast<unsigned>(c.second));
+        TEST_ASSERT_TRUE_MESSAGE(found.heating, what);
+        TEST_ASSERT_TRUE_MESSAGE(secondsAfter(found.firstMs, 1000000, 150) <= 20.0f, what);
+    }
+}
+
+void test_a_low_sample_earns_nothing_on_the_way_back() {
+    // At rest, one sample 6 °C low: wherever it sits in the history, lag included, nothing is a jump.
+    Detector detector;
+    const auto raw = [](float t) { return t >= 150.0f && t < 150.25f ? 34.0f : 40.0f; };
+    for (const Report &r : boiler(1000000, 300, raw, off)) {
+        if (!detector.add(r))
+            continue;
+        for (const uncommanded_heat::Rise &rise : detector.evidence().lags)
+            TEST_ASSERT_EQUAL_FLOAT(0.0f, rise.jumps);
+    }
+}
+
+void test_a_reading_that_fell_and_came_back_has_not_jumped() {
+    // Cold water at the sensor during a flush: 12 °C down for 8 s and back within a second. Back at the level it
+    // had, it has not risen at all.
+    const auto raw = [](float t) { return t >= 150.0f && t < 158.0f ? 88.0f : 100.0f; };
+    Detector detector;
+    float largest = 0.0f;
+    for (const Report &r : boiler(1000000, 150 + 19, raw, off)) { // while the level it fell from is still in the lag
+        if (!detector.add(r))
+            continue;
+        largest = std::max(largest, detector.evidence().lags[0].jumps);
+    }
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, largest);
+}
+
+// Each sample up to `steps` steps of the sensor's converter (0.25 °C) above or below `raw`.
+static std::vector<Report> flickering(std::vector<Report> reports, int steps, uint32_t seed) {
+    uint32_t state = seed * 2654435761u + 1u;
+    for (Report &r : reports) {
+        state = state * 1664525u + 1013904223u;
+        const int offset = static_cast<int>((state >> 16) % static_cast<uint32_t>(2 * steps + 1)) - steps;
+        r.diagnostics.rawTemperature += 0.25f * static_cast<float>(offset);
+    }
+    return reports;
+}
+
+void test_steps_of_a_sensor_that_flickers_are_not_found() {
+    // A level that only moved up when the reading was at or above it is rarely reached again exactly by a sensor
+    // that flickers, so the allowance grew until the step came and the step earned nothing: two steps were found
+    // again in a fifth of these runs. A second within LEVEL_NOISE of the level is at it.
+    const std::pair<float, float> sizes[] = {{2, 6}, {4, 4}, {5, 5}, {6, 6}};
+    for (int flicker : {1, 2}) {
+        for (const auto &size : sizes) {
+            for (float apart : {5.0f, 8.0f, 12.0f, 20.0f, 30.0f, 40.0f}) {
+                for (uint32_t seed = 1; seed <= 10; seed++) {
+                    const std::vector<Report> clean = boiler(1000000, 300, steps({{0, size.first}, {apart, size.second}}), off);
+                    const Found found = replayed(flickering(clean, flicker, seed));
+                    TEST_ASSERT_FALSE(found.heating);
+                    TEST_ASSERT_TRUE(found.largest <= 6.0f);
+                }
+            }
+        }
+    }
 }
 
 void test_the_verdict_does_not_depend_on_the_report_rate() {
@@ -950,6 +1055,11 @@ int main(int, char **) {
     RUN_TEST(test_three_shots_are_not_found);
     RUN_TEST(test_brew_temperature_held_is_not_found);
     RUN_TEST(test_the_sensor_stepping_in_standby_is_not_found);
+    RUN_TEST(test_record_10_is_found_as_soon_with_samples_that_read_low);
+    RUN_TEST(test_a_ramp_is_found_as_soon_with_samples_that_read_low);
+    RUN_TEST(test_a_low_sample_earns_nothing_on_the_way_back);
+    RUN_TEST(test_a_reading_that_fell_and_came_back_has_not_jumped);
+    RUN_TEST(test_steps_of_a_sensor_that_flickers_are_not_found);
     RUN_TEST(test_the_heater_on_in_standby_is_found_within_twenty_seconds);
     RUN_TEST(test_the_heater_on_while_holding_brew_temperature_is_found_within_twenty_five_seconds);
     RUN_TEST(test_a_boiler_that_was_cooling_is_found_later);
