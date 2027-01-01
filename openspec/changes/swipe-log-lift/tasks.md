@@ -9,4 +9,4 @@
 
 ## 3. Checks
 
-- [ ] 3.1 The checks in FORK.md under "CI"; `openspec validate swipe-log-lift --strict`
+- [x] 3.1 The checks in FORK.md under "CI"; `openspec validate swipe-log-lift --strict`
