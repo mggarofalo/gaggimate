@@ -7,11 +7,15 @@
 
 #include <unity.h>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <string>
+#include <vector>
 
 #include "display/core/BoilerFault.h"
 #include "display/core/UncommandedHeat.h"
