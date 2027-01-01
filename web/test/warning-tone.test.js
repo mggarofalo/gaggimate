@@ -5,7 +5,6 @@ import {
   WARNING_KIND,
   WARNING_LEVEL,
   WARNING_TONE,
-  warningAsks,
   warningTone,
   warningToneClass,
 } from '../src/utils/warningTone.js';
@@ -31,11 +30,10 @@ test('a reminder is never drawn as a fault, whatever its level', () => {
   assert.equal(warningTone({ kind: REMINDER, level: ERROR }), WARNING_TONE.REMINDER);
 });
 
-test('what is not active is hidden and asks nothing', () => {
+test('what is not active is hidden', () => {
   for (const kind of [CONDITION, REMINDER]) {
     for (const level of [IGNORE, WARN, ERROR]) {
       assert.equal(warningTone({ kind, level, active: false }), WARNING_TONE.HIDDEN);
-      assert.equal(warningAsks({ kind, level, active: false }), false);
     }
   }
 });
@@ -44,15 +42,6 @@ test('a level that is none of the three hides', () => {
   for (const level of [-1, 3, 255, undefined, '2']) {
     assert.equal(warningTone({ kind: CONDITION, level }), WARNING_TONE.HIDDEN);
     assert.equal(warningTone({ kind: REMINDER, level }), WARNING_TONE.HIDDEN);
-    assert.equal(warningAsks({ level }), false);
-  }
-});
-
-test('the top level asks, for a condition and for a reminder alike', () => {
-  for (const kind of [CONDITION, REMINDER]) {
-    assert.equal(warningAsks({ kind, level: IGNORE }), false);
-    assert.equal(warningAsks({ kind, level: WARN }), false);
-    assert.equal(warningAsks({ kind, level: ERROR }), true);
   }
 });
 
