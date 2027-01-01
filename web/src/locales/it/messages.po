@@ -892,6 +892,10 @@ msgstr "Chiudi visualizzazione completa"
 msgid "Close library"
 msgstr "Chiudi libreria"
 
+#: src/utils/warnings.js
+msgid "Close the steam valve"
+msgstr ""
+
 #: src/pages/ProfileEdit/ExtendedPhase.jsx
 #: src/pages/ProfileEdit/StandardProfileForm.jsx
 msgctxt "valve state"
