@@ -4,15 +4,18 @@
 Starts the simulator with a fresh data folder and its console (sim/README.md), drags a simulated finger across the
 real screens and reads the mode and the screen back (`modes`). Checks the pages in both directions and that a swipe stops at each end with a grinder
 configured, that no swipe reaches Grind once "Alt Relay / SSR2 Function" is None, that a swipe from the grind screen
-then leads to brew, that a drag starting on the start button changes mode without starting anything, that a swipe
-on standby does nothing (it is not a tap), that one does nothing on the menu, while water runs, over the brew page's
-warning confirmation and during a shot, that swipe up still opens the menu, and that opening it keeps the
-mode unless something runs (openspec/specs/menu-open).
+then leads to brew, that a drag starting on the start button changes mode without starting anything, that a 70 px
+swipe changes page wherever it begins (each button, the tick ring, the title, a page icon, bare screen) and presses
+nothing, that a slow one and one with a rest on the way do too, that a short, a diagonal and a held drag change
+nothing, that a swipe on standby does nothing (it is not a tap), that one does nothing on the menu, while water runs,
+over the brew page's warning confirmation or flush caution and during a shot, that swipe up still opens the menu, and
+that opening it keeps the mode unless something runs (openspec/specs/menu-open). After each drag it reads what the
+display made of it (`touch`, the `Swipe` log line) and at the end that the log has one line for each.
 
     pio run -e display-sim
     scripts/mode_swipe_simtest.py [--port 8096] [--shots DIR]
 
-Python standard library only. Takes about a minute. Exits 0 when every check passes. The order itself is covered
+Python standard library only. Takes about two minutes. Exits 0 when every check passes. The order itself is covered
 case by case in test/test_mode_menu. The simulator's mock machine is single-boiler. Set SDL_VIDEODRIVER=dummy to run it without a window.
 """
 
@@ -47,6 +50,19 @@ def modes(device):
 def swipe(device, stroke):
     device.console("swipe " + stroke)
     return modes(device)
+
+
+def touch(device):
+    """The last press that travelled beyond a tap, as the display's log line had it."""
+    return json.loads(device.console("touch"))
+
+
+def made(device, stroke, verdict, what):
+    """Drags, and returns the modes and whether the display made `verdict` and `what` of this drag (and the report)."""
+    before = touch(device)["count"]
+    state = swipe(device, stroke)
+    report = touch(device)
+    return state, report["count"] == before + 1 and report["verdict"] == verdict and report["made"] == what, report
 
 
 def walk(device, stroke, expected, what):
@@ -86,9 +102,9 @@ def main():
         section("Standby")
         state = modes(device)
         check(state["screen"] == STANDBY and state["mode"] == MODE_STANDBY, "starts in standby", json.dumps(state))
-        state = swipe(device, LEFT)
-        check(state["screen"] == STANDBY and state["mode"] == MODE_STANDBY,
-              "a swipe left is not a tap and leaves standby alone", json.dumps(state))
+        state, said, report = made(device, LEFT, "left", "not a mode page, left to LVGL")
+        check(state["screen"] == STANDBY and state["mode"] == MODE_STANDBY and said,
+              "a swipe left is not a tap and leaves standby alone", f"{state} {report}")
         device.console("tap " + WAKE)
         device.console("wait 1500")
         state = modes(device)
@@ -100,7 +116,9 @@ def main():
         shot("2-brew")
         walk(device, LEFT, [STEAM], "swipe left")
         shot("3-steam")
-        walk(device, LEFT, [STEAM], "at the right-hand end, swipe left stays on")
+        state, said, report = made(device, LEFT, "left", "no page further")
+        check(state["screen"] == STEAM and state["mode"] == MODE_STEAM and said,
+              "at the right-hand end, swipe left stays on: steam", f"{state} {report}")
         walk(device, RIGHT, [BREW, WATER], "swipe right")
         shot("1-water")
         walk(device, RIGHT, [GRIND], "swipe right")
@@ -125,13 +143,71 @@ def main():
         state = swipe(device, LEFT_FROM_START)
         check(state["screen"] == BREW and not state["active"], "changes mode and starts nothing", json.dumps(state))
 
+        section("Wherever the finger lands: 70 px left in a fifth of a second")
+        home = json.loads(device.console("home"))
+        icon = home["pageIconAt"][home["pageIcons"].index(MODE_STEAM)]
+        starts = [("the standby button", home["standby"]["x"], home["standby"]["y"]),
+                  ("the profile button", home["profile"]["x"], home["profile"]["y"]),
+                  ("the adjust button", home["adjust"]["x"], home["adjust"]["y"]),
+                  ("the start button", 240, 372),
+                  ("the tick ring", 446, 280),
+                  ("the page's title", 240, 100),
+                  ("a page icon", icon[0], icon[1]),
+                  ("the menu hint at the bottom", 240, 455),
+                  ("the temperature", 240, 240),
+                  ("the readouts at the top", 240, 40)]
+        for name, x, y in starts:
+            device.console("wait 800")  # so that a tap on what is under the finger would count
+            state, said, report = made(device, f"{x} {y} {x - 70} {y}", "left", "steam page shown")
+            ui = device.ui()
+            check(state["screen"] == STEAM and state["mode"] == MODE_STEAM and not state["active"] and said
+                  and ui["flushPrompt"] == 0, f"from {name}: the steam page, and nothing else", f"{state} {report}")
+            device.console("wait 800")
+            state, said, report = made(device, f"{x - 70} {y} {x} {y}", "right", "brew page shown")
+            check(state["screen"] == BREW and state["mode"] == MODE_BREW and not state["active"] and said,
+                  f"and back to {name}: the brew page", f"{state} {report}")
+
+        section("However slowly")
+        for stroke, name in (("340 200 220 200 1500", "120 px in 1.5 s"), ("340 200 220 200 3000", "120 px in 3 s"),
+                             ("340 200 260 200 200 300", "40 px, a rest of 0.3 s, 40 px further"),
+                             ("240 372 120 372 1500", "120 px in 1.5 s beginning on start"),
+                             ("240 372 120 372 3000", "120 px in 3 s beginning on start")):
+            device.console("wait 800")
+            state, said, report = made(device, stroke, "left", "steam page shown")
+            ui = device.ui()
+            check(state["screen"] == STEAM and not state["active"] and said and ui["flushPrompt"] == 0,
+                  f"{name}: the steam page", f"{state} {report} {ui}")
+            walk(device, RIGHT, [BREW], "and back")
+
+        section("No swipe")
+        device.console("wait 800")
+        for stroke, name, verdict, what in (
+                ("340 200 300 200", "40 px left", "none", "short, no swipe"),
+                ("340 200 270 250", "70 px left and 50 px down", "diagonal", "left to LVGL"),
+                ("340 200 220 200 200 0 600", "a finger that rests 0.6 s before it goes", "none", "held first, no swipe"),
+                ("240 240 240 320", "80 px down", "down", "left to LVGL")):
+            state, said, report = made(device, stroke, verdict, what)
+            check(state["screen"] == BREW and state["mode"] == MODE_BREW and not state["active"] and said,
+                  f"{name} changes nothing", f"{state} {report}")
+        state, said, report = made(device, "240 372 120 372 200 0 700", "none", "held first, no swipe")
+        ui = device.ui()
+        check(state["screen"] == BREW and ui["flushPrompt"] == 1 and said,
+              "a hold on start that then slides away opens the flush caution and changes no page", f"{state} {report} {ui}")
+        state, said, report = made(device, LEFT, "left", "ignored, the page asks a question")
+        ui = device.ui()
+        check(state["screen"] == BREW and state["mode"] == MODE_BREW and ui["flushPrompt"] == 1 and said,
+              "a swipe left leaves the flush caution alone", f"{state} {report} {ui}")
+        device.console("tap 165 370")  # the caution's back (FlushPrompt.cpp)
+        device.console("wait 800")
+        check(device.ui()["flushPrompt"] == 0, "its back closes it")
+
         section("Swipe up and the menu")
-        state = swipe(device, UP)
-        check(state["screen"] == MENU, "swipe up opens the menu", json.dumps(state))
+        state, said, report = made(device, UP, "up", "left to LVGL")
+        check(state["screen"] == MENU and said, "swipe up opens the menu", f"{state} {report}")
         shot("4-menu-without-grind")
-        state = swipe(device, MENU_LEFT)
-        check(state["screen"] == MENU and state["mode"] == MODE_BREW, "a swipe left leaves the menu alone",
-              json.dumps(state))
+        state, said, report = made(device, MENU_LEFT, "left", "not a mode page, left to LVGL")
+        check(state["screen"] == MENU and state["mode"] == MODE_BREW and said, "a swipe left leaves the menu alone",
+              f"{state} {report}")
         state = swipe(device, MENU_DOWN)
         check(state["screen"] == MENU, "a swipe down leaves the menu alone", json.dumps(state))
 
@@ -176,9 +252,12 @@ def main():
         state = modes(device)
         check(state["active"] and state["screen"] == WATER, "water runs", json.dumps(state))
         for stroke, name in ((LEFT, "left"), (RIGHT, "right")):
-            state = swipe(device, stroke)
-            check(state["active"] and state["screen"] == WATER and state["mode"] == MODE_WATER,
-                  f"a swipe {name} leaves the running water alone", json.dumps(state))
+            state, said, report = made(device, stroke, name, "ignored, something runs")
+            check(state["active"] and state["screen"] == WATER and state["mode"] == MODE_WATER and said,
+                  f"a swipe {name} leaves the running water alone", f"{state} {report}")
+        state, said, report = made(device, "240 372 170 372", "left", "ignored, something runs")
+        check(state["active"] and state["screen"] == WATER and said,
+              "a swipe left that begins on the stop control does not stop it either", f"{state} {report}")
         device.console("tap " + START)
         device.console("wait 500")
         state = modes(device)
@@ -192,16 +271,26 @@ def main():
         check(not state["active"] and state["screen"] == BREW, "start asks for confirmation of a warning",
               json.dumps(state))
         for stroke, name in ((LEFT, "left"), (RIGHT, "right")):
-            state = swipe(device, stroke)
-            check(state["screen"] == BREW and state["mode"] == MODE_BREW,
-                  f"a swipe {name} leaves the confirmation alone", json.dumps(state))
+            state, said, report = made(device, stroke, name, "ignored, the page asks a question")
+            check(state["screen"] == BREW and state["mode"] == MODE_BREW and not state["active"] and said,
+                  f"a swipe {name} leaves the confirmation alone", f"{state} {report}")
         device.console("tap " + START_ANYWAY)  # more than 0.7 s after the confirmation appeared
         device.console("wait 2000")
         state = modes(device)
         check(state["active"] and state["screen"] == STATUS, "a shot runs on the status screen", json.dumps(state))
-        state = swipe(device, LEFT)
-        check(state["active"] and state["screen"] == STATUS and state["mode"] == MODE_BREW,
-              "a swipe left leaves the shot alone", json.dumps(state))
+        state, said, report = made(device, LEFT, "left", "not a mode page, left to LVGL")
+        check(state["active"] and state["screen"] == STATUS and state["mode"] == MODE_BREW and said,
+              "a swipe left leaves the shot alone", f"{state} {report}")
+
+        section("The log")
+        lines = [line for line in device.log().splitlines() if "samples, longest gap" in line]
+        drags = touch(device)["count"]
+        check(len(lines) == drags and drags > 40, f"one line for each of the {drags} drags", f"{len(lines)} lines")
+        for text in ("left: steam page shown (dx -", "right: brew page shown (dx ", "left: no page further (dx -",
+                     "left: ignored, something runs", "right: ignored, the page asks a question",
+                     "none: short, no swipe (dx -40, dy 0, ", "none: held first, no swipe", "diagonal: left to LVGL",
+                     "up: left to LVGL", "left: not a mode page, left to LVGL"):
+            check(any(text in line for line in lines), f"a line says \"{text.split(' (')[0]}\"")
     finally:
         device.stop()
         shutil.rmtree(workdir, ignore_errors=True)
