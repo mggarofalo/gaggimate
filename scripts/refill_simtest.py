@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Checks the boiler refill after steaming (openspec/specs/boiler-refill) against the desktop simulator.
 
-With the Boiler Refill plugin on: leaving steam for brew, water and standby refills; the brew and water pages name
-the refill; standby waits for one that runs; another mode ends the wait; a controller error does not wait; hot water
+With the Boiler Refill plugin on: leaving steam for brew, water and standby refills; the brew, water and grind pages
+name the refill; standby waits for one that runs; another mode ends the wait; a controller error does not wait; hot water
 is not a refill. Then the standby timeout in steam mode, and the plugin off.
 
 The simulator has no boiler: this shows what the display decides and commands, not what the water does.
@@ -172,6 +172,17 @@ def plugin_on(machine):
     check(ui["refill"] == 1 and ui["screen"] == BREW_SCREEN, "no brew starts and the refill runs on", str(ui))
     m.settle()
 
+    section("Opening the menu during the wait does not cancel the standby")
+    m.steam()
+    m.tap("standby")
+    check(m.ui()["standbyFollows"] == 1, "standby waits for the refill")
+    m.tap("menu")
+    ui = m.ui()
+    check(ui["screen"] == MENU_SCREEN and ui["refill"] == 1, "the menu shows and the refill runs on", str(ui))
+    check(ui["standbyFollows"] == 1, "standby still waits", str(ui))
+    check(wait_for(lambda: m.ui()["mode"] == STANDBY, REFILL_S + 3), "and follows the refill", str(m.ui()))
+    m.settle()
+
     section("Another mode during the wait cancels the standby")
     m.steam()
     m.device.console("standby request")
@@ -206,6 +217,8 @@ def plugin_on(machine):
     m.tap("menu", "menu grind")
     ui = m.ui()
     check(ui["mode"] == GRIND and ui["refill"] == 1, "steam to grind starts the refill, in grind mode", str(ui))
+    check(ui["refillNotice"] == 1, "the grind page shows the notice", str(ui))
+    m.shot("refill-on-grind-page")
     tares = ui["scaleTares"]
     m.tap("bottom button")
     ui = m.ui()
