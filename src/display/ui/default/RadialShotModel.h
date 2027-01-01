@@ -226,7 +226,10 @@ class Shot {
         last_ = reading;
         const uint32_t slot = nowMs_ / SAMPLE_MS;
         const int index = slot < static_cast<uint32_t>(MAX_SAMPLES) ? static_cast<int>(slot) : MAX_SAMPLES - 1;
-        const bool fresh = index >= count_; // the first reading of a sample period: averages and dwell count these
+        // The first reading of a sample period: averages and the temperature's dwell count these. Periods are counted
+        // on past the last sample the picture keeps.
+        const bool fresh = count_ == 0 || slot > period_;
+        period_ = slot;
         const Sample sample{hundredths(reading.pressure), hundredths(reading.flow),
                             reading.controlled == Controlled::None ? static_cast<uint16_t>(0) : hundredths(reading.target),
                             reading.controlled};
@@ -315,12 +318,12 @@ class Shot {
     int top() const { return top_; }             // the value scale's top
     int topBefore() const { return topBefore_; } // before it last grew
     // The scale grew a moment ago and the screen says so.
-    bool scaleSaid() const { return running_ && grew_ && grewAtMs_ > SCALE_QUIET_MS && pictureMs() - grewAtMs_ < SCALE_SAID_MS; }
+    bool scaleSaid() const { return running_ && grew_ && grewAtMs_ > SCALE_QUIET_MS && nowMs_ - grewAtMs_ < SCALE_SAID_MS; }
     // How much of the trace is drawn to the new scale, in thousandths: 1000 except while the wipe runs.
     uint32_t wipePermille() const {
         if (!scaleSaid())
             return 1000;
-        const uint32_t since = pictureMs() - grewAtMs_;
+        const uint32_t since = nowMs_ - grewAtMs_;
         return since >= SCALE_WIPE_MS ? 1000 : since * 1000 / SCALE_WIPE_MS;
     }
 
@@ -486,6 +489,7 @@ class Shot {
     float targetWeight_ = 0.0f;
     float dose_ = 0.0f;
     int count_ = 0;
+    uint32_t period_ = 0; // the sample period of the latest reading, counted past the last sample kept
     uint32_t nowMs_ = 0;
     bool running_ = false;
     Exit exit_ = Exit::Finished;
