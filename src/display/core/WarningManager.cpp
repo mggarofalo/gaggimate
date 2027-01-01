@@ -20,7 +20,7 @@ const WarningInfo WARNING_INFO[WARNING_TYPE_COUNT] = {
     {"switch", "Steam switch is on"},      {"scaleConnected", "Scale not connected"},
     {"scaleBattery", "Scale battery low"}, {"temperature", "Temperature not stable"},
     {"backflush", "Backflush due"},        {"descaling", "Descaling due"},
-    {"steamValve", "Close the steam valve"},
+    {"steamValve", "Close the steam valve", warning_policy::Kind::Reminder},
 };
 } // namespace
 

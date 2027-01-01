@@ -623,7 +623,7 @@ class Settings {
     Property<int> warnTemperature{registry, "wl_temp", WARNING_LEVEL_WARN};
     Property<int> warnBackflush{registry, "wl_backflush", WARNING_LEVEL_WARN};
     Property<int> warnDescaling{registry, "wl_descale", WARNING_LEVEL_WARN};
-    Property<int> warnSteamValve{registry, "wl_valve", WARNING_LEVEL_ERROR}; // error: only that asks before a brew
+    Property<int> warnSteamValve{registry, "wl_valve", WARNING_LEVEL_ERROR}; // a reminder: this level asks before a brew
 
     // Cleaning schedule
     Property<int> backflushIntervalDays{registry, "cl_bid", 14};
