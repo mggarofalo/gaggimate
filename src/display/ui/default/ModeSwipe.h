@@ -28,6 +28,10 @@ struct DragReport {
     int samples;          // how many samples it had
     unsigned long gapMs;  // the longest time between two of them
     bool atLift;          // the direction was given at the lift, from where the finger was heading
+    int stepDx, stepDy;   // the last step: from the sample before the last to the last
+    unsigned long stepMs; // and how long it took
+    long upMs;            // from the last sample to the read that found the finger up; -1 on a line written before
+    long sinceLiftMs;     // from the lift of the press before to this one's landing; -1 when there was none
 };
 const DragReport &lastDrag();
 

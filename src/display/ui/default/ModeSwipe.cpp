@@ -1,5 +1,7 @@
 #include "ModeSwipe.h"
 
+#include <cstdio>
+
 #include <display/core/Controller.h>
 #include <display/main.h>
 #include <display/ui/default/DefaultUI.h>
@@ -94,10 +96,31 @@ void dragJudged(const touch_guard::Press &press, lv_indev_t *touch) {
                 lv_indev_wait_release(touch);
         }
     }
-    report = {report.count + 1,   swipe::name(verdict), what,                 press.dx(),          press.dy(),
-              press.durationMs(), press.samples(),      press.longestGapMs(), press.judgedAtLift()};
-    ESP_LOGI("Swipe", "%s: %s (dx %d, dy %d, %lu ms, %d samples, longest gap %lu ms%s)", report.verdict, report.made, report.dx,
-             report.dy, report.ms, report.samples, report.gapMs, report.atLift ? ", judged at the lift" : "");
+    report = {report.count + 1,
+              swipe::name(verdict),
+              what,
+              press.dx(),
+              press.dy(),
+              press.durationMs(),
+              press.samples(),
+              press.longestGapMs(),
+              press.judgedAtLift(),
+              press.lastStepDx(),
+              press.lastStepDy(),
+              press.lastStepMs(),
+              press.isDown() ? -1 : static_cast<long>(press.liftedAfterMs()),
+              press.followsALift() ? static_cast<long>(press.sinceLastLiftMs()) : -1};
+    // What a judgement at the lift was made from, and how soon the press followed the last one: only the panel's log
+    // can say whether the rule is right there, and whether the touch driver loses the finger for a read.
+    char lift[48] = "";
+    if (report.upMs >= 0)
+        snprintf(lift, sizeof(lift), ", up %ld ms later%s", report.upMs, report.atLift ? ", judged at the lift" : "");
+    char since[48] = "";
+    if (report.sinceLiftMs >= 0)
+        snprintf(since, sizeof(since), ", %ld ms after the last lift", report.sinceLiftMs);
+    ESP_LOGI("Swipe", "%s: %s (dx %d, dy %d, %lu ms, %d samples, longest gap %lu ms, last step %d/%d in %lu ms%s%s)",
+             report.verdict, report.made, report.dx, report.dy, report.ms, report.samples, report.gapMs, report.stepDx,
+             report.stepDy, report.stepMs, lift, since);
 }
 
 const DragReport &lastDrag() { return report; }
