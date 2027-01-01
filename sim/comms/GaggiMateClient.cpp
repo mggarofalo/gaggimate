@@ -121,5 +121,5 @@ void GaggiMateClient::sendAutotune(uint32_t, uint32_t, uint32_t) {
 }
 void GaggiMateClient::sendPressureScale(float) {}
 void GaggiMateClient::tare() { _mock.tareScale(); }
-void GaggiMateClient::tareHardwareScale() {} // The simulator has no hardware-scale model.
+void GaggiMateClient::tareHardwareScale() { hardwareScaleTares++; } // No hardware-scale model: only counted.
 void GaggiMateClient::sendLedControl(const LedChannelCommand *, size_t) {}

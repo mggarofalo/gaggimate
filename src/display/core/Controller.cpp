@@ -1383,6 +1383,10 @@ void Controller::clearLocked(std::vector<const char *> &events) {
 }
 
 void Controller::activateGrind() {
+    // Fork: a boiler refill survives into grind mode. Announcing a grind that startProcess() then refuses would
+    // switch a Smart Grind plug on with no end to switch it off.
+    if (isRefilling())
+        return;
     pluginManager->trigger("controller:grind:start");
     if (isGrindActive())
         return;
@@ -1412,7 +1416,7 @@ void Controller::activateStandby() {
 
 void Controller::requestStandby() {
     const bool refillsAfterSteam =
-        !systemInfo.capabilities.dualBoiler && settings.isBoilerFillActive() && settings.getSteamFillTime() > 0;
+        !systemInfo.capabilities.dualBoiler && settings.isBoilerFillActive() && refill_time::clamp(settings.getSteamFillTime()) > 0;
     if (standby_after_refill::leavesSteamFirst(mode, refillsAfterSteam)) {
         deactivate();
         setMode(MODE_BREW); // the Boiler Refill plugin starts the refill on this change, as for any exit to brew
@@ -1460,8 +1464,9 @@ void Controller::setMode(int newMode) {
         waterValveActive = false;
         waterButtonPressed = false;
     }
-    if (newMode != mode)
-        standbyAfterRefill.cancel(); // another mode wins over a standby that waits for the refill
+    // Any request for a mode wins over a standby that waits for the refill, also one for the mode the machine is
+    // already in: it is in brew mode while it waits.
+    standbyAfterRefill.cancel();
     Event modeEvent = pluginManager->trigger("controller:mode:change", "value", newMode);
     const int previousMode = mode;
     mode = modeEvent.getInt("value");
