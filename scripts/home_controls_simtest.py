@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""End-to-end check of the home controls (openspec/specs/home-controls) against the desktop simulator.
+
+Starts the simulator with a fresh data folder and its console (sim/README.md), reads what the controls show (`home`)
+and taps them where that says they are. Checks the stack and the dots on each page, that the brew page's two
+generated icons stay hidden and dead, that profile, adjust and standby do what the icons they replace do, that
+nothing shows in the adjust view, that only standby is live while water runs and that it stops the water, and the
+dots with a grinder configured.
+
+    pio run -e display-sim
+    scripts/home_controls_simtest.py [--port 8095] [--shots DIR]
+
+Python standard library only. Takes about a minute. Exits 0 when every check passes. Where the buttons sit and which
+is live when are covered case by case in test/test_home_controls. The simulator's mock machine is single-boiler, and
+the brew page's warning confirmation is not raised here. Set SDL_VIDEODRIVER=dummy to run it without a window.
+"""
+
+import argparse
+import json
+import pathlib
+import shutil
+import sys
+import tempfile
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import client_auth_simtest as sim  # noqa: E402  (the simulator and its console)
+
+check, section = sim.check, sim.section
+
+STANDBY, BREW, MENU, STEAM, WATER, PROFILE = 1, 2, 4, 5, 6, 9  # SCREEN_ID_* in eez/screens.h
+MODE_STANDBY, MODE_BREW, MODE_STEAM, MODE_WATER = 0, 1, 2, 3  # src/display/core/constants.h
+LEFT, RIGHT, UP = "340 200 140 200", "140 200 340 200", "240 340 240 140"  # clear of the side buttons
+WAKE, START, ADJUST_DONE, MENU_BREW = "240 390", "240 372", "240 370", "240 110"
+OLD_ICONS = ("80 243", "400 243")  # where upstream draws the profile-list and adjust icons; adjust's is now a button
+BUTTONS = ("profile", "adjust", "standby", "flush")
+
+
+def modes(device):
+    return json.loads(device.console("modes"))
+
+
+def home(device):
+    return json.loads(device.console("home"))
+
+
+def shown(state):
+    return [name for name in BUTTONS if state[name]["shown"]]
+
+
+def live(state):
+    return [name for name in BUTTONS if state[name]["live"]]
+
+
+def tap(device, state, name):
+    device.console(f"tap {state[name]['x']} {state[name]['y']}")
+    device.console("wait 600")
+
+
+def wake(device):
+    device.console("tap " + WAKE)
+    device.console("wait 1500")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--program", default=sim.ROOT / ".pio" / "build" / "display-sim" / "program",
+                        type=pathlib.Path)
+    parser.add_argument("--port", default=8095, type=int)
+    parser.add_argument("--shots", type=pathlib.Path, help="save a screenshot of each page here")
+    args = parser.parse_args()
+    if not args.program.exists():
+        raise SystemExit(f"{args.program} not found: run `pio run -e display-sim` first")
+    shots = args.shots.resolve() if args.shots else None
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+
+    def shot(name):
+        if shots:
+            device.console(f"shot {shots / name}.bmp")
+            sim.to_png(shots / f"{name}.bmp")
+
+    workdir = pathlib.Path(tempfile.mkdtemp(prefix="gm-home-controls-"))
+    (workdir / "sim_data" / "nvs").mkdir(parents=True)
+    # No welcome screen, and no grinder on the spare relay: water, brew, steam.
+    (workdir / "sim_data" / "nvs" / "controller.json").write_text(json.dumps({"setup_ok": "1", "alt_relay": "0"}))
+    device = sim.Device(args.program.resolve(), args.port, workdir)
+    try:
+        device.start()
+        device.console("wait 3000")
+
+        section("Standby screen")
+        state = home(device)
+        check(not state["built"] and not shown(state) and state["dots"] == 0, "no button and no dot", json.dumps(state))
+        wake(device)
+
+        section("Brew page")
+        state = home(device)
+        stack = state
+        check(shown(state) == ["profile", "adjust", "standby"] and live(state) == shown(state),
+              "profile, adjust and standby are shown and live; flush is not built", json.dumps(state))
+        check(state["profile"]["y"] < state["adjust"]["y"] < state["standby"]["y"] and state["standby"]["x"] > 340,
+              "they read from the top, on the right", json.dumps(state))
+        check((state["dots"], state["lit"], state["dim"]) == (3, 1, False), "three dots, the middle one lit",
+              json.dumps(state))
+        check(state["iconsHidden"], "the two generated icons are hidden")
+        shot("brew")
+        device.console("wait 6000")  # more than two idle redraws
+        check(home(device)["iconsHidden"], "and stay hidden over later redraws")
+        device.console("tap " + OLD_ICONS[0])
+        device.console("wait 600")
+        check(modes(device)["screen"] == BREW, "a tap where the profile-list icon was does nothing")
+
+        section("Profile and adjust")
+        tap(device, state, "profile")
+        check(modes(device)["screen"] == PROFILE, "profile opens the profile screen", json.dumps(modes(device)))
+        check(not home(device)["built"], "no button and no dot there")
+        device.console("swipe " + UP)
+        device.console("tap " + MENU_BREW)
+        device.console("wait 600")
+        check(modes(device)["screen"] == BREW and home(device)["built"], "back on the brew page the controls return")
+        tap(device, state, "adjust")
+        state = home(device)
+        check(modes(device)["screen"] == BREW and not state["built"] and not shown(state) and state["dots"] == 0,
+              "adjust opens the adjust view, which shows no button and no dot", json.dumps(state))
+        shot("brew-adjust-view")
+        device.console("tap " + ADJUST_DONE)
+        device.console("wait 600")
+        state = home(device)
+        check(shown(state) == ["profile", "adjust", "standby"], "its check mark brings the page and the controls back",
+              json.dumps(state))
+
+        section("Steam page")
+        device.console("swipe " + LEFT)
+        state = home(device)
+        check(modes(device)["screen"] == STEAM and shown(state) == ["standby"] and live(state) == ["standby"],
+              "only standby, live", json.dumps(state))
+        check((state["standby"]["x"], state["standby"]["y"]) == (stack["standby"]["x"], stack["standby"]["y"]),
+              "in the same place as on brew")
+        check((state["dots"], state["lit"]) == (3, 2), "the right-hand dot is lit", json.dumps(state))
+        shot("steam")
+        tap(device, state, "standby")
+        device.console("wait 1000")
+        now = modes(device)
+        check(now["screen"] == STANDBY and now["mode"] == MODE_STANDBY, "a tap on standby puts the machine in standby",
+              json.dumps(now))
+        wake(device)
+
+        section("Water page, and while water runs")
+        device.console("swipe " + RIGHT)
+        state = home(device)
+        check(modes(device)["screen"] == WATER and shown(state) == ["standby"], "only standby", json.dumps(state))
+        check((state["dots"], state["lit"], state["dim"]) == (3, 0, False), "the left-hand dot is lit",
+              json.dumps(state))
+        shot("water")
+        device.console("tap " + START)
+        device.console("wait 600")
+        state = home(device)
+        check(modes(device)["active"] and live(state) == ["standby"] and state["dim"],
+              "water runs: standby is live and the dots are dim", json.dumps(state))
+        shot("water-running")
+        tap(device, state, "standby")
+        device.console("wait 1000")
+        now = modes(device)
+        check(not now["active"] and now["mode"] == MODE_STANDBY and now["screen"] == STANDBY,
+              "a tap on standby stops the water and puts the machine in standby", json.dumps(now))
+
+        section("Grinder configured: four pages")
+        device.console("altrelay 1")
+        device.console("wait 3000")
+        wake(device)
+        state = home(device)
+        check((state["dots"], state["lit"]) == (4, 2), "four dots on brew, the third lit", json.dumps(state))
+        device.console("swipe " + RIGHT)
+        device.console("swipe " + RIGHT)
+        state = home(device)
+        check((state["dots"], state["lit"]) == (4, 0) and shown(state) == ["standby"],
+              "on grind the first is lit, and standby is there", json.dumps(state))
+        shot("grind")
+    finally:
+        device.stop()
+        shutil.rmtree(workdir, ignore_errors=True)
+
+    print(f"\n{sim.checks - len(sim.failures)} of {sim.checks} checks passed")
+    for failure in sim.failures:
+        print("FAILED:", failure)
+    return 1 if sim.failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

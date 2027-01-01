@@ -89,6 +89,7 @@ IDE (CLion/VSCode) it shows up under the `display-sim` environment as the
   | `controller error N` | the mock controller reports error N; 4 is the thermal error, which also marks the diagnostics as tripped |
   | `controller trip` | the mock controller trips without reporting an error, as when its Error frame is lost: only the diagnostics (if on) show it |
   | `modes` | prints the mode, the screen, whether a process is active, and the modes the menu and a left or right swipe offer, as JSON |
+  | `home` | prints the side buttons and page dots on the mode pages as JSON: which are shown, live and amber, where each button is, and whether the brew page's two generated icons are hidden |
   | `altrelay N` | sets "Alt Relay / SSR2 Function" as the web UI does: 0 none, 1 grind, 2 steam boiler |
   | `nvs fail on` / `off` | makes every write to the simulated NVS fail, or work again |
   | `wifi state` | prints the Wi-Fi mode (1 station, 3 access point plus station), whether the station is connected, and how many joins were started |

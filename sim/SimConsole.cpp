@@ -13,6 +13,7 @@
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/ui/default/DefaultUI.h>
 #include <display/ui/default/RadialShotView.h>
+#include <display/ui/default/HomeControls.h>
 #include <lvgl.h>
 #include <poll.h>
 #include <sstream>
@@ -61,6 +62,22 @@ std::string modesState() {
     return "{\"mode\":" + std::to_string(controller.getMode()) +
            ",\"screen\":" + std::to_string(static_cast<int>(controller.getUI()->getCurrentScreen())) +
            ",\"active\":" + (controller.isActive() ? "true" : "false") + ",\"offered\":[" + offered + "]}";
+}
+
+// The side buttons and page dots (openspec/specs/home-controls): which are shown, live and amber, and where to tap.
+std::string homeState() {
+    const home_controls::Snapshot shot = home_controls::snapshot();
+    static const char *const NAMES[] = {"profile", "adjust", "standby", "flush"};
+    const auto flag = [](bool value) { return value ? "true" : "false"; };
+    std::string out = std::string("{\"built\":") + flag(shot.built);
+    for (int i = 0; i < home_controls::CONTROL_COUNT; i++) {
+        const home_controls::Point at = home_controls::centre(static_cast<home_controls::Control>(i));
+        out += std::string(",\"") + NAMES[i] + "\":{\"shown\":" + flag(shot.shown[i]) + ",\"live\":" + flag(shot.live[i]) +
+               ",\"amber\":" + flag(shot.amber[i]) + ",\"x\":" + std::to_string(at.x) + ",\"y\":" + std::to_string(at.y) + "}";
+    }
+    out += ",\"dots\":" + std::to_string(shot.dots.count) + ",\"lit\":" + std::to_string(shot.dots.lit) +
+           ",\"dim\":" + flag(shot.dots.dim) + ",\"iconsHidden\":" + flag(shot.generatedIconsHidden) + "}";
+    return out;
 }
 
 std::string pairingState() {
@@ -219,6 +236,8 @@ void run(const std::string &line) {
     } else if (command == "wifi" && first == "clients" && !second.empty()) {
         WiFi.simApClients = atoi(second.c_str());
         reply("ok");
+    } else if (command == "home") {
+        reply(homeState());
     } else if (command == "modes") {
         reply(modesState());
     } else if (command == "altrelay" && !first.empty()) {
