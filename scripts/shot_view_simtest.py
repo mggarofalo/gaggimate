@@ -430,7 +430,8 @@ def error_during_a_shot(device, shots):
     state = view(device)
     check(not state["shown"], "the view is not on the display", state)
     check(not state["dialsHidden"] and not state["contentsHidden"], "and nothing is left hidden", state)
-    check(device.ui()["topLayer"] == 0, "nothing is on the top layer")
+    # Error 4 is the thermal error: the boiler fault panel (openspec/specs/uncommanded-heat) is on the top layer.
+    check(device.ui()["topLayer"] == 1, "only the boiler fault panel is on the top layer", device.ui())
     image = picture(device, shots, "error-4")
     empty = all(near(image.ring(ms, radius), DARK["background"]) for ms in (500, 1500, 20000) for radius in (220, 232))
     check(empty, "nothing of the view's time band is drawn", [image.ring(ms, 232) for ms in (500, 1500, 20000)])
