@@ -173,7 +173,7 @@ When the temperature target in force changes during a shot, the colour SHALL sta
 
 #### Scenario: A phase asks for 3 °C more
 - **WHEN** the target rises from 90 to 93 °C while the boiler reads 90 °C and the number is green
-- **THEN** the number stays green for up to 6 s, and is yellow after that if the boiler still reads under 91 °C
+- **THEN** the number stays green for 6 s, and turns yellow a second later if the boiler still reads under 91 °C
 
 #### Scenario: The boiler arrives early
 - **WHEN** the boiler reads 91 °C 2 s after that change
