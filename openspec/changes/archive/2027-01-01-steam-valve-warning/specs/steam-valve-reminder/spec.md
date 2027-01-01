@@ -1,15 +1,19 @@
 ## ADDED Requirements
 
-### Requirement: The display reminds the owner to close the steam valve after steam or water mode
-The display SHALL have a pre-brew warning with key `steamValve` and label "Close the steam valve". It SHALL be active from the moment the machine enters steam mode or water mode until a start from brew mode goes ahead. The rule is in `src/display/core/SteamValveReminder.h`. Nothing senses the valve; the warning means it may be open.
+### Requirement: The display reminds the owner to close the steam valve after steaming or drawing water
+The display SHALL have a pre-brew warning with key `steamValve` and label "Close the steam valve". It SHALL be active from the moment the machine enters steam mode, or the pump is started in water mode, until a start from brew mode goes ahead. Entering water mode without running the pump SHALL NOT make it active. The rule is in `src/display/core/SteamValveReminder.h`. Nothing senses the valve; the warning means it may be open.
 
 #### Scenario: After steaming
 - **WHEN** the machine was in steam mode and is back in brew mode
 - **THEN** the warning is active
 
-#### Scenario: After water mode
-- **WHEN** the machine was in water mode and is back in brew mode
+#### Scenario: After drawing water
+- **WHEN** the pump was started in water mode and the machine is back in brew mode
 - **THEN** the warning is active
+
+#### Scenario: Passing through water mode
+- **WHEN** the machine entered water mode and left it without the pump being started
+- **THEN** the warning is not active
 
 #### Scenario: Nothing used the valve
 - **WHEN** the machine has only been in standby, brew and grind mode since the display started
@@ -20,7 +24,7 @@ The display SHALL have a pre-brew warning with key `steamValve` and label "Close
 - **THEN** the warning is still active
 
 #### Scenario: Dual boiler
-- **WHEN** the machine has a dual boiler, which never enters steam or water mode
+- **WHEN** the machine has a dual boiler, which never enters steam or water mode and so never runs the pump in it
 - **THEN** the warning is never active
 
 ### Requirement: A brew that goes ahead clears the reminder

@@ -9,7 +9,7 @@ The display already has pre-brew warnings (`WarningManager`): each has a level f
 ## What Changes
 
 - One more warning of the existing kind, key `steamValve`, label "Close the steam valve", with its own level in settings.
-- It is active when the valve may be open: the machine has been in steam mode or water mode since the last start from brew mode went ahead. A start from brew mode that goes ahead (with the confirm step answered, or without one) clears it. A flush does not.
+- It is active when the valve may be open: the machine has entered steam mode, or run the pump in water mode, since the last start from brew mode went ahead. Merely entering water mode does not count: with the modes as pages to swipe between, passing over the water page would arm it. A start from brew mode that goes ahead (with the confirm step answered, or without one) clears it. A flush does not.
 - Its level defaults to error, so the confirm step appears. The orchestrator's brief asked for warn; at warn level upstream shows only an icon on the brew screen and starts the brew without a step, which is not what the owner asked for.
 - The touch screen shows it with the steam switch's icon (the generated screens have a fixed set of icons; see design). The web UI lists it with the other warnings in Settings, on the dashboard and in its confirm dialog.
 
