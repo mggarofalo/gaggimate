@@ -24,7 +24,6 @@
 #include <display/ui/default/WarningRowIcons.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
-#include <display/ui/default/RefillNotice.h>
 #include <display/ui/default/TouchFlush.h>
 #include <display/ui/default/TouchGuards.h>
 #include <display/ui/utils/effects.h>
@@ -928,12 +927,9 @@ void DefaultUI::updateWarnings() {
             startTouchFlush(event);
         },
         [](lv_event_t *event) { static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt(); }, this);
-    // On the pages a refill can run on: after steam the machine is in brew mode, or in water or grind mode if that
-    // was chosen straight from steam.
-    const bool refilling = controller->isRefilling();
-    refill_notice::update(objects.brew_screen, refilling, controller->isStandbyAfterRefill());
-    refill_notice::update(objects.water_screen, refilling, controller->isStandbyAfterRefill());
-    refill_notice::update(objects.grind_screen, refilling, controller->isStandbyAfterRefill());
+    // Fork: the generated brew, water and grind pages show the refill notice from these (the refillNotice widget).
+    uiFlags.refilling(controller->isRefilling());
+    uiFlags.standby_follows_refill(controller->isStandbyAfterRefill());
 }
 
 static void populateProfileInfo(ProfileInfoValue &info, const Profile &profile, bool isCurrent, bool hasImage, bool imageLoaded) {

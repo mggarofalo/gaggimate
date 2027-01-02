@@ -54,6 +54,11 @@ typedef struct _objects_t {
     lv_obj_t *obj0__water_low;
     lv_obj_t *obj0__temp_unstable;
     lv_obj_t *obj0__clean_pending;
+    lv_obj_t *brew_refill_notice;
+    lv_obj_t *brew_refill_notice__obj0;
+    lv_obj_t *brew_refill_notice__obj1;
+    lv_obj_t *brew_refill_notice__obj2;
+    lv_obj_t *brew_refill_notice__obj3;
     lv_obj_t *status_dials;
     lv_obj_t *status_dials__temp_gauge;
     lv_obj_t *status_dials__temp_gauge_full;
@@ -106,6 +111,11 @@ typedef struct _objects_t {
     lv_obj_t *water_dials__pressure_text;
     lv_obj_t *water_dials__temp_text;
     lv_obj_t *water_dials__temp_text_full;
+    lv_obj_t *water_refill_notice;
+    lv_obj_t *water_refill_notice__obj0;
+    lv_obj_t *water_refill_notice__obj1;
+    lv_obj_t *water_refill_notice__obj2;
+    lv_obj_t *water_refill_notice__obj3;
     lv_obj_t *grind_dials;
     lv_obj_t *grind_dials__temp_gauge;
     lv_obj_t *grind_dials__temp_gauge_full;
@@ -117,6 +127,11 @@ typedef struct _objects_t {
     lv_obj_t *grind_dials__pressure_text;
     lv_obj_t *grind_dials__temp_text;
     lv_obj_t *grind_dials__temp_text_full;
+    lv_obj_t *grind_refill_notice;
+    lv_obj_t *grind_refill_notice__obj0;
+    lv_obj_t *grind_refill_notice__obj1;
+    lv_obj_t *grind_refill_notice__obj2;
+    lv_obj_t *grind_refill_notice__obj3;
     lv_obj_t *obj2;
     lv_obj_t *obj2__temp_gauge;
     lv_obj_t *obj2__temp_gauge_full;
@@ -441,6 +456,9 @@ void tick_user_widget_dials(void *flowState, int startWidgetIndex, user_widget_d
 
 void create_user_widget_warnings(lv_obj_t *parent_obj, void *flowState, int startWidgetIndex);
 void tick_user_widget_warnings(void *flowState, int startWidgetIndex);
+
+void create_user_widget_refill_notice(lv_obj_t *parent_obj, void *flowState, int startWidgetIndex);
+void tick_user_widget_refill_notice(void *flowState, int startWidgetIndex);
 
 void create_screen_by_id(enum ScreensEnum screenId);
 void delete_screen_by_id(enum ScreensEnum screenId);

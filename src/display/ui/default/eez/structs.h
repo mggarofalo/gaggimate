@@ -96,6 +96,8 @@ enum UIFlagsFlowStructureFields {
     FLOW_STRUCTURE_UI_FLAGS_FIELD_CHART_MODE = 9,
     FLOW_STRUCTURE_UI_FLAGS_FIELD_PROFILE_DETAILS_VISIBLE = 10,
     FLOW_STRUCTURE_UI_FLAGS_FIELD_STEAM_ACTIVE = 11,
+    FLOW_STRUCTURE_UI_FLAGS_FIELD_REFILLING = 12,
+    FLOW_STRUCTURE_UI_FLAGS_FIELD_STANDBY_FOLLOWS_REFILL = 13,
     FLOW_STRUCTURE_UI_FLAGS_NUM_FIELDS
 };
 
@@ -430,6 +432,18 @@ struct UIFlagsValue {
     bool steam_active() { return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_STEAM_ACTIVE].getBoolean(); }
     void steam_active(bool steam_active) {
         value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_STEAM_ACTIVE] = BooleanValue(steam_active);
+    }
+
+    bool refilling() { return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_REFILLING].getBoolean(); }
+    void refilling(bool refilling) {
+        value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_REFILLING] = BooleanValue(refilling);
+    }
+
+    bool standby_follows_refill() {
+        return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_STANDBY_FOLLOWS_REFILL].getBoolean();
+    }
+    void standby_follows_refill(bool standby_follows_refill) {
+        value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_STANDBY_FOLLOWS_REFILL] = BooleanValue(standby_follows_refill);
     }
 };
 
