@@ -19,7 +19,7 @@
 #include <display/plugins/SmartDosePlugin.h>
 #include <display/ui/default/BoilerFaultOverlay.h>
 #include <display/ui/default/eez/actions.h>
-#include <display/ui/default/HomeControls.h>
+#include <display/ui/default/HomeControlsModel.h>
 #include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
@@ -413,7 +413,7 @@ void DefaultUI::loop() {
         radial_shot_view::update(*controller, uiFlags.chart_mode()); // fork: the shot view
         updateProfilePreview();
         effect_mgr.evaluate_all();
-        { // fork: the side buttons on the generated mode pages, and the page icons (HomeControlsModel.h says when)
+        { // fork: the side buttons and page icons on the generated mode pages (HomeControlsModel.h says when)
             const WarningManager &wm = controller->getWarnings();
             const home_controls::State state{shownModePage(), brewScreenState == BrewScreenState::Settings,
                                              brewConfirmVisible || flushPromptVisible, controller->isActive(),
@@ -423,7 +423,6 @@ void DefaultUI::loop() {
             uiFlags.home_controls(flags.shown && lv_disp_get_default()->scr_to_load == nullptr);
             uiFlags.home_controls_waiting(flags.waiting);
             uiFlags.flush_amber(flags.flushAmber);
-            home_controls::update(state, offeredModes());
         }
 
         if (currentScreen == SCREEN_ID_STANDBY_SCREEN) {

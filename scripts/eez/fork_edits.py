@@ -227,6 +227,7 @@ def child(parent: dict, identifier: str) -> dict:
 
 
 def upstream_widget(project: dict, page: str, identifier: str) -> dict:
+    """The widget named `identifier` on `page`: upstream's, or one an earlier edit put there."""
     try:
         return child(screen(project, page), identifier)
     except LookupError:
@@ -359,23 +360,20 @@ def flush_prompt(project: dict) -> None:
         ]))
 
 
-def home_controls(project: dict) -> None:
-    """The side buttons on the mode pages (openspec/specs/home-controls).
+HOME_PAGES = ("Grind", "Water", "Brew", "Steam")  # the mode pages, in page order from the left
+GLASS = 480  # the round display, both ways
 
-    The buttons sit on a rail, a circle inside the ring of dial ticks: adjust at 3 o'clock, profile one step above it
-    and standby one step below, flush at 9 o'clock. Standby is on every mode page, the other three on the brew page.
-    This is the one place that says where: change RAIL_RADIUS or RAIL_STEP_DEG here and run the script, which stops
-    if a button would then touch the ticks, another button or the start control.
 
-    The firmware says when the controls show, when those that wait for a process are off, and when Flush is amber
-    (HomeControlsModel.h); the looks are the styles of the checked and the disabled state here.
+def home_layout(project: dict) -> dict:
+    """Where the side buttons sit on the mode pages, and how far in the ring of dial ticks reaches.
+
+    The buttons sit on a rail, a circle inside the ticks: adjust at 3 o'clock, profile one step above it and standby
+    one step below, flush at 9 o'clock. This is the one place that says where: change RAIL_RADIUS or RAIL_STEP_DEG
+    here and run the script, which stops if a button would then touch the ticks, another button or the start control.
     """
-    GLASS = 480               # the round display, both ways
-    RAIL_RADIUS = 158         # centre of each side button, from the centre of the glass
-    RAIL_STEP_DEG = 36        # between neighbouring side buttons
-    BUTTON, TARGET = 60, 64   # a button as drawn and as touched, across
-    CAPTION_GAP = 14          # from a button's lower edge to the middle of its caption
-    OFF_OPA = 76              # a control that waits: 30 %
+    RAIL_RADIUS = 158  # centre of each side button, from the centre of the glass
+    RAIL_STEP_DEG = 36  # between neighbouring side buttons
+    TARGET = 64  # a button as touched, across
     centre = GLASS // 2
 
     def on_rail(steps: float) -> tuple:
@@ -383,31 +381,47 @@ def home_controls(project: dict) -> None:
         return (math.floor(centre + RAIL_RADIUS * math.cos(angle) + 0.5),
                 math.floor(centre + RAIL_RADIUS * math.sin(angle) + 0.5))
 
-    # name: (where, glyph, action, caption, waits for a process to end)
-    buttons = {
-        "Profile": (on_rail(-1), "dropdown-bar-40x40", "onProfileSelect", None, True),
-        "Adjust": (on_rail(0), "settings-40x40", "onProfileSettings", None, True),
-        "Standby": (on_rail(1), "power-40x40", "onStandby", None, False),
-        "Flush": (on_rail(180 / RAIL_STEP_DEG), "raindrops-filled-20x20", "onFlushAsk", "Flush", True),
-    }
+    places = {"Profile": on_rail(-1), "Adjust": on_rail(0), "Standby": on_rail(1), "Flush": on_rail(180 / RAIL_STEP_DEG)}
 
-    # Clearances. The ring of ticks is drawn by action_on_meter_draw (eez/actions.cpp) inside the dials' meter: half
-    # the meter, less LVGL's default padding and border for it (16 and 2), less 2, less the tick's length.
+    # The ring of ticks is drawn by action_on_meter_draw (eez/actions.cpp) inside the dials' meter: half the meter,
+    # less LVGL's default padding and border for it (16 and 2), less 2, less the tick's length.
     meter = named(project["userWidgets"], "dials")["components"][0]
     scale = meter["scales"][0]
     if (meter["type"], meter["width"], meter["height"], scale["minorTickLength"]) != ("LVGLMeterWidget", 500, 500, 25):
-        sys.exit("fork_edits: upstream's dial meter changed; measure where its ticks end and correct home_controls")
+        sys.exit("fork_edits: upstream's dial meter changed; measure where its ticks end and correct home_layout")
     ticks_inner = meter["width"] // 2 - 16 - 2 - 2 - scale["minorTickLength"]  # 205, from the centre of the glass
     start = upstream_widget(project, "BrewScreen", "startButton")  # centred in a centred box, `top` below the middle
     start_at = (centre + start["left"], centre + start["top"])
-    places = [where for where, *_ in buttons.values()]
-    for name, (where, *_) in buttons.items():
+    for name, where in places.items():
         if math.dist(where, (centre, centre)) + TARGET / 2 > ticks_inner - 10:
             sys.exit(f"fork_edits: the {name} button would come within 10 px of the dial ticks")
-        if any(other != where and math.dist(where, other) < TARGET + 30 for other in places):
+        if any(other != where and math.dist(where, other) < TARGET + 30 for other in places.values()):
             sys.exit(f"fork_edits: the {name} button would come within 30 px of another")
-    if math.dist(buttons["Standby"][0], start_at) < 130:
+    if math.dist(places["Standby"], start_at) < 130:
         sys.exit("fork_edits: the standby button would come within 130 px of the start control")
+    return {"places": places, "target": TARGET, "ticks_inner": ticks_inner}
+
+
+def home_controls(project: dict) -> None:
+    """The side buttons on the mode pages (openspec/specs/home-controls), where home_layout puts them.
+
+    Standby is on every mode page, the other three on the brew page. The firmware says when the controls show, when
+    those that wait for a process are off, and when Flush is amber (HomeControlsModel.h); the looks are the styles of
+    the checked and the disabled state here.
+    """
+    BUTTON = 60               # a button as drawn, across
+    CAPTION_GAP = 14          # from a button's lower edge to the middle of its caption
+    OFF_OPA = 76              # a control that waits: 30 %
+    layout = home_layout(project)
+    TARGET, centre = layout["target"], GLASS // 2
+
+    # name: (glyph, action, caption, waits for a process to end: HomeControlsModel.h's look() must say the same)
+    buttons = {
+        "Profile": ("dropdown-bar-40x40", "onProfileSelect", None, True),
+        "Adjust": ("settings-40x40", "onProfileSettings", None, True),
+        "Standby": ("power-40x40", "onStandby", None, False),
+        "Flush": ("raindrops-filled-20x20", "onFlushAsk", "Flush", True),
+    }
 
     flag(project, "home_controls")          # the side buttons show
     flag(project, "home_controls_waiting")  # a process runs: all but standby are off
@@ -415,7 +429,7 @@ def home_controls(project: dict) -> None:
     action(project, "onFlushAsk")
 
     def button(page: str, name: str) -> list:
-        (x, y), glyph, does, caption, waits = buttons[name]
+        (x, y), (glyph, does, caption, waits) = layout["places"][name], buttons[name]
         path = ("homeControls", page, name)
         amber = "ui_flags.flush_amber" if name == "Flush" else None
         waiting = "ui_flags.home_controls_waiting" if waits else None
@@ -447,7 +461,7 @@ def home_controls(project: dict) -> None:
             out.append(text)
         return out
 
-    for page in ("Grind", "Water", "Brew", "Steam"):
+    for page in HOME_PAGES:
         names = ("Profile", "Adjust", "Standby", "Flush") if page == "Brew" else ("Standby",)
         put(screen(project, f"{page}Screen")["children"], widget(
             "LVGLContainerWidget", ("homeControls", page), (0, 0, GLASS, GLASS), {},
@@ -468,7 +482,101 @@ def home_controls(project: dict) -> None:
     name_style["text_align"] = "CENTER"
 
 
-EDITS = [refill_notice, warning_row, flush_prompt, home_controls]
+def theme_color(project: dict, name: str, value) -> None:
+    """A colour of every theme, after upstream's: `value(theme's colours by name)` gives its "#rrggbb"."""
+    put(project["colors"], {"objID": oid("color", name), "name": name})
+    names = [color["name"] for color in project["colors"]]
+    for theme in project["themes"]:
+        theirs = dict(zip(names, theme["colors"]))
+        theme["colors"] = theme["colors"][:names.index(name)] + [value(theirs)]
+
+
+def mixed(ink: str, paper: str, share: int) -> str:
+    """`share` of 255 of `ink` over `paper`, as LVGL mixes two colours on the 16-bit display (lv_color_mix).
+
+    The result is written so that lv_color_hex gives that 16-bit colour back exactly.
+    """
+    def rgb565(color: str) -> int:
+        r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+        return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
+
+    def spread(c: int) -> int:
+        return (c | c << 16) & 0x7E0F81F
+
+    ratio = (share + 4) >> 3
+    fg, bg = spread(rgb565(ink)), spread(rgb565(paper))
+    result = ((((fg - bg) * ratio) >> 5) + bg) & 0x7E0F81F
+    c = (result >> 16 | result) & 0xFFFF
+    return f"#{(c >> 11) << 3:02x}{(c >> 5 & 0x3F) << 2:02x}{(c & 0x1F) << 3:02x}"
+
+
+def page_icons(project: dict) -> None:
+    """The page icons above each mode page's title (openspec/specs/home-controls).
+
+    One icon per page a swipe offers, in page order, as a centred row in the page's box of home controls: the shown
+    page's in the text colour and 30 px, the others grey and 24 px, all darker while something runs. A page's own icon
+    is always the shown one, so each page's row is fixed but for which slots show; a hidden slot takes no room, which
+    keeps the row centred. They take no touches.
+    """
+    PAGE_ICONS_Y = 68         # the middle of the row, between the readouts and the title
+    PAGE_ICON_PITCH = 40      # between icon centres
+    PAGE_ICON, PAGE_ICON_SHOWN = 24, 30  # a page's icon, and the shown page's: 25 % larger
+    svgs = {  # the SVG of the menu's icon, and quarter turns clockwise
+        "Grind": ("eez-ui/icons/coffee-bean.svg", 0),
+        "Water": ("eez-ui/icons/raindrops.svg", 0),
+        "Brew": ("eez-ui/icons/mug-hot-alt.svg", 0),
+        "Steam": ("eez-ui/icons/wind.svg", 1),  # the menu's steam icon is the wind turned upright
+    }
+    # A page is offered as the menu offers it (mode_menu::offered in display/core/ModeMenu.h; the generated menu hides
+    # its Grind and Water icons by the same two facts).
+    not_offered = {"Grind": "!system.grind_available", "Water": "system.dual_boiler"}
+
+    # Clearances: inside the ring of ticks and clear of the side buttons' touch areas, however many pages there are.
+    layout, centre = home_layout(project), GLASS // 2
+    half_diagonal = PAGE_ICON_SHOWN * math.sqrt(2) / 2
+    for count in range(2, len(HOME_PAGES) + 1):
+        for index in range(count):
+            at = (centre - (count - 1) * PAGE_ICON_PITCH // 2 + index * PAGE_ICON_PITCH, PAGE_ICONS_Y)
+            if math.dist(at, (centre, centre)) + half_diagonal > layout["ticks_inner"]:
+                sys.exit("fork_edits: the row of page icons would reach the dial ticks")
+            if any(math.dist(at, where) < layout["target"] / 2 + half_diagonal for where in layout["places"].values()):
+                sys.exit("fork_edits: the row of page icons would reach a side button")
+
+    # The greys: shares of 255 of the text colour over the background, so every theme has its own.
+    for name, share in (("PageIcon", 100), ("PageIconDim", 45), ("PageIconShownDim", 140)):
+        theme_color(project, name, lambda theme, share=share: mixed(theme["NiceWhite"], theme["Dark"], share))
+
+    like = named(project["bitmaps"], "power-40x40")  # one of upstream's icons, for its output settings
+    for page, (svg, turns) in svgs.items():
+        for size in (PAGE_ICON, PAGE_ICON_SHOWN):
+            put(project["bitmaps"], icon_bitmap(f"page-{page.lower()}-{size}x{size}", svg, size, like, turns))
+
+    for shown_page in HOME_PAGES:
+        path = ("homeControls", shown_page, "pageIcons")
+        slots = []
+        for page in HOME_PAGES:
+            own = page == shown_page
+            size = PAGE_ICON_SHOWN if own else PAGE_ICON
+            slots.append(widget(
+                "LVGLContainerWidget", (*path, page), (0, 0, PAGE_ICON_PITCH, PAGE_ICON_PITCH), {},
+                flags=NOT_SCROLLABLE, clickable=False, hidden=not_offered.get(page),
+                children=[widget(
+                    "LVGLImageWidget", (*path, page, "icon"), (0, 0, 0, 0),
+                    {"align": "CENTER", "img_recolor": "NiceWhite" if own else "PageIcon", "img_recolor_opa": 255},
+                    flags="ADV_HITTEST|" + DEFAULT_FLAGS, width_unit="content", height_unit="content",
+                    identifier=f"{shown_page.lower()}PageIcon{page}", checked="ui_flags.home_controls_waiting",
+                    state_styles={"CHECKED": {"img_recolor": "PageIconShownDim" if own else "PageIconDim"}},
+                    image=f"page-{page.lower()}-{size}x{size}", setPivot=False, pivotX=0, pivotY=0, zoom=256, angle=0,
+                    innerAlign="CENTER", sizeMode="VIRTUAL", value=0, valueType="literal", previewValue=0)]))
+        box = upstream_widget(project, f"{shown_page}Screen", f"{shown_page.lower()}HomeControls")  # the fork's own
+        put(box["children"], widget(
+            "LVGLContainerWidget", path, (0, PAGE_ICONS_Y - PAGE_ICON_PITCH // 2, GLASS, PAGE_ICON_PITCH),
+            {"layout": "FLEX", "flex_flow": "ROW", "flex_main_place": "CENTER", "flex_cross_place": "CENTER",
+             "flex_track_place": "CENTER", "pad_column": 0},
+            flags=NOT_SCROLLABLE, clickable=False, identifier=f"{shown_page.lower()}PageIcons", children=slots))
+
+
+EDITS = [refill_notice, warning_row, flush_prompt, home_controls, page_icons]
 
 
 def edited(text: str) -> str:
