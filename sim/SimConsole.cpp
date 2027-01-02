@@ -11,7 +11,6 @@
 #include <display/core/Controller.h>
 #include <display/main.h>
 #include <display/plugins/ClientAuthPlugin.h>
-#include <display/ui/default/RefillNotice.h>
 #include <display/ui/default/DefaultUI.h>
 #include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/HomeControls.h>
@@ -149,6 +148,14 @@ std::string warningIconsState() {
            ",\"themeError\":" + hex(theme(COLOR_ID_TEMPERATURE));
 }
 
+// Whether the refill notice (the generated refillNotice widget) is showing on the screen that is up.
+bool refillNoticeShown() {
+    for (lv_obj_t *notice : {objects.brew_refill_notice, objects.water_refill_notice, objects.grind_refill_notice})
+        if (notice != nullptr && lv_obj_get_screen(notice) == lv_scr_act() && !lv_obj_has_flag(notice, LV_OBJ_FLAG_HIDDEN))
+            return true;
+    return false;
+}
+
 std::string uiState() {
     int handlers = -1;
     if (objects.qrcode != nullptr)
@@ -160,7 +167,7 @@ std::string uiState() {
            ",\"mode\":" + std::to_string(controller.getMode()) +
            ",\"refill\":" + (controller.isRefilling() ? "1" : "0") +
            ",\"standbyFollows\":" + (controller.isStandbyAfterRefill() ? "1" : "0") +
-           ",\"refillNotice\":" + (refill_notice::isShown(lv_scr_act()) ? "1" : "0") +
+           ",\"refillNotice\":" + (refillNoticeShown() ? "1" : "0") +
            ",\"grind\":" + (controller.isGrindActive() ? "1" : "0") + warningIconsState() +
            ",\"scaleTares\":" + std::to_string(controller.getClientController()->hardwareScaleTares) + "}";
 }
