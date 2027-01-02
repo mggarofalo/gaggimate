@@ -141,6 +141,7 @@ enum WarningsFlowStructureFields {
     FLOW_STRUCTURE_WARNINGS_FIELD_CLEAN_ERROR = 12,
     FLOW_STRUCTURE_WARNINGS_FIELD_CLEAN_WARN = 13,
     FLOW_STRUCTURE_WARNINGS_FIELD_LABELS = 14,
+    FLOW_STRUCTURE_WARNINGS_FIELD_STEAM_VALVE_REMINDER = 15,
     FLOW_STRUCTURE_WARNINGS_NUM_FIELDS
 };
 
@@ -667,6 +668,13 @@ struct WarningsValue {
 
     const char *labels() { return value.getArray()->values[FLOW_STRUCTURE_WARNINGS_FIELD_LABELS].getString(); }
     void labels(const char *labels) { value.getArray()->values[FLOW_STRUCTURE_WARNINGS_FIELD_LABELS] = StringValue(labels); }
+
+    bool steamValveReminder() {
+        return value.getArray()->values[FLOW_STRUCTURE_WARNINGS_FIELD_STEAM_VALVE_REMINDER].getBoolean();
+    }
+    void steamValveReminder(bool steamValveReminder) {
+        value.getArray()->values[FLOW_STRUCTURE_WARNINGS_FIELD_STEAM_VALVE_REMINDER] = BooleanValue(steamValveReminder);
+    }
 };
 
 typedef ArrayOf<WarningsValue, FLOW_ARRAY_OF_STRUCTURE_WARNINGS> ArrayOfWarningsValue;

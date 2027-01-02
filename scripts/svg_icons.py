@@ -5,6 +5,9 @@ The generated screens (src/display/ui/default/eez/) carry each icon at the one o
 as alpha-only images, and LVGL 8.4 draws nothing for a scaled alpha-only image. So an icon the fork draws in code at
 another size is rendered here, from the same SVG, and compiled in as an image of its own.
 
+An icon the fork adds to the design project itself is not made here: scripts/eez/fork_edits.py renders it with
+`read_svg` and `render` below and stores it in the project as a bitmap.
+
     scripts/svg_icons.py              # writes every file in OUTPUTS
     scripts/svg_icons.py --check      # exits 1 if a file is not what this would write (CI runs it)
     scripts/svg_icons.py --self-test  # renders upstream's icons at upstream's sizes and compares with upstream's images
@@ -241,20 +244,6 @@ def page_icon_sizes():
     return [("", constant(model, "PAGE_ICON_SIZE")), ("_shown", constant(model, "PAGE_ICON_SIZE_SHOWN"))]
 
 
-def generated_size(name):
-    """The side of one of upstream's generated images, which are square."""
-    text = (GENERATED_IMAGES / f"ui_image_{name}.c").read_text()
-    width, height = re.search(r"\.header\.w = (\d+),", text), re.search(r"\.header\.h = (\d+),", text)
-    if not width or not height or width.group(1) != height.group(1):
-        raise SystemExit(f"ui_image_{name}.c: no square image")
-    return int(width.group(1))
-
-
-def warning_row_icon_sizes():
-    # The generated warning row's own icons are this size, and ours sit among them.
-    return [("", generated_size("light_switch_off_20x20"))]
-
-
 # One entry per pair of files: the stem (NAME.c and NAME.h beside each other), what the icons are for, the sizes each
 # icon is made at as (suffix of the name in C, pixels), and the icons as (name in C, SVG, quarter turns clockwise).
 OUTPUTS = [
@@ -268,15 +257,6 @@ OUTPUTS = [
             ("page_icon_water", "eez-ui/icons/raindrops.svg", 0),
             ("page_icon_brew", "eez-ui/icons/mug-hot-alt.svg", 0),
             ("page_icon_steam", "eez-ui/icons/wind.svg", 1),  # the menu's steam icon is the wind turned upright
-        ],
-    },
-    {
-        "stem": "src/display/ui/default/warning_icons",
-        "about": "Icons for the warnings the generated warning row has none for (WarningRowIcons.cpp), at the size of the\n"
-                 "// row's own icons. The SVG files are the ones the web UI shows for the same warnings.",
-        "sizes": warning_row_icon_sizes,
-        "icons": [
-            ("warning_icon_steam_valve", "web/src/assets/warnings/steam-valve.svg", 0),
         ],
     },
 ]

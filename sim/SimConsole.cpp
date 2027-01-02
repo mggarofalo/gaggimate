@@ -15,7 +15,6 @@
 #include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/HomeControls.h>
 #include <display/ui/default/ModeSwipe.h>
-#include <display/ui/default/WarningRowIcons.h>
 #include <lvgl.h>
 #include <poll.h>
 #include <sstream>
@@ -119,13 +118,19 @@ std::string pairingState() {
 
 // What the display shows: the screen, how many tap handlers the info screen's QR code has (-1 when that screen does
 // not exist), and whether anything sits on LVGL's top layer (the pairing panel).
-// The warning row on the screen shown: the steam valve reminder's icon (WarningRowIcons.h) and, of the row's own,
-// the steam switch's. `"valveIcon":-1` when the screen has no row; else 1 or 0 for shown, with the colour it is in,
-// whether the steam switch's icon shows and in its error state, and the theme's text, warning and error colours.
+// The warning row on the screen shown: the steam valve reminder's icon and, of upstream's, the steam switch's.
+// `"valveIcon":-1` when the screen has no row; else 1 or 0 for shown, with the colour it is in, whether the steam
+// switch's icon shows and in its error state, and the theme's text, warning and error colours. The generator numbers
+// the row's two placements (obj0 on the brew page, obj1 on the menu) because upstream gave them no name.
 std::string warningIconsState() {
-    const warning_row_icons::State valve = warning_row_icons::state(WARNING_STEAM_VALVE, lv_scr_act());
-    if (!valve.built)
+    const lv_obj_t *valve = nullptr;
+    for (const lv_obj_t *icon : {objects.obj0__steam_valve, objects.obj1__steam_valve})
+        if (icon != nullptr && lv_obj_get_screen(icon) == lv_scr_act())
+            valve = icon;
+    if (valve == nullptr)
         return ",\"valveIcon\":-1";
+    const bool valveShown = !lv_obj_has_flag(valve, LV_OBJ_FLAG_HIDDEN);
+    const uint32_t valveRgb = lv_color_to32(lv_obj_get_style_img_recolor(valve, LV_PART_MAIN));
     const auto hex = [](uint32_t rgb) {
         char text[8];
         snprintf(text, sizeof(text), "%06x", static_cast<unsigned>(rgb & 0xffffff));
@@ -142,7 +147,7 @@ std::string warningIconsState() {
         switchShown = !lv_obj_has_flag(icon, LV_OBJ_FLAG_HIDDEN);
         switchError = lv_obj_has_state(icon, LV_STATE_CHECKED);
     }
-    return std::string(",\"valveIcon\":") + (valve.shown ? "1" : "0") + ",\"valveIconColor\":" + hex(valve.rgb) +
+    return std::string(",\"valveIcon\":") + (valveShown ? "1" : "0") + ",\"valveIconColor\":" + hex(valveRgb) +
            ",\"switchIcon\":" + (switchShown ? "1" : "0") + ",\"switchIconError\":" + (switchError ? "1" : "0") +
            ",\"themeText\":" + hex(theme(COLOR_ID_NICE_WHITE)) + ",\"themeWarn\":" + hex(theme(COLOR_ID_WARNING)) +
            ",\"themeError\":" + hex(theme(COLOR_ID_TEMPERATURE));
