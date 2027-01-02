@@ -15,7 +15,7 @@ This is `mggarofalo/gaggimate`, a downstream fork of jniebuhr/gaggimate for one 
 - Pull requests go to `downstream` in the fork, never upstream by accident: `gh pr create --repo mggarofalo/gaggimate --base downstream`. Nothing is committed to `master`.
 - Add files; touch as few upstream lines as possible. Every edit to an upstream file can conflict at the next rebase. List each new path or edited upstream file under "What differs from upstream" in FORK.md.
 - Keep each code change a small commit that could be sent upstream by itself. Commit messages follow Conventional Commits, as in the existing history (`fix(display): …`, `ci(fork): …`).
-- Don't hand-edit generated UI under `src/display/ui/default/eez/`. Change `eez-ui/gaggimate.eez-project` and run `python3 scripts/eez/regenerate.py` ([docs/eez-ui.md](docs/eez-ui.md)).
+- Don't hand-edit generated UI under `src/display/ui/default/eez/`. Don't hand-edit `eez-ui/gaggimate.eez-project` either: it is upstream's file. Add the edit to `scripts/eez/fork_edits.py`, run it, then run `python3 scripts/eez/regenerate.py` ([docs/eez-ui.md](docs/eez-ui.md)).
 - Never tag, flash, or send requests to the real machine unless asked.
 
 ## Build and test
