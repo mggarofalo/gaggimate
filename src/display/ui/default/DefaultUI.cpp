@@ -5,6 +5,7 @@
 #include <display/core/ProfileImage.h>
 #include <display/core/process/BrewProcess.h>
 #include <display/core/process/Process.h>
+#include <display/core/TouchGuard.h>
 #include <display/core/zones.h>
 #ifndef GAGGIMATE_SIM // hardware panel drivers are device-only
 #include <display/drivers/AmoledDisplayDriver.h>
@@ -17,13 +18,11 @@
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/plugins/SmartDosePlugin.h>
 #include <display/ui/default/BoilerFaultOverlay.h>
-#include <display/ui/default/FlushPrompt.h>
 #include <display/ui/default/eez/actions.h>
 #include <display/ui/default/HomeControls.h>
 #include <display/ui/default/ModeSwipe.h>
 #include <display/ui/default/PairingOverlay.h>
 #include <display/ui/default/RadialShotView.h>
-#include <display/ui/default/TouchFlush.h>
 #include <display/ui/default/TouchGuards.h>
 #include <display/ui/utils/effects.h>
 #include <esp32-hal-psram.h>
@@ -544,6 +543,14 @@ void DefaultUI::askFlush() {
     rerender = true;
 }
 
+bool DefaultUI::takeFlushPress() {
+    if (!touch_guard::settled(millis(), flushShownAt))
+        return false;
+    if (flushPromptVisible)
+        closeFlushPrompt();
+    return true;
+}
+
 void DefaultUI::onWelcomeContinue() {
     welcomeActive = false;
     changeScreen(screenForMode(mode));
@@ -917,15 +924,15 @@ void DefaultUI::updateWarnings() {
     const String labels = wm.getLabels();
     if (stringChanged(warnings.labels(), labels.c_str()))
         warnings.labels(labels.c_str());
-    // The same test that puts "Flush recommended" in the overlay's list offers the flush there, while the overlay is up.
-    flush_prompt::update(brewConfirmVisible && wm.isShown(WARNING_FLUSH), startTouchFlush);
-    flush_prompt::updateStandalone(
-        flushPromptVisible,
-        [](lv_event_t *event) {
-            static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt();
-            startTouchFlush(event);
-        },
-        [](lv_event_t *event) { static_cast<DefaultUI *>(lv_event_get_user_data(event))->closeFlushPrompt(); }, this);
+    // Fork: the generated brew page offers the flush from these (spec flush-from-confirm). The same test that puts
+    // "Flush recommended" in the confirm step's list offers the flush there, while the step is up.
+    const bool offered = brewConfirmVisible && wm.isShown(WARNING_FLUSH);
+    if ((offered && !flushOffered) || (flushPromptVisible && !flushPromptShown))
+        flushShownAt = millis(); // this pass shows a "Flush" button
+    flushOffered = offered;
+    flushPromptShown = flushPromptVisible;
+    uiFlags.flush_offered(flushOffered);
+    uiFlags.flush_prompt(flushPromptShown);
     // Fork: the generated brew, water and grind pages show the refill notice from these (the refillNotice widget).
     uiFlags.refilling(controller->isRefilling());
     uiFlags.standby_follows_refill(controller->isStandbyAfterRefill());

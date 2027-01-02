@@ -85,6 +85,10 @@ class DefaultUI {
         rerender = true;
     }
     bool isFlushPromptVisible() const { return flushPromptVisible; }
+    // A press on "Flush", on the confirm step or on the caution: false when it came too soon after the button appeared
+    // (the button lies where the brew screen's start button is, and the second tap of a double tap on start must not
+    // flush). Closes the caution.
+    bool takeFlushPress();
 
     void markDirty() { rerender = true; }
     void markProfileDirty() { profileDirty = true; }
@@ -244,6 +248,9 @@ class DefaultUI {
     WarningsValue warnings;
     bool brewConfirmVisible = false;
     bool flushPromptVisible = false;
+    bool flushOffered = false;       // the confirm step is up and lists "Flush recommended"
+    bool flushPromptShown = false;   // flushPromptVisible as the screen last had it
+    unsigned long flushShownAt = 0;  // when a "Flush" button last appeared
     Value currentWeight = FloatValue(0.0);
     Value steamReady = BooleanValue(false);
     Value grindWeightTarget = FloatValue(18.0);

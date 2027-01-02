@@ -98,6 +98,8 @@ enum UIFlagsFlowStructureFields {
     FLOW_STRUCTURE_UI_FLAGS_FIELD_STEAM_ACTIVE = 11,
     FLOW_STRUCTURE_UI_FLAGS_FIELD_REFILLING = 12,
     FLOW_STRUCTURE_UI_FLAGS_FIELD_STANDBY_FOLLOWS_REFILL = 13,
+    FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_OFFERED = 14,
+    FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_PROMPT = 15,
     FLOW_STRUCTURE_UI_FLAGS_NUM_FIELDS
 };
 
@@ -445,6 +447,16 @@ struct UIFlagsValue {
     }
     void standby_follows_refill(bool standby_follows_refill) {
         value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_STANDBY_FOLLOWS_REFILL] = BooleanValue(standby_follows_refill);
+    }
+
+    bool flush_offered() { return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_OFFERED].getBoolean(); }
+    void flush_offered(bool flush_offered) {
+        value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_OFFERED] = BooleanValue(flush_offered);
+    }
+
+    bool flush_prompt() { return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_PROMPT].getBoolean(); }
+    void flush_prompt(bool flush_prompt) {
+        value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_PROMPT] = BooleanValue(flush_prompt);
     }
 };
 
