@@ -7,7 +7,7 @@ Defines the controls the fork adds to the touch screen's brew, steam, water and 
 ## Requirements
 
 ### Requirement: Standby is one tap away on every mode page
-The brew, steam, water and grind pages SHALL each show a standby button at the same place on the right. A tap on it SHALL do what the menu's power icon does. It SHALL stay live while a process is active on the page. The place is in `src/display/ui/default/HomeControlsModel.h`.
+The brew, steam, water and grind pages SHALL each show a standby button at the same place on the right. A tap on it SHALL do what the menu's power icon does. It SHALL stay live while a process is active on the page. The place is in `home_controls` in `scripts/eez/fork_edits.py` (spec `design-project-edits`).
 
 #### Scenario: Standby from steam
 - **WHEN** the steam page is shown, the machine does not refill the boiler after steam, and the owner taps the standby button
