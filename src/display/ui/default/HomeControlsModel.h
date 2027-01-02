@@ -1,9 +1,11 @@
 #ifndef HOMECONTROLSMODEL_H
 #define HOMECONTROLSMODEL_H
 
-// The side buttons and page icons on the mode pages (openspec/specs/home-controls): where each sits on the round
-// 480 x 480 glass, and which is shown and live in which state. No LVGL or Arduino types, so
-// `pio test -e native -f test_home_controls` covers it. HomeControls.cpp draws what this says.
+// The side buttons and page icons on the mode pages (openspec/specs/home-controls): which is shown and live in which
+// state, and where the page icons sit on the round 480 x 480 glass. No LVGL or Arduino types, so
+// `pio test -e native -f test_home_controls` covers it. The side buttons are widgets of the design project
+// (home_controls in scripts/eez/fork_edits.py, which also says where they sit); DefaultUI gives them flags() of this.
+// HomeControls.cpp draws the page icons.
 
 #include <display/core/ModeMenu.h>
 #include <display/core/constants.h>
@@ -11,45 +13,14 @@
 namespace home_controls {
 
 constexpr int CENTRE = 240;        // of the glass, both axes
-constexpr int TICKS_INNER = 206;   // inner edge of the generated ring of dial ticks, from the centre (measured)
-constexpr int RAIL_RADIUS = 158;   // centre of each side button, from the centre of the glass
-constexpr int RAIL_STEP_DEG = 36;  // between neighbouring side buttons
-constexpr int BUTTON_RADIUS = 30;  // as drawn
-constexpr int TARGET_RADIUS = 32;  // as touched
 constexpr int PAGE_ICONS_Y = 68;   // the middle of the row of page icons, between the readouts and the title
 constexpr int PAGE_ICON_PITCH = 40; // between icon centres
 // The two sizes the page icons are drawn at. scripts/svg_icons.py reads them here: run it after changing one.
 constexpr int PAGE_ICON_SIZE = 24;       // a page that is not the one shown
 constexpr int PAGE_ICON_SIZE_SHOWN = 30; // the shown page's: 25 % larger
-constexpr int CAPTION_GAP = 14;     // from a button's lower edge to the middle of its caption
-constexpr int START_X = 240;       // the generated start control, which the stack must keep clear of
-constexpr int START_Y = 372;
 
 enum class Control { Profile, Adjust, Standby, Flush };
 constexpr int CONTROL_COUNT = 4;
-
-struct Point {
-    int x;
-    int y;
-};
-
-// Centres on the rail: profile one step above 3 o'clock, adjust at 3 o'clock, standby one step below, flush at
-// 9 o'clock. RAIL_RADIUS x (cos, sin) of the step, rounded; the test recomputes them.
-constexpr Point centre(Control control) {
-    switch (control) {
-    case Control::Profile:
-        return {368, 147};
-    case Control::Adjust:
-        return {398, 240};
-    case Control::Standby:
-        return {368, 333};
-    default:
-        return {82, 240};
-    }
-}
-
-// The middle of the caption under a button (Flush has one: its glyph is also the warning's).
-constexpr Point captionCentre(Control control) { return {centre(control).x, centre(control).y + BUTTON_RADIUS + CAPTION_GAP}; }
 
 // What the display shows, as far as the controls care.
 struct State {
@@ -88,6 +59,19 @@ constexpr Look look(Control control, const State &state) {
     return control == Control::Flush && state.flushRecommended ? Look::Amber : Look::Normal;
 }
 
+// What the generated side buttons are told (ui_flags.home_controls, home_controls_waiting and flush_amber). The
+// project puts standby on every mode page and the other three on the brew page, and gives those three the waiting
+// look: its table in scripts/eez/fork_edits.py and look() above must agree on which they are.
+struct Flags {
+    bool shown;      // the controls show
+    bool waiting;    // a process runs: every control but standby is off
+    bool flushAmber; // Flush is live and drawn in the warning colour
+};
+
+constexpr Flags flags(const State &state) {
+    return {showsControls(state), state.active, look(Control::Flush, state) == Look::Amber};
+}
+
 // One icon per page a swipe offers, in page order. `shown` is the index of the shown page's, or -1 on a page no
 // longer offered. Dim while a swipe would be ignored (ModeSwipe.cpp).
 struct PageIcons {
@@ -116,6 +100,11 @@ constexpr bool operator==(const PageIcons &a, const PageIcons &b) {
     }
     return true;
 }
+
+struct Point {
+    int x;
+    int y;
+};
 
 constexpr Point pageIconCentre(int index, int count) {
     return {CENTRE - (count - 1) * PAGE_ICON_PITCH / 2 + index * PAGE_ICON_PITCH, PAGE_ICONS_Y};

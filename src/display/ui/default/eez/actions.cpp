@@ -78,6 +78,8 @@ void action_on_flush_confirm(lv_event_t *e) {
     controller.getUI()->onTouchFlushStart();
 };
 
+void action_on_flush_ask(lv_event_t *e) { controller.getUI()->askFlush(); }; // fork: the brew page's Flush button
+
 void action_on_flush_back(lv_event_t *e) { controller.getUI()->closeFlushPrompt(); }; // fork: back on the flush caution
 
 void action_on_flush(lv_event_t *e) {

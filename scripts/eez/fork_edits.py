@@ -26,6 +26,7 @@ Standard library only.
 import argparse
 import base64
 import json
+import math
 import struct
 import subprocess
 import sys
@@ -54,10 +55,12 @@ def oid(*path: str) -> str:
 
 
 def widget(kind: str, path: tuple, box: tuple, styles: dict, *, flags=DEFAULT_FLAGS, identifier=None, hidden=None,
-           clickable=None, children=(), width_unit="px", height_unit="px", events=(), **own) -> dict:
+           clickable=None, children=(), width_unit="px", height_unit="px", events=(), checked=None, disabled=None,
+           state_styles=None, **own) -> dict:
     """A widget with its keys in the order Studio writes them.
 
-    `hidden` is an expression; `events` are (LVGL event, action) pairs.
+    `hidden`, `checked` and `disabled` are expressions; `events` are (LVGL event, action) pairs; `state_styles` gives
+    the styles of other states than the default, as {"CHECKED": {...}}.
     """
     left, top, width, height = box
     out = {
@@ -97,10 +100,17 @@ def widget(kind: str, path: tuple, box: tuple, styles: dict, *, flags=DEFAULT_FL
         "flagScrollDirection": "",
         "scrollSnapX": "",
         "scrollSnapY": "",
-        "checkedStateType": "literal",
-        "disabledStateType": "literal",
+    }
+    if checked:
+        out["checkedState"] = checked
+    out["checkedStateType"] = "expression" if checked else "literal"
+    if disabled:
+        out["disabledState"] = disabled
+    out["disabledStateType"] = "expression" if disabled else "literal"
+    out |= {
         "states": "",
-        "localStyles": {"objID": oid(*path, "localStyles"), "definition": {"MAIN": {"DEFAULT": styles}}},
+        "localStyles": {"objID": oid(*path, "localStyles"),
+                        "definition": {"MAIN": {"DEFAULT": styles} | (state_styles or {})}},
         "group": "",
         "groupIndex": 0,
     }
@@ -161,9 +171,9 @@ def png(alpha: bytes, size: int) -> bytes:
             + chunk(b"IDAT", stored) + chunk(b"IEND", b""))
 
 
-def icon_bitmap(name: str, svg: str, size: int, like: dict) -> dict:
-    """The SVG file as an image of the project, with the output settings of upstream's bitmap `like`."""
-    alpha = svg_icons.render(svg_icons.read_svg(REPO / svg, 0), size)
+def icon_bitmap(name: str, svg: str, size: int, like: dict, quarter_turns: int = 0) -> dict:
+    """The SVG file, turned clockwise, as an image of the project with the output settings of upstream's bitmap `like`."""
+    alpha = svg_icons.render(svg_icons.read_svg(REPO / svg, quarter_turns), size)
     return {
         "objID": oid("bitmap", name),
         "name": name,
@@ -349,7 +359,116 @@ def flush_prompt(project: dict) -> None:
         ]))
 
 
-EDITS = [refill_notice, warning_row, flush_prompt]
+def home_controls(project: dict) -> None:
+    """The side buttons on the mode pages (openspec/specs/home-controls).
+
+    The buttons sit on a rail, a circle inside the ring of dial ticks: adjust at 3 o'clock, profile one step above it
+    and standby one step below, flush at 9 o'clock. Standby is on every mode page, the other three on the brew page.
+    This is the one place that says where: change RAIL_RADIUS or RAIL_STEP_DEG here and run the script, which stops
+    if a button would then touch the ticks, another button or the start control.
+
+    The firmware says when the controls show, when those that wait for a process are off, and when Flush is amber
+    (HomeControlsModel.h); the looks are the styles of the checked and the disabled state here.
+    """
+    GLASS = 480               # the round display, both ways
+    RAIL_RADIUS = 158         # centre of each side button, from the centre of the glass
+    RAIL_STEP_DEG = 36        # between neighbouring side buttons
+    BUTTON, TARGET = 60, 64   # a button as drawn and as touched, across
+    CAPTION_GAP = 14          # from a button's lower edge to the middle of its caption
+    OFF_OPA = 76              # a control that waits: 30 %
+    centre = GLASS // 2
+
+    def on_rail(steps: float) -> tuple:
+        angle = math.radians(steps * RAIL_STEP_DEG)
+        return (math.floor(centre + RAIL_RADIUS * math.cos(angle) + 0.5),
+                math.floor(centre + RAIL_RADIUS * math.sin(angle) + 0.5))
+
+    # name: (where, glyph, action, caption, waits for a process to end)
+    buttons = {
+        "Profile": (on_rail(-1), "dropdown-bar-40x40", "onProfileSelect", None, True),
+        "Adjust": (on_rail(0), "settings-40x40", "onProfileSettings", None, True),
+        "Standby": (on_rail(1), "power-40x40", "onStandby", None, False),
+        "Flush": (on_rail(180 / RAIL_STEP_DEG), "raindrops-filled-20x20", "onFlushAsk", "Flush", True),
+    }
+
+    # Clearances. The ring of ticks is drawn by action_on_meter_draw (eez/actions.cpp) inside the dials' meter: half
+    # the meter, less LVGL's default padding and border for it (16 and 2), less 2, less the tick's length.
+    meter = named(project["userWidgets"], "dials")["components"][0]
+    scale = meter["scales"][0]
+    if (meter["type"], meter["width"], meter["height"], scale["minorTickLength"]) != ("LVGLMeterWidget", 500, 500, 25):
+        sys.exit("fork_edits: upstream's dial meter changed; measure where its ticks end and correct home_controls")
+    ticks_inner = meter["width"] // 2 - 16 - 2 - 2 - scale["minorTickLength"]  # 205, from the centre of the glass
+    start = upstream_widget(project, "BrewScreen", "startButton")  # centred in a centred box, `top` below the middle
+    start_at = (centre + start["left"], centre + start["top"])
+    places = [where for where, *_ in buttons.values()]
+    for name, (where, *_) in buttons.items():
+        if math.dist(where, (centre, centre)) + TARGET / 2 > ticks_inner - 10:
+            sys.exit(f"fork_edits: the {name} button would come within 10 px of the dial ticks")
+        if any(other != where and math.dist(where, other) < TARGET + 30 for other in places):
+            sys.exit(f"fork_edits: the {name} button would come within 30 px of another")
+    if math.dist(buttons["Standby"][0], start_at) < 130:
+        sys.exit("fork_edits: the standby button would come within 130 px of the start control")
+
+    flag(project, "home_controls")          # the side buttons show
+    flag(project, "home_controls_waiting")  # a process runs: all but standby are off
+    flag(project, "flush_amber")            # a flush is recommended and Flush is live
+    action(project, "onFlushAsk")
+
+    def button(page: str, name: str) -> list:
+        (x, y), glyph, does, caption, waits = buttons[name]
+        path = ("homeControls", page, name)
+        amber = "ui_flags.flush_amber" if name == "Flush" else None
+        waiting = "ui_flags.home_controls_waiting" if waits else None
+        # Drawn 60 px across inside the 64 px it is touched in.
+        shrink = (BUTTON - TARGET) // 2
+        out = [widget(
+            "LVGLPanelWidget", path, (x - TARGET // 2, y - TARGET // 2, TARGET, TARGET),
+            {"bg_color": "CardShade", "bg_opa": 255, "border_color": "BorderShade", "border_width": 2, "radius": BUTTON // 2,
+             "pad_top": 0, "pad_bottom": 0, "pad_left": 0, "pad_right": 0, "transform_width": shrink,
+             "transform_height": shrink},
+            flags=NOT_SCROLLABLE, clickable=True, identifier=f"{page.lower()}{name}Button", events=[("CLICKED", does)],
+            checked=amber, disabled=waiting,
+            state_styles={"PRESSED": {"bg_color": "BorderShade"}}
+            | ({"CHECKED": {"border_color": "Warning"}} if amber else {})
+            | ({"DISABLED": {"opa": OFF_OPA}} if waiting else {}),
+            children=[widget(
+                "LVGLImageWidget", (*path, "glyph"), (0, 0, 0, 0),
+                {"align": "CENTER", "img_recolor": "NiceWhite", "img_recolor_opa": 255},
+                flags="ADV_HITTEST|" + DEFAULT_FLAGS, width_unit="content", height_unit="content", checked=amber,
+                state_styles={"CHECKED": {"img_recolor": "Warning"}} if amber else None,
+                image=glyph, setPivot=False, pivotX=0, pivotY=0, zoom=256, angle=0, innerAlign="CENTER",
+                sizeMode="VIRTUAL", value=0, valueType="literal", previewValue=0)])]
+        if caption:
+            text = label((*path, "caption"), caption, "MONTSERRAT_14", y + BUTTON // 2 + CAPTION_GAP - centre,
+                         identifier=f"{page.lower()}{name}Caption", checked=amber, disabled=waiting,
+                         state_styles={"CHECKED": {"text_color": "Warning"}, "DISABLED": {"opa": OFF_OPA}})
+            text["left"] = x - centre
+            text["localStyles"]["definition"]["MAIN"]["DEFAULT"]["text_color"] = "SemiDark"
+            out.append(text)
+        return out
+
+    for page in ("Grind", "Water", "Brew", "Steam"):
+        names = ("Profile", "Adjust", "Standby", "Flush") if page == "Brew" else ("Standby",)
+        put(screen(project, f"{page}Screen")["children"], widget(
+            "LVGLContainerWidget", ("homeControls", page), (0, 0, GLASS, GLASS), {},
+            flags=NOT_SCROLLABLE, clickable=False, identifier=f"{page.lower()}HomeControls",
+            hidden="!ui_flags.home_controls",
+            children=[w for name in names for w in button(page, name)]))
+
+    # The brew page's two icons beside the profile's name, which the profile and adjust buttons replace: hidden, and
+    # the name centred in the room they leave.
+    for identifier in ("profileSelectButton", "settingsButton"):
+        theirs = upstream_widget(project, "BrewScreen", identifier)
+        if theirs.get("hiddenFlagType") != "literal" or theirs.get("hiddenFlag", False) not in (False, True):
+            sys.exit(f"fork_edits: upstream's {identifier} is hidden by a rule of its own now; see home_controls")
+        theirs["hiddenFlag"] = True
+    name_style = upstream_widget(project, "BrewScreen", "profileName")["localStyles"]["definition"]["MAIN"]["DEFAULT"]
+    if name_style.get("text_align", "CENTER") != "CENTER":
+        sys.exit("fork_edits: upstream's profileName has a text alignment of its own now; see home_controls")
+    name_style["text_align"] = "CENTER"
+
+
+EDITS = [refill_notice, warning_row, flush_prompt, home_controls]
 
 
 def edited(text: str) -> str:
