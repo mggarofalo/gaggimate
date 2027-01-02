@@ -17,7 +17,7 @@ if (import.meta.env.DEV) {
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { LocationProvider, Router, Route, ErrorBoundary, useLocation } from 'preact-iso';
-import lazy from 'preact-iso/lazy';
+import lazy from './utils/lazyRoute.jsx'; // fork: asks again for a page that failed to load
 
 import ApiService, { ApiServiceContext } from './services/ApiService.js';
 import { startDeviceAuth } from './services/deviceAuth.js';
