@@ -1,21 +1,15 @@
 #!/usr/bin/env python3
-"""Makes the fork's own icon images for the touch screen from SVG files.
+"""Renders an icon's SVG file to the alpha bytes of an image, as upstream's icon images were made.
 
-The generated screens (src/display/ui/default/eez/) carry each icon at the one or two sizes the EEZ project asks for,
-as alpha-only images, and LVGL 8.4 draws nothing for a scaled alpha-only image. So an icon the fork draws in code at
-another size is rendered here, from the same SVG, and compiled in as an image of its own.
+scripts/eez/fork_edits.py uses `read_svg` and `render` for each icon the fork adds to the design project, and stores
+the result in the project as a bitmap. LVGL 8.4 draws nothing for a scaled alpha-only image, so an icon the fork
+shows at a size upstream does not have is rendered at that size from the same SVG.
 
-An icon the fork adds to the design project itself is not made here: scripts/eez/fork_edits.py renders it with
-`read_svg` and `render` below and stores it in the project as a bitmap.
-
-    scripts/svg_icons.py              # writes every file in OUTPUTS
-    scripts/svg_icons.py --check      # exits 1 if a file is not what this would write (CI runs it)
     scripts/svg_icons.py --self-test  # renders upstream's icons at upstream's sizes and compares with upstream's images
 
-To add an icon, edit OUTPUTS and run it. To change a size, change it in the header that lays the icon out (the
-script reads it from there, so it is written down once) and run it. Python standard library only, and the same bytes on every machine: the renderer below
-is the whole pipeline. It knows the part of SVG these icons use: `path` elements in one viewBox, filled, with the
-commands M L H V C S A Z, optionally inside plain `g` groups. It stops with an error on anything else.
+Run by itself it does only that (CI runs it). Python standard library only, and the same bytes on every machine:
+the renderer below is the whole pipeline. It knows the part of SVG these icons use: `path` elements in one viewBox,
+filled, with the commands M L H V C S A Z, optionally inside plain `g` groups. It stops with an error on anything else.
 """
 
 import argparse
@@ -228,70 +222,7 @@ def render(svg, size):
     return bytes(min(255, int(value * 255 / SAMPLES + 0.5)) for value in cover)
 
 
-# ---- the files -------------------------------------------------------------------------------------------------
-
-
-def constant(header, name):
-    """The value of `constexpr int NAME = N;` in a header, so a size is written down in one place."""
-    match = re.search(rf"constexpr int {name} = (\d+);", (ROOT / header).read_text())
-    if not match:
-        raise SystemExit(f"{header}: no constexpr int {name}")
-    return int(match.group(1))
-
-
-def page_icon_sizes():
-    model = "src/display/ui/default/HomeControlsModel.h"
-    return [("", constant(model, "PAGE_ICON_SIZE")), ("_shown", constant(model, "PAGE_ICON_SIZE_SHOWN"))]
-
-
-# One entry per pair of files: the stem (NAME.c and NAME.h beside each other), what the icons are for, the sizes each
-# icon is made at as (suffix of the name in C, pixels), and the icons as (name in C, SVG, quarter turns clockwise).
-OUTPUTS = [
-    {
-        "stem": "src/display/ui/default/page_icons",
-        "about": "The page icons above each mode page's title (openspec/specs/home-controls): the menu's mode icons, at the\n"
-                 "// size of a page that is not shown and, `_shown`, of the one that is.",
-        "sizes": page_icon_sizes,
-        "icons": [
-            ("page_icon_grind", "eez-ui/icons/coffee-bean.svg", 0),
-            ("page_icon_water", "eez-ui/icons/raindrops.svg", 0),
-            ("page_icon_brew", "eez-ui/icons/mug-hot-alt.svg", 0),
-            ("page_icon_steam", "eez-ui/icons/wind.svg", 1),  # the menu's steam icon is the wind turned upright
-        ],
-    },
-]
-
-NOTICE = "// Made by scripts/svg_icons.py from the SVG files named below. Do not edit: change the script's table, or the\n" \
-         "// size where it is defined, and run the script.\n"
-
-
-def files(output):
-    """{path: text} of one entry's .c and .h."""
-    stem = pathlib.PurePosixPath(output["stem"])
-    guard = stem.name.upper() + "_H"
-    sizes = output["sizes"]()
-    header = [NOTICE, f"// {output['about']}\n", f"#ifndef {guard}\n#define {guard}\n\n#include <lvgl.h>\n\n",
-              "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n"]
-    for suffix, size in sizes:
-        header.append(f"#define {stem.name.upper()}_SIZE{suffix.upper()} {size} // pixels, both ways\n")
-    header.append("\n")
-    source = [NOTICE, f"// {output['about']}\n", f"#include \"{stem.name}.h\"\n"]
-    for name, svg_path, quarter_turns in output["icons"]:
-        svg = read_svg(ROOT / svg_path, quarter_turns)
-        for suffix, size in sizes:
-            symbol = name + suffix
-            alpha = render(svg, size)
-            origin = f"{svg_path}{', turned' if quarter_turns else ''}, {size} px"
-            header.append(f"extern const lv_img_dsc_t {symbol}; // {origin}\n")
-            source.append(f"\n// {origin}\nstatic const uint8_t {symbol}_map[] = {{\n")
-            for row in range(size):
-                source.append("    " + " ".join(f"0x{value:02x}," for value in alpha[row * size:(row + 1) * size]) + "\n")
-            source.append("};\n\n" + f"const lv_img_dsc_t {symbol} = {{\n"
-                          "    .header.cf = LV_IMG_CF_ALPHA_8BIT,\n    .header.always_zero = 0,\n    .header.reserved = 0,\n"
-                          f"    .header.w = {size},\n    .header.h = {size},\n    .data_size = {size * size},\n"
-                          f"    .data = {symbol}_map,\n}};\n")
-    header.append(f"\n#ifdef __cplusplus\n}}\n#endif\n\n#endif // {guard}\n")
-    return {ROOT / f"{stem}.h": "".join(header), ROOT / f"{stem}.c": "".join(source)}
+# ---- the self-test ---------------------------------------------------------------------------------------------
 
 
 def generated_alpha(name):
@@ -331,25 +262,9 @@ def self_test():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument("--check", action="store_true", help="write nothing; exit 1 if a file is out of date")
-    group.add_argument("--self-test", action="store_true", help="compare the renderer with upstream's images")
-    args = parser.parse_args()
-    if args.self_test:
-        return self_test()
-    stale = []
-    for output in OUTPUTS:
-        for path, text in files(output).items():
-            if path.exists() and path.read_text() == text:
-                continue
-            stale.append(path.relative_to(ROOT))
-            if not args.check:
-                path.write_text(text)
-                print(f"wrote {path.relative_to(ROOT)}")
-    if args.check and stale:
-        print("out of date, run scripts/svg_icons.py: " + ", ".join(str(path) for path in stale))
-        return 1
-    return 0
+    parser.add_argument("--self-test", action="store_true", help="compare the renderer with upstream's images (the default)")
+    parser.parse_args()
+    return self_test()
 
 
 if __name__ == "__main__":

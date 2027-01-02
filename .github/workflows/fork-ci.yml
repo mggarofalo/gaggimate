@@ -81,8 +81,8 @@ jobs:
         run: pip install -r scripts/repro/requirements.txt # fork: exact versions, see FORK.md
       - name: Every build input is pinned to one exact version
         run: python3 scripts/repro/check_pins.py --self-test && python3 scripts/repro/check_pins.py
-      - name: The fork's icon images are what scripts/svg_icons.py makes
-        run: python3 scripts/svg_icons.py --self-test && python3 scripts/svg_icons.py --check
+      - name: The fork's icon renderer reproduces upstream's icon images
+        run: python3 scripts/svg_icons.py --self-test
       - name: The design project has the fork's edits as scripts/eez/fork_edits.py makes them
         run: python3 scripts/eez/fork_edits.py --check
 

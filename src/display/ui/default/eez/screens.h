@@ -226,7 +226,14 @@ typedef struct _objects_t {
     lv_obj_t *brew_flush_button;
     lv_obj_t *obj20;
     lv_obj_t *brew_flush_caption;
+    lv_obj_t *brew_page_icons;
+    lv_obj_t *brew_page_icon_grind;
+    lv_obj_t *brew_page_icon_water;
+    lv_obj_t *brew_page_icon_brew;
+    lv_obj_t *brew_page_icon_steam;
     lv_obj_t *obj21;
+    lv_obj_t *obj22;
+    lv_obj_t *obj23;
     lv_obj_t *progress_view;
     lv_obj_t *pause_button;
     lv_obj_t *process_volume;
@@ -262,9 +269,9 @@ typedef struct _objects_t {
     lv_obj_t *btn_grind_1;
     lv_obj_t *btn_settings_1;
     lv_obj_t *status_icons;
-    lv_obj_t *obj22;
-    lv_obj_t *obj23;
     lv_obj_t *obj24;
+    lv_obj_t *obj25;
+    lv_obj_t *obj26;
     lv_obj_t *info_btn;
     lv_obj_t *standby_btn;
     lv_obj_t *main_label5;
@@ -275,7 +282,14 @@ typedef struct _objects_t {
     lv_obj_t *steam_toggle;
     lv_obj_t *steam_home_controls;
     lv_obj_t *steam_standby_button;
-    lv_obj_t *obj25;
+    lv_obj_t *obj27;
+    lv_obj_t *steam_page_icons;
+    lv_obj_t *steam_page_icon_grind;
+    lv_obj_t *steam_page_icon_water;
+    lv_obj_t *steam_page_icon_brew;
+    lv_obj_t *steam_page_icon_steam;
+    lv_obj_t *obj28;
+    lv_obj_t *obj29;
     lv_obj_t *main_label6;
     lv_obj_t *water_down_temp_button;
     lv_obj_t *target_temp3;
@@ -284,12 +298,19 @@ typedef struct _objects_t {
     lv_obj_t *water_start_button;
     lv_obj_t *water_home_controls;
     lv_obj_t *water_standby_button;
-    lv_obj_t *obj26;
+    lv_obj_t *obj30;
+    lv_obj_t *water_page_icons;
+    lv_obj_t *water_page_icon_grind;
+    lv_obj_t *water_page_icon_water;
+    lv_obj_t *water_page_icon_brew;
+    lv_obj_t *water_page_icon_steam;
+    lv_obj_t *obj31;
+    lv_obj_t *obj32;
     lv_obj_t *main_label4;
     lv_obj_t *grind_start_button;
     lv_obj_t *mode_switch1;
-    lv_obj_t *obj27;
-    lv_obj_t *obj28;
+    lv_obj_t *obj33;
+    lv_obj_t *obj34;
     lv_obj_t *target_weight;
     lv_obj_t *target_duration3_1;
     lv_obj_t *target_symbol_1;
@@ -302,53 +323,52 @@ typedef struct _objects_t {
     lv_obj_t *grind_up_duration_button;
     lv_obj_t *grind_home_controls;
     lv_obj_t *grind_standby_button;
-    lv_obj_t *obj29;
-    lv_obj_t *obj30;
+    lv_obj_t *obj35;
+    lv_obj_t *grind_page_icons;
+    lv_obj_t *grind_page_icon_grind;
+    lv_obj_t *grind_page_icon_water;
+    lv_obj_t *grind_page_icon_brew;
+    lv_obj_t *grind_page_icon_steam;
+    lv_obj_t *obj36;
+    lv_obj_t *obj37;
+    lv_obj_t *obj38;
     lv_obj_t *standby_icons_1;
     lv_obj_t *wifi_icon_1;
     lv_obj_t *bluetooth_icon_1;
     lv_obj_t *update_icon_1;
-    lv_obj_t *obj31;
-    lv_obj_t *obj32;
-    lv_obj_t *obj33;
-    lv_obj_t *obj34;
-    lv_obj_t *qrcode;
-    lv_obj_t *obj35;
-    lv_obj_t *info_menu_icon;
-    lv_obj_t *single_view;
-    lv_obj_t *obj36;
-    lv_obj_t *profile_details;
-    lv_obj_t *simple_preview;
-    lv_obj_t *obj37;
-    lv_obj_t *obj38;
     lv_obj_t *obj39;
     lv_obj_t *obj40;
     lv_obj_t *obj41;
     lv_obj_t *obj42;
+    lv_obj_t *qrcode;
     lv_obj_t *obj43;
-    lv_obj_t *chart_preview;
-    lv_obj_t *profile_temp_time_1;
+    lv_obj_t *info_menu_icon;
+    lv_obj_t *single_view;
     lv_obj_t *obj44;
+    lv_obj_t *profile_details;
+    lv_obj_t *simple_preview;
     lv_obj_t *obj45;
     lv_obj_t *obj46;
     lv_obj_t *obj47;
     lv_obj_t *obj48;
-    lv_obj_t *profile_chart;
     lv_obj_t *obj49;
     lv_obj_t *obj50;
-    lv_obj_t *image_preview;
-    lv_obj_t *profile_preview;
     lv_obj_t *obj51;
+    lv_obj_t *chart_preview;
+    lv_obj_t *profile_temp_time_1;
     lv_obj_t *obj52;
-    lv_obj_t *list_view;
     lv_obj_t *obj53;
     lv_obj_t *obj54;
     lv_obj_t *obj55;
     lv_obj_t *obj56;
+    lv_obj_t *profile_chart;
     lv_obj_t *obj57;
     lv_obj_t *obj58;
+    lv_obj_t *image_preview;
+    lv_obj_t *profile_preview;
     lv_obj_t *obj59;
     lv_obj_t *obj60;
+    lv_obj_t *list_view;
     lv_obj_t *obj61;
     lv_obj_t *obj62;
     lv_obj_t *obj63;
@@ -368,11 +388,19 @@ typedef struct _objects_t {
     lv_obj_t *obj77;
     lv_obj_t *obj78;
     lv_obj_t *obj79;
+    lv_obj_t *obj80;
+    lv_obj_t *obj81;
+    lv_obj_t *obj82;
+    lv_obj_t *obj83;
+    lv_obj_t *obj84;
+    lv_obj_t *obj85;
+    lv_obj_t *obj86;
+    lv_obj_t *obj87;
     lv_obj_t *select_profile_1;
     lv_obj_t *previous_profile_1;
     lv_obj_t *next_profile_1;
-    lv_obj_t *obj80;
-    lv_obj_t *obj81;
+    lv_obj_t *obj88;
+    lv_obj_t *obj89;
     lv_obj_t *welcome_icon;
     lv_obj_t *standby_icons_2;
     lv_obj_t *wifi_icon_2;
@@ -380,7 +408,7 @@ typedef struct _objects_t {
     lv_obj_t *update_icon_2;
     lv_obj_t *status_1;
     lv_obj_t *qrcode_welcome;
-    lv_obj_t *obj82;
+    lv_obj_t *obj90;
 } objects_t;
 
 extern objects_t objects;
@@ -516,9 +544,12 @@ enum Colors {
     COLOR_ID_WARNING,
     COLOR_ID_CARD_SHADE,
     COLOR_ID_BORDER_SHADE,
+    COLOR_ID_PAGE_ICON,
+    COLOR_ID_PAGE_ICON_DIM,
+    COLOR_ID_PAGE_ICON_SHOWN_DIM,
 };
 void change_color_theme(uint32_t themeIndex);
-extern uint32_t theme_colors[3][11];
+extern uint32_t theme_colors[3][14];
 
 #ifdef __cplusplus
 }

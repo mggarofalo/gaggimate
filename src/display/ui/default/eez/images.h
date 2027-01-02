@@ -54,6 +54,14 @@ extern const lv_img_dsc_t img_dosing_cup_40x40;
 extern const lv_img_dsc_t img_portafilter_40x40;
 extern const lv_img_dsc_t img_coffee_beans_three_40x40;
 extern const lv_img_dsc_t img_steam_valve_20x20;
+extern const lv_img_dsc_t img_page_grind_24x24;
+extern const lv_img_dsc_t img_page_grind_30x30;
+extern const lv_img_dsc_t img_page_water_24x24;
+extern const lv_img_dsc_t img_page_water_30x30;
+extern const lv_img_dsc_t img_page_brew_24x24;
+extern const lv_img_dsc_t img_page_brew_30x30;
+extern const lv_img_dsc_t img_page_steam_24x24;
+extern const lv_img_dsc_t img_page_steam_30x30;
 
 #ifndef EXT_IMG_DESC_T
 #define EXT_IMG_DESC_T
@@ -63,7 +71,7 @@ typedef struct _ext_img_desc_t {
 } ext_img_desc_t;
 #endif
 
-extern const ext_img_desc_t images[47];
+extern const ext_img_desc_t images[55];
 
 #ifdef __cplusplus
 }

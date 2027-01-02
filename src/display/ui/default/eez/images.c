@@ -1,6 +1,6 @@
 #include "images.h"
 
-const ext_img_desc_t images[47] = {
+const ext_img_desc_t images[55] = {
     {"angle-down-40x40", &img_angle_down_40x40},
     {"angle-left-40x40", &img_angle_left_40x40},
     {"angle-right-40x40", &img_angle_right_40x40},
@@ -48,4 +48,12 @@ const ext_img_desc_t images[47] = {
     {"portafilter_40x40", &img_portafilter_40x40},
     {"coffee_beans_three_40x40", &img_coffee_beans_three_40x40},
     {"steam-valve-20x20", &img_steam_valve_20x20},
+    {"page-grind-24x24", &img_page_grind_24x24},
+    {"page-grind-30x30", &img_page_grind_30x30},
+    {"page-water-24x24", &img_page_water_24x24},
+    {"page-water-30x30", &img_page_water_30x30},
+    {"page-brew-24x24", &img_page_brew_24x24},
+    {"page-brew-30x30", &img_page_brew_30x30},
+    {"page-steam-24x24", &img_page_steam_24x24},
+    {"page-steam-30x30", &img_page_steam_30x30},
 };
