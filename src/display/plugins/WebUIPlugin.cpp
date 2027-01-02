@@ -8,6 +8,7 @@
 #include <display/core/Controller.h>
 #include <display/core/MachineProfileStore.h>
 #include <display/core/MachineProfiles.h>
+#include <display/core/NetworkHealth.h> // fork
 #include <display/core/RequestOrigin.h>
 #include <display/core/ProfileImage.h>
 #include <display/core/ProfileManager.h>
@@ -1010,7 +1011,10 @@ void WebUIPlugin::updateOTAStatus(const String &version) {
         doc["heapFree"] = static_cast<uint32_t>(free);
         doc["heapLargest"] = static_cast<uint32_t>(largest);
         doc["heapTotal"] = static_cast<uint32_t>(total);
+        doc["heapMin"] = ESP.getMinFreeHeap(); // fork: the least the internal heap has had free since the start
     }
+    // Fork: what the display has seen of its own network (openspec/specs/network-outage-record).
+    network_health::write(network_health::record().snapshot(), doc["net"].to<JsonObject>());
     doc["controllerTaskHealth"] = controller->isTaskHealthy();
 #ifndef GAGGIMATE_HEADLESS
     doc["uiTaskHealth"] = controller->getUI()->isTaskHealthy();
