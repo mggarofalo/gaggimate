@@ -54,6 +54,7 @@ typedef struct _objects_t {
     lv_obj_t *obj0__water_low;
     lv_obj_t *obj0__temp_unstable;
     lv_obj_t *obj0__clean_pending;
+    lv_obj_t *obj0__steam_valve;
     lv_obj_t *brew_refill_notice;
     lv_obj_t *brew_refill_notice__obj0;
     lv_obj_t *brew_refill_notice__obj1;
@@ -89,6 +90,7 @@ typedef struct _objects_t {
     lv_obj_t *obj1__water_low;
     lv_obj_t *obj1__temp_unstable;
     lv_obj_t *obj1__clean_pending;
+    lv_obj_t *obj1__steam_valve;
     lv_obj_t *steam_dials;
     lv_obj_t *steam_dials__temp_gauge;
     lv_obj_t *steam_dials__temp_gauge_full;

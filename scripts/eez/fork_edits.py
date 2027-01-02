@@ -24,13 +24,18 @@ Standard library only.
 """
 
 import argparse
+import base64
 import json
+import struct
 import subprocess
 import sys
 import uuid
+import zlib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "scripts"))
+import svg_icons  # noqa: E402  the renderer that reproduces upstream's icon images from their SVG files
 PROJECT = REPO / "eez-ui" / "gaggimate.eez-project"
 NAMESPACE = uuid.UUID("6f1d8a52-3c0b-4e57-9a64-2d7b1c5e8f03")  # this fork's objects; any fixed value
 
@@ -127,6 +132,39 @@ def placed(name: str, path: tuple, box: tuple, **more) -> dict:
                   userPropertyValues={"objID": oid(*path, "userPropertyValues"), "values": {}}, **more)
 
 
+def png(alpha: bytes, size: int) -> bytes:
+    """A size x size PNG, black, with `alpha` as its alpha channel. Studio writes that channel as the image.
+
+    The pixel data is stored, not compressed: a compressor's output depends on the zlib build, and the project has to
+    be the same bytes wherever this runs.
+    """
+    rows = b"".join(b"\0" + b"".join(b"\0\0\0" + alpha[i:i + 1] for i in range(row * size, (row + 1) * size))
+                    for row in range(size))
+    if len(rows) > 0xffff:
+        sys.exit("fork_edits: an image this large needs more than one stored block")
+    stored = b"\x78\x01\x01" + struct.pack("<HH", len(rows), len(rows) ^ 0xffff) + rows + struct.pack(">I", zlib.adler32(rows))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", stored) + chunk(b"IEND", b""))
+
+
+def icon_bitmap(name: str, svg: str, size: int, like: dict) -> dict:
+    """The SVG file as an image of the project, with the output settings of upstream's bitmap `like`."""
+    alpha = svg_icons.render(svg_icons.read_svg(REPO / svg, 0), size)
+    return {
+        "objID": oid("bitmap", name),
+        "name": name,
+        "image": "data:image/png;base64," + base64.b64encode(png(alpha, size)).decode("ascii"),
+        "bpp": like["bpp"],
+        "alwaysBuild": like["alwaysBuild"],
+        "lvglBinaryOutputFormat": like["lvglBinaryOutputFormat"],  # alpha only
+        "lvglDither": like["lvglDither"],
+    }
+
+
 def put(items: list, item: dict) -> None:
     """Replaces the object with `item`'s id, or adds `item` at the end."""
     for index, existing in enumerate(items):
@@ -186,7 +224,32 @@ def refill_notice(project: dict) -> None:
                    identifier=f"{page.lower()}RefillNotice", hidden="!ui_flags.refilling"))
 
 
-EDITS = [refill_notice]
+def warning_row(project: dict) -> None:
+    """The steam valve reminder's icon in upstream's warning row (openspec/specs/steam-valve-reminder).
+
+    The row is upstream's `warnings` widget, on the brew page and the menu: icons in a centred row, each hidden by an
+    expression. Ours goes after the last, at the size of the first, from the SVG the web UI shows for the reminder.
+    It is in the text colour and has no amber or red state: a reminder is not a fault (display/core/WarningPolicy.h).
+    If it ever becomes a condition it needs a Warn and an Error field, as upstream's icons have.
+    """
+    put(named(project["variables"]["structures"], "Warnings")["fields"],
+        {"objID": oid("Warnings", "steamValveReminder"), "name": "steamValveReminder", "type": "boolean"})
+    row = named(project["userWidgets"], "warnings")["components"][0]["children"]
+    theirs = row[0]
+    size = theirs["width"]
+    bitmap = f"steam-valve-{size}x{size}"
+    put(project["bitmaps"],
+        icon_bitmap(bitmap, "web/src/assets/warnings/steam-valve.svg", size, named(project["bitmaps"], theirs["image"])))
+    put(row, widget(
+        "LVGLImageWidget", ("warnings", "steamValve"), (0, 0, size, size),
+        {"img_recolor": "NiceWhite", "img_recolor_opa": 255},
+        flags=theirs["widgetFlags"], identifier="steamValve", hidden="!warnings.steamValveReminder",
+        width_unit="content", height_unit="content",
+        image=bitmap, setPivot=False, pivotX=0, pivotY=0, zoom=256, angle=0, innerAlign="CENTER", sizeMode="VIRTUAL",
+        value=0, valueType="literal", previewValue=0))
+
+
+EDITS = [refill_notice, warning_row]
 
 
 def edited(text: str) -> str:
