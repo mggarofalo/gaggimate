@@ -50,6 +50,8 @@ extern void action_on_profile_detail_toggle(lv_event_t *e);
 extern void action_on_set_dose(lv_event_t *e);
 extern void action_on_welcome_continue(lv_event_t *e);
 extern void action_on_forget_controller(lv_event_t *e);
+extern void action_on_flush_confirm(lv_event_t *e);
+extern void action_on_flush_back(lv_event_t *e);
 
 #ifdef __cplusplus
 }

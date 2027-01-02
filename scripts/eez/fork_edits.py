@@ -45,6 +45,7 @@ DEFAULT_FLAGS = (
     "|SCROLL_MOMENTUM|SCROLL_WITH_ARROW|SNAPPABLE"
 )
 NOT_SCROLLABLE = DEFAULT_FLAGS.replace("|SCROLLABLE", "")
+BUTTON_FLAGS = NOT_SCROLLABLE.replace("|SCROLL_WITH_ARROW", "|SCROLL_ON_FOCUS|SCROLL_WITH_ARROW")  # LVGL's, for a button
 
 
 def oid(*path: str) -> str:
@@ -53,8 +54,11 @@ def oid(*path: str) -> str:
 
 
 def widget(kind: str, path: tuple, box: tuple, styles: dict, *, flags=DEFAULT_FLAGS, identifier=None, hidden=None,
-           clickable=None, children=(), width_unit="px", height_unit="px", **own) -> dict:
-    """A widget with its keys in the order Studio writes them. `hidden` is an expression."""
+           clickable=None, children=(), width_unit="px", height_unit="px", events=(), **own) -> dict:
+    """A widget with its keys in the order Studio writes them.
+
+    `hidden` is an expression; `events` are (LVGL event, action) pairs.
+    """
     left, top, width, height = box
     out = {
         "objID": oid(*path),
@@ -67,7 +71,10 @@ def widget(kind: str, path: tuple, box: tuple, styles: dict, *, flags=DEFAULT_FL
         "customOutputs": [],
         "style": {"objID": oid(*path, "style"), "useStyle": "default", "conditionalStyles": [], "childStyles": []},
         "timeline": [],
-        "eventHandlers": [],
+        "eventHandlers": [
+            {"objID": oid(*path, "on", event), "eventName": event, "handlerType": "action", "action": action, "userData": 0}
+            for event, action in events
+        ],
     }
     if identifier:
         out["identifier"] = identifier
@@ -100,11 +107,14 @@ def widget(kind: str, path: tuple, box: tuple, styles: dict, *, flags=DEFAULT_FL
     return out | own
 
 
-def label(path: tuple, text: str, font: str, top: int, width: int, **more) -> dict:
-    """One centred line of text, `top` px below the middle of its parent."""
-    styles = {"align": "CENTER", "text_color": "NiceWhite", "text_font": font, "text_align": "CENTER"}
-    return widget("LVGLLabelWidget", path, (0, top, width, 0), styles, height_unit="content", text=text,
-                  textType="literal", longMode="WRAP", recolor=False, useStaticText=True, **more)
+def label(path: tuple, text: str, font: str, top: int, width: int = 0, **more) -> dict:
+    """Text centred `top` px below the middle of its parent: `width` px wide with its lines centred, or as wide as it is."""
+    styles = {"align": "CENTER", "text_color": "NiceWhite", "text_font": font}
+    if width:
+        styles["text_align"] = "CENTER"
+    return widget("LVGLLabelWidget", path, (0, top, width, 0), styles, width_unit="px" if width else "content",
+                  height_unit="content", text=text, textType="literal", longMode="WRAP", recolor=False, useStaticText=True,
+                  **more)
 
 
 def user_widget(name: str, width: int, height: int, root: dict) -> dict:
@@ -165,6 +175,12 @@ def icon_bitmap(name: str, svg: str, size: int, like: dict) -> dict:
     }
 
 
+def action(project: dict, name: str) -> None:
+    """A function the firmware implements in eez/actions.cpp as `action_<name in snake case>`."""
+    put(project["actions"], {"objID": oid("action", name), "components": [], "connectionLines": [], "localVariables": [],
+                             "componentGroups": [], "userProperties": [], "name": name, "implementationType": "native"})
+
+
 def put(items: list, item: dict) -> None:
     """Replaces the object with `item`'s id, or adds `item` at the end."""
     for index, existing in enumerate(items):
@@ -184,6 +200,27 @@ def named(items: list, name: str) -> dict:
 def screen(project: dict, name: str) -> dict:
     """The root widget of the page `name`."""
     return named(project["userPages"], name)["components"][0]
+
+
+def child(parent: dict, identifier: str) -> dict:
+    """The widget named `identifier` under `parent`."""
+    found = [w for w in parent["children"] if w.get("identifier") == identifier]
+    for w in parent["children"]:
+        if not found and w.get("children"):
+            try:
+                found = [child(w, identifier)]
+            except LookupError:
+                pass
+    if len(found) != 1:
+        raise LookupError(identifier)
+    return found[0]
+
+
+def upstream_widget(project: dict, page: str, identifier: str) -> dict:
+    try:
+        return child(screen(project, page), identifier)
+    except LookupError:
+        sys.exit(f"fork_edits: expected one widget '{identifier}' on {page}")
 
 
 def flag(project: dict, name: str) -> None:
@@ -249,7 +286,70 @@ def warning_row(project: dict) -> None:
         value=0, valueType="literal", previewValue=0))
 
 
-EDITS = [refill_notice, warning_row]
+def flush_prompt(project: dict) -> None:
+    """The "Flush" answer on the brew page's confirm step, and the flush caution on its own (openspec/specs/flush-from-confirm).
+
+    Upstream's confirm step (`confirmDialog`) has a title, the list and a row with back and start. While a flush is
+    offered it gains a "Flush" button between the two and a caution above the row, and back and start move apart: they
+    keep upstream's places and are shifted by SPREAD px in their checked state, which the flag drives. That state is
+    the one thing here that is set on a widget of upstream's, not added after one.
+
+    The caution on its own is a disc the size of the confirm step with its title and row in the same places, all read
+    from upstream's widgets. It comes after the refill notice on the brew page, so it covers it.
+    """
+    SPREAD = 45  # how far back and start move out to make room for "Flush"
+    BUTTON = (96, 40)
+    flag(project, "flush_offered")  # the confirm step is up and lists "Flush recommended"
+    flag(project, "flush_prompt")   # the caution on its own is up
+    action(project, "onFlushConfirm")
+    action(project, "onFlushBack")
+
+    dialog = upstream_widget(project, "BrewScreen", "confirmDialog")
+    back, start = child(dialog, "confirmBackButton"), child(dialog, "confirmIgnoreButton")
+    title = dialog["children"][0]
+    row, size = back["top"], dialog["width"]
+    for button, shift in ((back, -SPREAD), (start, SPREAD)):
+        state, style = "ui_flags.flush_offered", {"translate_x": shift}
+        main = button["localStyles"]["definition"]["MAIN"]
+        if button.get("checkedState", state) != state or main.get("CHECKED", style) != style:
+            sys.exit(f"fork_edits: upstream's {button['identifier']} has a checked state of its own; the flush answer "
+                     "needs another way to move it")
+        button["checkedState"] = state
+        button["checkedStateType"] = "expression"
+        main["CHECKED"] = style
+
+    def flush_button(path: tuple, left: int, **more) -> dict:
+        return widget(
+            "LVGLButtonWidget", path, (left, row, *BUTTON),
+            {"align": "CENTER", "radius": BUTTON[1] // 2, "bg_opa": 0, "shadow_width": 0, "border_width": 2,
+             "border_color": "NiceWhite"},
+            flags=BUTTON_FLAGS, clickable=True, events=[("PRESSED", "onFlushConfirm")],
+            children=[label((*path, "label"), "Flush", "MONTSERRAT_18", 0)], **more)
+
+    put(dialog["children"], flush_button(("confirmDialog", "flush"), 0, identifier="confirmFlushButton",
+                                         hidden="!ui_flags.flush_offered"))
+    put(dialog["children"], label(("confirmDialog", "caution"), "Drip tray in place, no portafilter", "MONTSERRAT_14", 94,
+                                  identifier="confirmFlushCaution", hidden="!ui_flags.flush_offered"))
+
+    name = "flushPrompt"
+    put(screen(project, "BrewScreen")["children"], widget(
+        "LVGLPanelWidget", (name,), (0, 0, size, size),
+        {"align": "CENTER", "bg_color": "Dark", "border_width": 0, "radius": size // 2, "pad_top": 0, "pad_bottom": 0,
+         "pad_left": 0, "pad_right": 0},
+        flags=NOT_SCROLLABLE, clickable=True, identifier=name, hidden="!ui_flags.flush_prompt",
+        children=[
+            label((name, "title"), "Flush", "MONTSERRAT_24", title["top"]),
+            label((name, "sentence"), "Make sure the drip tray is in place and no portafilter is locked in.",
+                  "MONTSERRAT_18", 0, 260),
+            widget("LVGLImgbuttonWidget", (name, "back"), (-75, row, back["width"], back["height"]),
+                   {"align": "CENTER", "img_recolor": "NiceWhite", "img_recolor_opa": 255},
+                   flags=back["widgetFlags"], clickable=True, identifier="flushPromptBackButton",
+                   events=[("CLICKED", "onFlushBack")], width_unit=back["widthUnit"], imageReleased=back["imageReleased"]),
+            flush_button((name, "flush"), 30, identifier="flushPromptFlushButton"),
+        ]))
+
+
+EDITS = [refill_notice, warning_row, flush_prompt]
 
 
 def edited(text: str) -> str:

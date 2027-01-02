@@ -7,7 +7,6 @@
 #include <display/plugins/BLEScalePlugin.h>
 #include <display/core/ModeMenu.h>
 #include <display/plugins/SmartDosePlugin.h>
-#include <display/ui/default/TouchFlush.h>
 #include <display/ui/default/TouchGuards.h>
 
 void action_on_wakeup(lv_event_t *e) {
@@ -70,10 +69,16 @@ void action_on_brew_start(lv_event_t *e) { // SHORT_CLICKED in EEZ: never fires 
     controller.activate();
 };
 
-void startTouchFlush(lv_event_t *e) {
+// Fork: "Flush" on the confirm step and on the flush caution (spec flush-from-confirm). Starts the flush for a finger
+// on the touch screen, which holds it when the flush duration is 0.
+void action_on_flush_confirm(lv_event_t *e) {
+    if (!controller.getUI()->takeFlushPress())
+        return;
     controller.onFlush();
     controller.getUI()->onTouchFlushStart();
-}
+};
+
+void action_on_flush_back(lv_event_t *e) { controller.getUI()->closeFlushPrompt(); }; // fork: back on the flush caution
 
 void action_on_flush(lv_event_t *e) {
     if (!touch_guards::settled())
