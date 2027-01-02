@@ -1,0 +1,34 @@
+## ADDED Requirements
+
+### Requirement: Fork edits to the design project are made by a script that only adds
+Every difference between the fork's `eez-ui/gaggimate.eez-project` and upstream's SHALL be made by `scripts/eez/fork_edits.py`. Each edit SHALL only add to upstream's project: a user widget, a widget after a screen's or a widget's last child, a field after a structure's last. Run on upstream's project the script SHALL give the fork's project byte for byte, and run on the fork's project it SHALL change nothing.
+
+#### Scenario: A rebase conflicts in the project
+- **WHEN** upstream's project is taken whole and the script is run on it
+- **THEN** the project holds upstream's changes and every fork edit, and each fork object has the id it had before
+
+#### Scenario: A name the script needs is gone
+- **WHEN** the project has no page or structure an edit adds to
+- **THEN** the script names it, exits with an error and writes nothing
+
+### Requirement: The project can be checked against the script
+`scripts/eez/fork_edits.py --check` SHALL change nothing and exit 1 when the project is not what the script makes of it. With `--upstream <commit>` it SHALL also exit 1 when the project is not that commit's project plus the script's edits. CI SHALL run `--check`.
+
+#### Scenario: The project is current
+- **WHEN** `scripts/eez/fork_edits.py --check` runs on the committed project
+- **THEN** it exits 0 and the file is unchanged
+
+#### Scenario: A hand edit
+- **WHEN** the project differs from upstream's in something the script did not make
+- **THEN** `--check --upstream <upstream's commit>` exits 1
+
+### Requirement: The refill notice is part of the generated screens
+The boiler refill's notice (spec `boiler-refill`) SHALL be a user widget of the design project, `refillNotice`, placed on the brew, water and grind pages and created by the generated code. The firmware SHALL say only whether a refill runs and whether standby follows it (`ui_flags.refilling`, `ui_flags.standby_follows_refill`); the project SHALL hold the notice's words, place, size and colours and what those flags show. No hand-written code SHALL create, place or style it.
+
+#### Scenario: A refill on the brew page
+- **WHEN** a refill runs while the brew page is up
+- **THEN** the generated widget shows, as `boiler-refill` describes, and hides when the refill ends
+
+#### Scenario: A page that comes up during a refill
+- **WHEN** the water or grind page is chosen while a refill runs
+- **THEN** its notice shows from the first frame the page is drawn
