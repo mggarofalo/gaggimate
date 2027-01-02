@@ -234,7 +234,7 @@ def main():
         ui = device.ui()
         check(state["screen"] == BREW and state["mode"] == MODE_BREW and ui["flushPrompt"] == 1 and said,
               "a swipe left leaves the flush caution alone", f"{state} {report} {ui}")
-        device.console("tap 165 370")  # the caution's back (FlushPrompt.cpp)
+        device.console("tap 165 370")  # the caution's back (flushPrompt in scripts/eez/fork_edits.py)
         device.console("wait 800")
         check(device.ui()["flushPrompt"] == 0, "its back closes it")
 

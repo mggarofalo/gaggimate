@@ -31,9 +31,9 @@ from client_auth_simtest import check, section  # noqa: E402
 STANDBY, BREW, STATUS, MENU = 1, 2, 3, 4
 WAKE = "tap 240 240"
 MENU_BUTTON = "tap 240 450"
-BACK = "tap 165 370"   # FlushPrompt.cpp: BACK_X -75, ROW_Y 130 from the centre of a 480 px screen
-FLUSH = "tap 270 370"  # FLUSH_X 30
-ARM_S = 0.7            # ARM_MS
+BACK = "tap 165 370"   # flushPrompt in scripts/eez/fork_edits.py: 75 px left of the centre, on the buttons' row
+FLUSH = "tap 270 370"  # 30 px right of it
+ARM_S = 0.7            # SETTLE_MS in TouchGuard.h
 START = "tap 240 372"  # the brew page's start button
 CONFIRM_FLUSH = "tap 240 370"        # on the confirm step, between back and start
 CONFIRM_BACK_SPREAD = "tap 145 370"  # back while the flush is offered

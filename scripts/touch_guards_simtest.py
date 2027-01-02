@@ -92,7 +92,7 @@ def main():
         device.console("hold 240 372 700")
         ui = device.ui()
         check(ui["flushPrompt"] == 1, "a hold on start still opens it", str(ui))
-        device.console("tap 165 370")  # the caution's back (FlushPrompt.cpp)
+        device.console("tap 165 370")  # the caution's back (flushPrompt in scripts/eez/fork_edits.py)
         device.console("wait 800")
         check(device.ui()["flushPrompt"] == 0, "and its back closes it")
 
