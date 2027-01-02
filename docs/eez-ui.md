@@ -43,7 +43,12 @@ python3 scripts/eez/fork_edits.py --check --upstream master   # also exit 1 unle
 - A fork object's `objID` is a version 5 UUID of its place in the script (`refillNotice/panel`), so the script gives the same file every time, and on upstream's project it gives the committed project byte for byte. Nothing else in the project may come from the fork: `--check --upstream` fails if something does.
 - If upstream renames a page or structure an edit adds to, the script stops and names it.
 
-What is in the project this way: the refill notice (`refillNotice`, on the brew, water and grind pages).
+- An icon is a bitmap of the project: `icon_bitmap` renders an SVG file with `scripts/svg_icons.py`'s renderer and stores it as a PNG whose alpha channel Studio writes as the image.
+
+What is in the project this way:
+
+- the refill notice (`refillNotice`, on the brew, water and grind pages);
+- the steam valve reminder's icon (`steamValve`, the last image of upstream's `warnings` widget, and the bitmap `steam-valve-20x20`).
 
 ## Editing the project as text
 
