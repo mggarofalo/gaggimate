@@ -10,19 +10,19 @@
 
 namespace {
 
-// A mode, its screen, what a tap on its menu icon calls, and what the log says when a swipe shows it.
+// A mode with a page: what a tap on its menu icon calls, and what the log says when a swipe shows it. Which screen
+// is its page is DefaultUI::screenForMode's to say (through pageScreen).
 struct ModeScreen {
     int mode;
-    ScreensEnum screen;
     void (*show)(lv_event_t *);
     const char *shown;
 };
 
 const ModeScreen MODE_SCREENS[] = {
-    {MODE_BREW, SCREEN_ID_BREW_SCREEN, action_on_brew_screen, "brew page shown"},
-    {MODE_STEAM, SCREEN_ID_STEAM_SCREEN, action_on_steam_screen, "steam page shown"},
-    {MODE_WATER, SCREEN_ID_WATER_SCREEN, action_on_water_screen, "water page shown"},
-    {MODE_GRIND, SCREEN_ID_GRIND_SCREEN, action_on_grind_screen, "grind page shown"},
+    {MODE_BREW, action_on_brew_screen, "brew page shown"},
+    {MODE_STEAM, action_on_steam_screen, "steam page shown"},
+    {MODE_WATER, action_on_water_screen, "water page shown"},
+    {MODE_GRIND, action_on_grind_screen, "grind page shown"},
 };
 
 DragReport report{};
@@ -51,7 +51,7 @@ const char *made(const mode_menu::SwipeOutcome &outcome) {
 const ModeScreen *shownEntry() {
     const int screen = eez_flow_get_current_screen();
     for (const ModeScreen &entry : MODE_SCREENS) {
-        if (entry.screen == screen)
+        if (DefaultUI::pageScreen(entry.mode) == screen)
             return &entry;
     }
     return nullptr;

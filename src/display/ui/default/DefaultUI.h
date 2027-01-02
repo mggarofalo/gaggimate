@@ -53,6 +53,8 @@ class DefaultUI {
     ScreensEnum getCurrentScreen() const { return currentScreen; }
     // The modes the menu shows an icon for, in its order (ModeMenu.h).
     mode_menu::Modes offeredModes() const { return mode_menu::offered(dualBoiler, grindAvailable); }
+    // The screen that is a mode's page: upstream's screenForMode, which is private, for the fork's mode swipe.
+    static ScreensEnum pageScreen(int mode) { return screenForMode(mode); }
 
     void changeBrewScreenMode(BrewScreenState state);
     void onProfileSwitch();
