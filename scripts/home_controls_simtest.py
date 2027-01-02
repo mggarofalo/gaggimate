@@ -15,8 +15,8 @@ icons with a grinder configured.
 With --refill the Boiler Refill plugin is on, and standby from the steam page goes through the refill
 (openspec/specs/boiler-refill). Run it both ways.
 
-Python standard library only. Takes about a minute. Exits 0 when every check passes. Where the buttons sit and which
-is live when are covered case by case in test/test_home_controls. The simulator's mock machine is single-boiler, and
+Python standard library only. Takes about a minute. Exits 0 when every check passes. Which is live when is covered case by
+case in test/test_home_controls, and where the buttons sit is checked by scripts/eez/fork_edits.py. The simulator's mock machine is single-boiler, and
 the brew page's warning confirmation is not raised here. Set SDL_VIDEODRIVER=dummy to run it without a window.
 """
 

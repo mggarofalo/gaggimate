@@ -44,6 +44,9 @@ python3 scripts/eez/fork_edits.py --check --upstream master   # also exit 1 unle
 - If upstream renames a page, structure or widget an edit adds to, the script stops and names it.
 - A fork widget that must line up with one of upstream's reads the place from it in the script (`back["top"]`, `dialog["width"]`); don't write upstream's number down.
 - A position cannot be bound to an expression. To move a widget with a flag, bind its checked state and give that state a `translate_x` or `translate_y` style, as the flush answer does.
+- A look is a style of an LVGL state: bind the checked or the disabled state to a flag and give that state its colours or opacity, as the side buttons do for amber and off. A disabled widget takes no press. A child does not take its parent's state, so a glyph that changes colour has the binding too.
+- To draw a widget smaller than the area that takes its touches, give it the touch area's size and a negative `transform_width` and `transform_height`.
+- A layout rule that has to hold (a button clear of the dial ticks) is a check in the edit, which stops the script: see `home_controls`.
 - A new action (`action(project, "onFlushBack")`) is declared in the generated `actions.h` and implemented by hand in `eez/actions.cpp`.
 
 - An icon is a bitmap of the project: `icon_bitmap` renders an SVG file with `scripts/svg_icons.py`'s renderer and stores it as a PNG whose alpha channel Studio writes as the image.
@@ -52,7 +55,8 @@ What is in the project this way:
 
 - the refill notice (`refillNotice`, on the brew, water and grind pages);
 - the steam valve reminder's icon (`steamValve`, the last image of upstream's `warnings` widget, and the bitmap `steam-valve-20x20`);
-- the flush answer on the brew page's confirm step (`confirmFlushButton`, `confirmFlushCaution`, and a checked state on upstream's `confirmBackButton` and `confirmIgnoreButton` that shifts them apart) and the flush caution (`flushPrompt`), with the actions `onFlushConfirm` and `onFlushBack`.
+- the flush answer on the brew page's confirm step (`confirmFlushButton`, `confirmFlushCaution`, and a checked state on upstream's `confirmBackButton` and `confirmIgnoreButton` that shifts them apart) and the flush caution (`flushPrompt`), with the actions `onFlushConfirm` and `onFlushBack`;
+- the side buttons on the mode pages (`brewHomeControls` and its three siblings, with `brewStandbyButton` and the rest; the hidden flag on upstream's `profileSelectButton` and `settingsButton` and the centred `profileName`), with the action `onFlushAsk`.
 
 ## Editing the project as text
 
