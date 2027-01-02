@@ -28,7 +28,7 @@ import PageHeader from '../../components/PageHeader.jsx';
 import { useProfileList } from '../../services/hooks.js';
 import TabBar from '../../components/TabBar.jsx';
 
-import lazy from 'preact-iso/lazy';
+import lazy from '../../utils/lazyRoute.jsx'; // fork: asks again for a tab that failed to load
 
 import { StickyFormFooter } from './StickyFormFooter.jsx';
 import {
