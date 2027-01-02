@@ -1,12 +1,30 @@
 #include "NetworkWatchdogPlugin.h"
 #include "../core/Controller.h"
 #include "../core/Event.h"
+#include "../core/NetworkHealth.h"
 #include "../core/constants.h" // MODE_STANDBY
 #include <WiFi.h>
+#include <cerrno>
 #include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_timer.h>
 
 static constexpr char LOG_TAG[] = "NetWatchdog";
+
+// Fork: each probe goes on the display's network record (openspec/specs/network-outage-record), which can be read
+// over the network afterwards. errno is read first: it is the failed send's, and WiFiUDP only logs after it. The
+// heap is walked only for a probe that failed.
+static bool recorded(bool sent) {
+    const int error = errno;
+    if (sent) {
+        network_health::record().probeSent();
+        return true;
+    }
+    network_health::record().probeFailed(error, static_cast<uint32_t>(esp_timer_get_time() / 1000000LL),
+                                         heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                                         heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    return false;
+}
 
 void NetworkWatchdogPlugin::setup(Controller *c, PluginManager *pluginManager) {
     this->controller = c;
@@ -71,8 +89,10 @@ void NetworkWatchdogPlugin::recover(unsigned long now, unsigned long deadForMs) 
         logStats("egress-dead");
         ESP_LOGE(LOG_TAG, "No network egress for %lus while WiFi up -> WiFi reconnect", deadForMs / 1000);
         const wifi_mode_t mode = WiFi.getMode();
-        if (mode == WIFI_MODE_STA) // the APSTA station only scans for the setup wizard
+        if (mode == WIFI_MODE_STA) { // the APSTA station only scans for the setup wizard
             WiFi.reconnect();
+            network_health::record().reconnectForced(); // fork
+        }
         return;
     }
 
@@ -117,7 +137,7 @@ void NetworkWatchdogPlugin::loop() {
 
     if (now - _lastProbe >= PROBE_PERIOD) {
         _lastProbe = now;
-        if (probeEgress()) {
+        if (recorded(probeEgress())) {
             if (_stage != 0)
                 ESP_LOGW(LOG_TAG, "Network egress recovered");
             _lastAlive = now;
