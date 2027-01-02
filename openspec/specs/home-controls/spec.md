@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the controls the fork adds to the touch screen's brew, steam, water and grind pages: a standby button in the same place on each, the brew page's profile and adjust buttons stacked above it along the rim, and page icons above the title. Upstream reaches standby through the menu and shows nothing of the other pages. Which control is shown and live when, and what the page icons look like, is in `src/display/ui/default/HomeControlsModel.h`. The buttons are widgets of the design project, and where they sit is in `home_controls` in `scripts/eez/fork_edits.py` (spec `design-project-edits`); `HomeControls.cpp` draws the page icons over the generated screens.
+Defines the controls the fork adds to the touch screen's brew, steam, water and grind pages: a standby button in the same place on each, the brew page's profile and adjust buttons stacked above it along the rim, and page icons above the title. Upstream reaches standby through the menu and shows nothing of the other pages. Which control is shown and live when is in `src/display/ui/default/HomeControlsModel.h`. The buttons and the page icons are widgets of the design project; where they sit and what they look like is in `home_controls` and `page_icons` in `scripts/eez/fork_edits.py` (spec `design-project-edits`).
 
 ## Requirements
 

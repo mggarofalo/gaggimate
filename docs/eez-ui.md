@@ -46,6 +46,8 @@ python3 scripts/eez/fork_edits.py --check --upstream master   # also exit 1 unle
 - A position cannot be bound to an expression. To move a widget with a flag, bind its checked state and give that state a `translate_x` or `translate_y` style, as the flush answer does.
 - A look is a style of an LVGL state: bind the checked or the disabled state to a flag and give that state its colours or opacity, as the side buttons do for amber and off. A disabled widget takes no press. A child does not take its parent's state, so a glyph that changes colour has the binding too.
 - To draw a widget smaller than the area that takes its touches, give it the touch area's size and a negative `transform_width` and `transform_height`.
+- A widget's place cannot be computed in the project, but a centred flex row places its children, and a hidden child takes no room: the page icons are such a row, so it centres itself whatever pages are offered.
+- A colour the fork needs in every theme is a theme colour (`theme_color`), added after upstream's with a value for each theme; the generated code re-applies it when the theme changes.
 - A layout rule that has to hold (a button clear of the dial ticks) is a check in the edit, which stops the script: see `home_controls`.
 - A new action (`action(project, "onFlushBack")`) is declared in the generated `actions.h` and implemented by hand in `eez/actions.cpp`.
 
@@ -56,7 +58,8 @@ What is in the project this way:
 - the refill notice (`refillNotice`, on the brew, water and grind pages);
 - the steam valve reminder's icon (`steamValve`, the last image of upstream's `warnings` widget, and the bitmap `steam-valve-20x20`);
 - the flush answer on the brew page's confirm step (`confirmFlushButton`, `confirmFlushCaution`, and a checked state on upstream's `confirmBackButton` and `confirmIgnoreButton` that shifts them apart) and the flush caution (`flushPrompt`), with the actions `onFlushConfirm` and `onFlushBack`;
-- the side buttons on the mode pages (`brewHomeControls` and its three siblings, with `brewStandbyButton` and the rest; the hidden flag on upstream's `profileSelectButton` and `settingsButton` and the centred `profileName`), with the action `onFlushAsk`.
+- the side buttons on the mode pages (`brewHomeControls` and its three siblings, with `brewStandbyButton` and the rest; the hidden flag on upstream's `profileSelectButton` and `settingsButton` and the centred `profileName`), with the action `onFlushAsk`;
+- the page icons on the mode pages (`brewPageIcons` and its three siblings inside those boxes, the eight `page-*` bitmaps, and the theme colours `PageIcon`, `PageIconDim` and `PageIconShownDim`).
 
 ## Editing the project as text
 
