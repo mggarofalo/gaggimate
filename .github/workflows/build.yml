@@ -146,4 +146,7 @@ jobs:
           artifacts: release/*.bin,release/*.elf,release/app-web.zip,release/app-web.json
           generateReleaseNotes: true
           allowUpdates: true
+          # Fork: GitHub's default picks "latest" by comparing tags as text, so fork9 outranks fork10
+          # and the display, which reads releases/latest, never sees the newer release.
+          makeLatest: true
           token: ${{ secrets.GITHUB_TOKEN }}
