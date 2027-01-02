@@ -169,6 +169,7 @@ std::string uiState() {
            ",\"qrHandlers\":" + std::to_string(handlers) +
            ",\"topLayer\":" + std::to_string(lv_obj_get_child_cnt(lv_layer_top())) +
            ",\"flushPrompt\":" + (controller.getUI()->isFlushPromptVisible() ? "1" : "0") +
+           ",\"brewConfirm\":" + (controller.getUI()->isBrewConfirmVisible() ? "1" : "0") +
            ",\"mode\":" + std::to_string(controller.getMode()) +
            ",\"refill\":" + (controller.isRefilling() ? "1" : "0") +
            ",\"standbyFollows\":" + (controller.isStandbyAfterRefill() ? "1" : "0") +
