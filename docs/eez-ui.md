@@ -28,12 +28,29 @@ The script fails if either hook did not run, so a Studio release that moves thes
 
 `scripts/eez/regenerate.py` builds a copy of the project in a temporary folder and copies over only the files that changed. Upstream ran clang-format over the generated files, and clang-format versions disagree, so files are compared after formatting and without regard to layout (white space outside literals, and how comments are wrapped). A file that differs only in layout is left alone. A file that did change is written as the installed clang-format lays it out, which for nine of the image and font files re-wraps a comment or two.
 
+## The fork's edits to the project
+
+The project is upstream's file, so the fork never edits it by hand. Every fork edit is a function in `scripts/eez/fork_edits.py` that only adds: a user widget, a widget at the end of a screen, a field at the end of a structure.
+
+```sh
+python3 scripts/eez/fork_edits.py                     # add what is missing
+python3 scripts/eez/fork_edits.py --check             # change nothing; exit 1 if the project is not what the script makes (CI runs this)
+python3 scripts/eez/fork_edits.py --check --upstream master   # also exit 1 unless the project is that commit's plus the script's edits
+```
+
+- **To add or change a fork widget**, change the script, run it, then run `regenerate.py` and look at the result in the simulator. The hand-written code sets facts (`ui_flags.refilling`); the project says what they show.
+- **When a rebase conflicts in the project**, take the side being rebased onto for the whole file, which in a rebase is "ours", and run both scripts: `git checkout --ours eez-ui/gaggimate.eez-project && python3 scripts/eez/fork_edits.py && python3 scripts/eez/regenerate.py`. Conflicts in the generated files are resolved by that regeneration, never by merging them.
+- A fork object's `objID` is a version 5 UUID of its place in the script (`refillNotice/panel`), so the script gives the same file every time, and on upstream's project it gives the committed project byte for byte. Nothing else in the project may come from the fork: `--check --upstream` fails if something does.
+- If upstream renames a page or structure an edit adds to, the script stops and names it.
+
+What is in the project this way: the refill notice (`refillNotice`, on the brew, water and grind pages).
+
 ## Editing the project as text
 
 The project is one JSON file, 1.4 MB and 17,000 lines. Fonts (the TTF files, base64) are 590 kB of it, the ten screens 305 kB, bitmaps 82 kB. A widget is 40 to 60 readable lines: type, position, size, flags, styles, event handlers, children.
 
 - Write it as Studio does, or the diff is the whole file: `json.dumps(project, indent=2, ensure_ascii=False)`, no newline at the end. Python's `json` round-trips the file byte for byte that way.
-- Every object has an `objID` (a UUID). A copied widget needs new ones throughout.
+- Every object has an `objID` (a UUID). A copied widget needs new ones throughout; `fork_edits.py` makes them.
 - Things refer to each other by name: a button's `action`, an image's bitmap, a style's colour. The check catches a name that does not exist.
 - A widget's `identifier` becomes a field of `objects` in `screens.h` (`railStandbyButton` becomes `objects.rail_standby_button`), which the hand-written code uses. Renaming or removing one breaks that code at compile time.
 - Adding or removing a widget also rewrites the flow definition, a byte array in `ui.c`, so expect several hundred changed lines there.
