@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the flush answer on the pre-brew confirm step. Upstream's step lists "Flush recommended" with the other warnings and offers back or start; to flush, the owner goes back and finds the flush elsewhere, and nothing says what a flush needs. In the fork the step, on the touch screen and in the web UI, offers "Flush" whenever it lists that warning, with a caution to have the drip tray in place and no portafilter locked in. The answer runs the display's existing flush and starts no brew. The same caution can be opened by itself from the brew screen, with back and "Flush" only, through `DefaultUI::askFlush`. The touch screen's button is built in code under the generated overlay (`src/display/ui/default/FlushPrompt.cpp`); the web UI's is in `web/src/pages/Home/BrewConfirmModal.jsx`.
+Defines the flush answer on the pre-brew confirm step. Upstream's step lists "Flush recommended" with the other warnings and offers back or start; to flush, the owner goes back and finds the flush elsewhere, and nothing says what a flush needs. In the fork the step, on the touch screen and in the web UI, offers "Flush" whenever it lists that warning, with a caution to have the drip tray in place and no portafilter locked in. The answer runs the display's existing flush and starts no brew. The same caution can be opened by itself from the brew screen, with back and "Flush" only, through `DefaultUI::askFlush`. The touch screen's button is a widget of the design project, in upstream's confirm step (spec `design-project-edits`); the web UI's is in `web/src/pages/Home/BrewConfirmModal.jsx`.
 
 ## Requirements
 

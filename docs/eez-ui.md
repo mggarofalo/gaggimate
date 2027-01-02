@@ -41,14 +41,18 @@ python3 scripts/eez/fork_edits.py --check --upstream master   # also exit 1 unle
 - **To add or change a fork widget**, change the script, run it, then run `regenerate.py` and look at the result in the simulator. The hand-written code sets facts (`ui_flags.refilling`); the project says what they show.
 - **When a rebase conflicts in the project**, take the side being rebased onto for the whole file, which in a rebase is "ours", and run both scripts: `git checkout --ours eez-ui/gaggimate.eez-project && python3 scripts/eez/fork_edits.py && python3 scripts/eez/regenerate.py`. Conflicts in the generated files are resolved by that regeneration, never by merging them.
 - A fork object's `objID` is a version 5 UUID of its place in the script (`refillNotice/panel`), so the script gives the same file every time, and on upstream's project it gives the committed project byte for byte. Nothing else in the project may come from the fork: `--check --upstream` fails if something does.
-- If upstream renames a page or structure an edit adds to, the script stops and names it.
+- If upstream renames a page, structure or widget an edit adds to, the script stops and names it.
+- A fork widget that must line up with one of upstream's reads the place from it in the script (`back["top"]`, `dialog["width"]`); don't write upstream's number down.
+- A position cannot be bound to an expression. To move a widget with a flag, bind its checked state and give that state a `translate_x` or `translate_y` style, as the flush answer does.
+- A new action (`action(project, "onFlushBack")`) is declared in the generated `actions.h` and implemented by hand in `eez/actions.cpp`.
 
 - An icon is a bitmap of the project: `icon_bitmap` renders an SVG file with `scripts/svg_icons.py`'s renderer and stores it as a PNG whose alpha channel Studio writes as the image.
 
 What is in the project this way:
 
 - the refill notice (`refillNotice`, on the brew, water and grind pages);
-- the steam valve reminder's icon (`steamValve`, the last image of upstream's `warnings` widget, and the bitmap `steam-valve-20x20`).
+- the steam valve reminder's icon (`steamValve`, the last image of upstream's `warnings` widget, and the bitmap `steam-valve-20x20`);
+- the flush answer on the brew page's confirm step (`confirmFlushButton`, `confirmFlushCaution`, and a checked state on upstream's `confirmBackButton` and `confirmIgnoreButton` that shifts them apart) and the flush caution (`flushPrompt`), with the actions `onFlushConfirm` and `onFlushBack`.
 
 ## Editing the project as text
 

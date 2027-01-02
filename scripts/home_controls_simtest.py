@@ -36,7 +36,7 @@ STANDBY, BREW, MENU, STEAM, WATER, PROFILE = 1, 2, 4, 5, 6, 9  # SCREEN_ID_* in 
 MODE_STANDBY, MODE_BREW, MODE_STEAM, MODE_WATER, MODE_GRIND = 0, 1, 2, 3, 4  # src/display/core/constants.h
 LEFT, RIGHT, UP = "340 200 140 200", "140 200 340 200", "240 340 240 140"  # clear of the side buttons
 WAKE, START, ADJUST_DONE, MENU_BREW = "240 390", "240 372", "240 370", "240 110"
-CAUTION_BACK, CAUTION_FLUSH = "165 370", "270 370"  # on the flush caution (FlushPrompt.cpp)
+CAUTION_BACK, CAUTION_FLUSH = "165 370", "270 370"  # on the flush caution (flushPrompt in scripts/eez/fork_edits.py)
 BUTTONS = ("profile", "adjust", "standby", "flush")
 
 
