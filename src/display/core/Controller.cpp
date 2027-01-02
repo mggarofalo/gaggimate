@@ -8,6 +8,7 @@
 #include <cmath>
 #include <ctime>
 #include <display/config.h>
+#include <display/core/NetworkHealth.h> // fork
 #include <display/core/TemperatureLimits.h>
 #include <display/core/constants.h>
 #include <display/core/process/BrewProcess.h>
@@ -584,6 +585,7 @@ void Controller::setupWifi() {
                 ESP_LOGW(LOG_TAG, "STA disconnected: reason=%u (%s) bssid=%02x:%02x:%02x:%02x:%02x:%02x ssid=%.*s", d.reason,
                          name && *name ? name : "vendor/unknown", d.bssid[0], d.bssid[1], d.bssid[2], d.bssid[3], d.bssid[4],
                          d.bssid[5], (int)d.ssid_len, d.ssid);
+                network_health::record().stationDropped(d.reason); // fork
                 wifiDisconnectedPending = true;
             },
             WiFiEvent_t::ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
