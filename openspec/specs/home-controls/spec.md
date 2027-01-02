@@ -41,7 +41,7 @@ The brew page SHALL show a profile button and an adjust button above the standby
 - **THEN** no icon is drawn beside the profile's name
 
 ### Requirement: Page icons show where the pages are
-Each mode page SHALL show, above its title, one icon per page a swipe offers, in page order, each the icon the menu shows for that mode. The shown page's icon SHALL be in the text colour and 25 % larger than the others, which SHALL be grey. While a swipe would be ignored every icon SHALL be dimmed. Sizes, place and shades are in `src/display/ui/default/HomeControlsModel.h`.
+Each mode page SHALL show, above its title, one icon per page a swipe offers, in page order, each the icon the menu shows for that mode. The shown page's icon SHALL be in the text colour and 25 % larger than the others, which SHALL be grey. While a swipe would be ignored every icon SHALL be dimmed. Sizes, place and shades are in `page_icons` in `scripts/eez/fork_edits.py` (spec `design-project-edits`).
 
 #### Scenario: Three pages
 - **WHEN** Grind is not offered and the brew page is shown
