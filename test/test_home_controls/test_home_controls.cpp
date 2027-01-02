@@ -1,7 +1,7 @@
-// Unit tests: the side buttons and page icons on the mode pages: where they sit, which is live when, what they look like.
+// Unit tests: the side buttons and page icons on the mode pages: which is shown and live when, what the generated
+// buttons are told, and where the page icons sit. Where the buttons sit is checked by scripts/eez/fork_edits.py.
 // Host-side, no ESP32/Arduino runtime — pio test -e native -f test_home_controls.
 
-#include <cmath>
 #include <initializer_list>
 #include <unity.h>
 
@@ -14,66 +14,11 @@ void tearDown() {}
 
 static const Control ALL[] = {Control::Profile, Control::Adjust, Control::Standby, Control::Flush};
 
-static double distance(Point a, Point b) { return std::hypot(a.x - b.x, a.y - b.y); }
-
 static State idle(int page) { return State{page, false, false, false, false}; }
-
-static Point onRail(int side, int slot) {
-    const double angle = slot * RAIL_STEP_DEG * 3.14159265358979 / 180.0;
-    return {static_cast<int>(std::lround(CENTRE + side * RAIL_RADIUS * std::cos(angle))),
-            static_cast<int>(std::lround(CENTRE + RAIL_RADIUS * std::sin(angle)))};
-}
 
 static void assertPoint(Point expected, Point actual) {
     TEST_ASSERT_EQUAL_INT(expected.x, actual.x);
     TEST_ASSERT_EQUAL_INT(expected.y, actual.y);
-}
-
-// --- Where they sit ---
-
-void test_the_table_is_the_rail() {
-    assertPoint(onRail(1, -1), centre(Control::Profile));
-    assertPoint(onRail(1, 0), centre(Control::Adjust));
-    assertPoint(onRail(1, 1), centre(Control::Standby));
-    assertPoint(onRail(-1, 0), centre(Control::Flush));
-}
-
-void test_the_stack_reads_profile_adjust_standby_from_the_top_on_the_right() {
-    TEST_ASSERT_TRUE(centre(Control::Profile).y < centre(Control::Adjust).y);
-    TEST_ASSERT_TRUE(centre(Control::Adjust).y < centre(Control::Standby).y);
-    for (Control control : {Control::Profile, Control::Adjust, Control::Standby})
-        TEST_ASSERT_TRUE(centre(control).x > CENTRE + 100);
-    TEST_ASSERT_TRUE(centre(Control::Flush).x < CENTRE - 100);
-}
-
-void test_every_touch_area_is_inside_the_ticks() {
-    const Point middle{CENTRE, CENTRE};
-    for (Control control : ALL)
-        TEST_ASSERT_TRUE(distance(centre(control), middle) + TARGET_RADIUS <= TICKS_INNER - 10);
-}
-
-void test_no_two_touch_areas_overlap() {
-    for (Control a : ALL) {
-        for (Control b : ALL) {
-            if (a != b)
-                TEST_ASSERT_TRUE(distance(centre(a), centre(b)) >= 2 * TARGET_RADIUS + 30);
-        }
-    }
-}
-
-void test_standby_keeps_clear_of_the_start_control() {
-    TEST_ASSERT_TRUE(distance(centre(Control::Standby), Point{START_X, START_Y}) >= 130);
-}
-
-void test_a_button_is_drawn_inside_its_touch_area() { TEST_ASSERT_TRUE(BUTTON_RADIUS <= TARGET_RADIUS); }
-
-// The caption sits under its button, clear of the ticks and of the start control's row.
-void test_the_flush_caption_is_under_its_button() {
-    const Point caption = captionCentre(Control::Flush);
-    TEST_ASSERT_EQUAL_INT(centre(Control::Flush).x, caption.x);
-    TEST_ASSERT_TRUE(caption.y > centre(Control::Flush).y + BUTTON_RADIUS);
-    TEST_ASSERT_TRUE(distance(caption, Point{CENTRE, CENTRE}) + 20 <= TICKS_INNER);
-    TEST_ASSERT_TRUE(caption.y + 10 < START_Y - 40);
 }
 
 // --- Which is live when ---
@@ -135,6 +80,48 @@ void test_flush_is_amber_while_a_flush_is_recommended() {
     TEST_ASSERT_TRUE(look(Control::Standby, recommended) == Look::Normal);
     recommended.active = true;
     TEST_ASSERT_TRUE(look(Control::Flush, recommended) == Look::Off);
+}
+
+// --- What the generated buttons are told ---
+
+void test_the_flags_say_shown_waiting_and_amber() {
+    State state = idle(MODE_BREW);
+    TEST_ASSERT_TRUE(flags(state).shown);
+    TEST_ASSERT_FALSE(flags(state).waiting);
+    TEST_ASSERT_FALSE(flags(state).flushAmber);
+    state.flushRecommended = true;
+    TEST_ASSERT_TRUE(flags(state).flushAmber);
+    state.active = true;
+    TEST_ASSERT_TRUE(flags(state).waiting);
+    TEST_ASSERT_FALSE(flags(state).flushAmber); // off, not amber: the two looks never combine
+    TEST_ASSERT_TRUE(flags(state).shown);
+}
+
+void test_the_flags_hide_the_controls_where_nothing_shows() {
+    TEST_ASSERT_FALSE(flags(idle(MODE_STANDBY)).shown);
+    State adjusting = idle(MODE_BREW);
+    adjusting.adjusting = true;
+    TEST_ASSERT_FALSE(flags(adjusting).shown);
+    State confirming = idle(MODE_BREW);
+    confirming.confirming = true;
+    confirming.flushRecommended = true;
+    TEST_ASSERT_FALSE(flags(confirming).shown);
+    TEST_ASSERT_FALSE(flags(confirming).flushAmber);
+}
+
+// The project gives the waiting look to every control but standby: the flag must mean what look() says.
+void test_waiting_is_when_look_says_off() {
+    for (int page : {MODE_BREW, MODE_STEAM, MODE_WATER, MODE_GRIND}) {
+        for (bool active : {false, true}) {
+            State state = idle(page);
+            state.active = active;
+            TEST_ASSERT_TRUE(look(Control::Standby, state) == Look::Normal);
+            if (page == MODE_BREW) {
+                for (Control control : {Control::Profile, Control::Adjust, Control::Flush})
+                    TEST_ASSERT_EQUAL(flags(state).waiting, look(control, state) == Look::Off);
+            }
+        }
+    }
 }
 
 // --- Page icons ---
@@ -225,34 +212,17 @@ void test_neighbouring_page_icons_do_not_touch() {
     TEST_ASSERT_TRUE(PAGE_ICON_PITCH >= (PAGE_ICON_SIZE + PAGE_ICON_SIZE_SHOWN) / 2 + 8);
 }
 
-// The row, at its widest (four pages, an end one shown), is inside the ring of ticks and clear of every button.
-void test_the_row_of_page_icons_is_inside_the_ticks_and_clear_of_the_buttons() {
-    const double halfDiagonal = PAGE_ICON_SIZE_SHOWN * std::sqrt(2.0) / 2;
-    for (int count = 2; count <= mode_menu::MAX_MODES; count++) {
-        for (int i = 0; i < count; i++) {
-            const Point at = pageIconCentre(i, count);
-            TEST_ASSERT_TRUE(distance(at, Point{CENTRE, CENTRE}) + halfDiagonal <= TICKS_INNER);
-            for (Control control : ALL)
-                TEST_ASSERT_TRUE(distance(at, centre(control)) >= TARGET_RADIUS + halfDiagonal);
-        }
-    }
-}
-
 int main(int, char **) {
     UNITY_BEGIN();
-    RUN_TEST(test_the_table_is_the_rail);
-    RUN_TEST(test_the_stack_reads_profile_adjust_standby_from_the_top_on_the_right);
-    RUN_TEST(test_every_touch_area_is_inside_the_ticks);
-    RUN_TEST(test_no_two_touch_areas_overlap);
-    RUN_TEST(test_standby_keeps_clear_of_the_start_control);
-    RUN_TEST(test_a_button_is_drawn_inside_its_touch_area);
-    RUN_TEST(test_the_flush_caption_is_under_its_button);
     RUN_TEST(test_standby_is_on_every_mode_page);
     RUN_TEST(test_profile_adjust_and_flush_are_on_the_brew_page_only);
     RUN_TEST(test_nothing_shows_off_the_mode_pages);
     RUN_TEST(test_nothing_shows_in_the_adjust_view_or_over_the_confirmation);
     RUN_TEST(test_while_a_process_runs_only_standby_is_live);
     RUN_TEST(test_flush_is_amber_while_a_flush_is_recommended);
+    RUN_TEST(test_the_flags_say_shown_waiting_and_amber);
+    RUN_TEST(test_the_flags_hide_the_controls_where_nothing_shows);
+    RUN_TEST(test_waiting_is_when_look_says_off);
     RUN_TEST(test_three_pages_brew_in_the_middle);
     RUN_TEST(test_four_pages_with_a_grinder);
     RUN_TEST(test_two_pages_on_a_dual_boiler);
@@ -263,6 +233,5 @@ int main(int, char **) {
     RUN_TEST(test_dimmed_icons_are_darker_and_the_shown_one_still_leads);
     RUN_TEST(test_page_icons_are_a_centred_row);
     RUN_TEST(test_neighbouring_page_icons_do_not_touch);
-    RUN_TEST(test_the_row_of_page_icons_is_inside_the_ticks_and_clear_of_the_buttons);
     return UNITY_END();
 }

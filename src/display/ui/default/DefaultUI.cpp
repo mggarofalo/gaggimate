@@ -413,12 +413,17 @@ void DefaultUI::loop() {
         radial_shot_view::update(*controller, uiFlags.chart_mode()); // fork: the shot view
         updateProfilePreview();
         effect_mgr.evaluate_all();
-        { // fork: the side buttons and page icons on the mode pages
+        { // fork: the side buttons on the generated mode pages, and the page icons (HomeControlsModel.h says when)
             const WarningManager &wm = controller->getWarnings();
-            home_controls::update({shownModePage(), brewScreenState == BrewScreenState::Settings,
-                                   brewConfirmVisible || flushPromptVisible,
-                                   controller->isActive(), wm.isShown(WARNING_FLUSH)},
-                                  offeredModes());
+            const home_controls::State state{shownModePage(), brewScreenState == BrewScreenState::Settings,
+                                             brewConfirmVisible || flushPromptVisible, controller->isActive(),
+                                             wm.isShown(WARNING_FLUSH)};
+            const home_controls::Flags flags = home_controls::flags(state);
+            // Not while a screen fades in: the controls come with the page, not over the fade.
+            uiFlags.home_controls(flags.shown && lv_disp_get_default()->scr_to_load == nullptr);
+            uiFlags.home_controls_waiting(flags.waiting);
+            uiFlags.flush_amber(flags.flushAmber);
+            home_controls::update(state, offeredModes());
         }
 
         if (currentScreen == SCREEN_ID_STANDBY_SCREEN) {

@@ -12,8 +12,8 @@
 #include <display/main.h>
 #include <display/plugins/ClientAuthPlugin.h>
 #include <display/ui/default/DefaultUI.h>
-#include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/HomeControls.h>
+#include <display/ui/default/RadialShotView.h>
 #include <display/ui/default/ModeSwipe.h>
 #include <lvgl.h>
 #include <poll.h>
@@ -69,27 +69,69 @@ std::string modesState() {
            ",\"active\":" + (controller.isActive() ? "true" : "false") + ",\"offered\":[" + offered + "]}";
 }
 
-// The side buttons and page icons (openspec/specs/home-controls): which are shown, live and amber, and where to tap.
+// The generated side buttons of one mode page (home_controls in scripts/eez/fork_edits.py).
+struct HomePage {
+    lv_obj_t *const *root;
+    lv_obj_t *const *buttons[home_controls::CONTROL_COUNT]; // profile, adjust, standby, flush; null where the page has none
+};
+
+const HomePage HOME_PAGES[] = {
+    {&objects.brew_home_controls,
+     {&objects.brew_profile_button, &objects.brew_adjust_button, &objects.brew_standby_button, &objects.brew_flush_button}},
+    {&objects.steam_home_controls, {nullptr, nullptr, &objects.steam_standby_button, nullptr}},
+    {&objects.water_home_controls, {nullptr, nullptr, &objects.water_standby_button, nullptr}},
+    {&objects.grind_home_controls, {nullptr, nullptr, &objects.grind_standby_button, nullptr}},
+};
+
+// Whether `object` and everything it is in are shown.
+bool visible(const lv_obj_t *object) {
+    for (; object != nullptr; object = lv_obj_get_parent(object)) {
+        if (lv_obj_has_flag(object, LV_OBJ_FLAG_HIDDEN))
+            return false;
+    }
+    return true;
+}
+
+// The side buttons and page icons (openspec/specs/home-controls) as they are on the glass: whether the buttons'
+// box shows (`built`); which buttons are shown, live and amber and where the middle of each is (0, 0 for one the
+// page does not have); the page icons in order, where each is, which is the shown page's and whether they are
+// dimmed; whether the row of icons lies over no label or image of the page; and whether the brew page's two icons
+// beside the profile's name are hidden.
 std::string homeState() {
-    const home_controls::Snapshot shot = home_controls::snapshot();
     static const char *const NAMES[] = {"profile", "adjust", "standby", "flush"};
     const auto flag = [](bool value) { return value ? "true" : "false"; };
-    std::string out = std::string("{\"built\":") + flag(shot.built);
-    for (int i = 0; i < home_controls::CONTROL_COUNT; i++) {
-        const home_controls::Point at = home_controls::centre(static_cast<home_controls::Control>(i));
-        out += std::string(",\"") + NAMES[i] + "\":{\"shown\":" + flag(shot.shown[i]) + ",\"live\":" + flag(shot.live[i]) +
-               ",\"amber\":" + flag(shot.amber[i]) + ",\"x\":" + std::to_string(at.x) + ",\"y\":" + std::to_string(at.y) + "}";
+    const HomePage *page = nullptr;
+    for (const HomePage &candidate : HOME_PAGES) {
+        if (*candidate.root != nullptr && lv_obj_get_screen(*candidate.root) == lv_scr_act())
+            page = &candidate;
     }
+    lv_obj_update_layout(lv_scr_act());
+    const bool built = page != nullptr && visible(*page->root);
+    std::string out = std::string("{\"built\":") + flag(built);
+    for (int i = 0; i < home_controls::CONTROL_COUNT; i++) {
+        const lv_obj_t *button = page != nullptr && page->buttons[i] != nullptr ? *page->buttons[i] : nullptr;
+        const bool shown = built && button != nullptr && visible(button);
+        lv_area_t at{};
+        if (button != nullptr)
+            lv_obj_get_coords(button, &at);
+        out += std::string(",\"") + NAMES[i] + "\":{\"shown\":" + flag(shown) +
+               ",\"live\":" + flag(shown && !lv_obj_has_state(button, LV_STATE_DISABLED)) +
+               ",\"amber\":" + flag(shown && lv_obj_has_state(button, LV_STATE_CHECKED)) +
+               ",\"x\":" + std::to_string((at.x1 + at.x2 + 1) / 2) + ",\"y\":" + std::to_string((at.y1 + at.y2 + 1) / 2) + "}";
+    }
+    const home_controls::Snapshot shot = home_controls::snapshot();
     std::string pages, places;
     for (int i = 0; i < shot.pageIcons.pages.count; i++) {
         const home_controls::Point at = home_controls::pageIconCentre(i, shot.pageIcons.pages.count);
         pages += (i ? "," : "") + std::to_string(shot.pageIcons.pages.mode[i]);
         places += std::string(i ? "," : "") + "[" + std::to_string(at.x) + "," + std::to_string(at.y) + "]";
     }
+    const bool iconsHidden = objects.profile_select_button != nullptr && objects.settings_button != nullptr &&
+                             lv_obj_has_flag(objects.profile_select_button, LV_OBJ_FLAG_HIDDEN) &&
+                             lv_obj_has_flag(objects.settings_button, LV_OBJ_FLAG_HIDDEN);
     out += ",\"pageIcons\":[" + pages + "],\"pageIconAt\":[" + places + "],\"shownPage\":" +
-           std::to_string(shot.pageIcons.shown) +
-           ",\"dim\":" + flag(shot.pageIcons.dim) + ",\"pageIconsClear\":" + flag(shot.pageIconsClear) +
-           ",\"iconsHidden\":" + flag(shot.generatedIconsHidden) + "}";
+           std::to_string(shot.pageIcons.shown) + ",\"dim\":" + flag(shot.pageIcons.dim) + ",\"pageIconsClear\":" +
+           flag(shot.pageIconsClear) + ",\"iconsHidden\":" + flag(iconsHidden) + "}";
     return out;
 }
 

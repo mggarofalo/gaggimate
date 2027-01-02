@@ -100,6 +100,9 @@ enum UIFlagsFlowStructureFields {
     FLOW_STRUCTURE_UI_FLAGS_FIELD_STANDBY_FOLLOWS_REFILL = 13,
     FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_OFFERED = 14,
     FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_PROMPT = 15,
+    FLOW_STRUCTURE_UI_FLAGS_FIELD_HOME_CONTROLS = 16,
+    FLOW_STRUCTURE_UI_FLAGS_FIELD_HOME_CONTROLS_WAITING = 17,
+    FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_AMBER = 18,
     FLOW_STRUCTURE_UI_FLAGS_NUM_FIELDS
 };
 
@@ -457,6 +460,23 @@ struct UIFlagsValue {
     bool flush_prompt() { return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_PROMPT].getBoolean(); }
     void flush_prompt(bool flush_prompt) {
         value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_PROMPT] = BooleanValue(flush_prompt);
+    }
+
+    bool home_controls() { return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_HOME_CONTROLS].getBoolean(); }
+    void home_controls(bool home_controls) {
+        value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_HOME_CONTROLS] = BooleanValue(home_controls);
+    }
+
+    bool home_controls_waiting() {
+        return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_HOME_CONTROLS_WAITING].getBoolean();
+    }
+    void home_controls_waiting(bool home_controls_waiting) {
+        value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_HOME_CONTROLS_WAITING] = BooleanValue(home_controls_waiting);
+    }
+
+    bool flush_amber() { return value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_AMBER].getBoolean(); }
+    void flush_amber(bool flush_amber) {
+        value.getArray()->values[FLOW_STRUCTURE_UI_FLAGS_FIELD_FLUSH_AMBER] = BooleanValue(flush_amber);
     }
 };
 
