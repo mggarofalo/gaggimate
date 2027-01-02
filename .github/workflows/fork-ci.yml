@@ -141,3 +141,15 @@ jobs:
         env:
           SDL_VIDEODRIVER: dummy
         run: python3 scripts/mode_swipe_simtest.py && python3 scripts/touch_guards_simtest.py
+      # The fork's widgets on the generated screens are made by the design project (scripts/eez/fork_edits.py): only
+      # the simulator shows that they still show, hide and answer a tap when they should. refill_simtest.py is left
+      # to be run by hand: it waits out the real refill times and takes about four minutes.
+      - name: Home controls, flush caution and valve reminder, in the simulator
+        if: matrix.env == 'display-sim'
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          python3 scripts/home_controls_simtest.py
+          python3 scripts/home_controls_simtest.py --refill
+          python3 scripts/flush_prompt_simtest.py
+          python3 scripts/valve_reminder_simtest.py

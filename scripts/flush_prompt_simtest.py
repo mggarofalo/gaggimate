@@ -13,7 +13,7 @@ back and with "Flush", taps "Flush" too soon, and asks where it must not open.
     pio run -e display-sim
     scripts/flush_prompt_simtest.py [--port 8097] [--shots DIR]
 
-Takes about a minute. Python standard library only. Exits 0 when every check passes. Run by hand, not by CI.
+Takes about a minute. Python standard library only. Exits 0 when every check passes. CI runs it (fork-ci.yml).
 """
 
 import argparse
